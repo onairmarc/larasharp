@@ -1,0 +1,36 @@
+<Project>
+    <!-- Include the shared development settings file in all executable projects.
+         appsettings.Development.json lives at the solution root so every project
+         uses identical dev defaults without per-project copies. -->
+    <ItemGroup Condition="'$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe'">
+        <Content Include="$(MSBuildThisFileDirectory)appsettings.Development.json"
+                 Link="appsettings.Development.json"
+                 CopyToOutputDirectory="PreserveNewest"
+                 Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Development.json')"/>
+    </ItemGroup>
+
+    <!-- Suppress FluentAssertions license warning for SoundBridge test projects that reference FluentAssertions -->
+    <Target Name="_SuppressFluentAssertionsLicenseWarning"
+            BeforeTargets="CoreCompile"
+            Condition="$(MSBuildProjectName.EndsWith('.Tests')) AND !$(MSBuildProjectName.StartsWith('EncoreDigitalGroup'))">
+
+        <PropertyGroup>
+            <_HasFluentAssertions>false</_HasFluentAssertions>
+            <_HasFluentAssertions Condition="'%(PackageReference.Identity)' == 'FluentAssertions'">true</_HasFluentAssertions>
+        </PropertyGroup>
+
+        <ItemGroup Condition="'$(_HasFluentAssertions)' == 'true'">
+            <Compile Include="$(MSBuildThisFileDirectory)build\FluentAssertionsInitializer.cs" Link="FluentAssertionsInitializer.cs"/>
+        </ItemGroup>
+
+    </Target>
+
+    <!-- No-op stub so `dotnet build /t:OptimizeDbContext` at the SOLUTION level (or repo root, with no
+         project specified) succeeds. The real target lives only in SoundBridge.Core.csproj, and MSBuild
+         errors MSB4057 ("target does not exist") on any project that lacks a requested target. This gives
+         every OTHER project a do-nothing OptimizeDbContext, so a solution-wide invocation regenerates the
+         compiled model in Core and no-ops everywhere else. Excluded for SoundBridge.Core so its real
+         target (defined in the .csproj) is the one that runs. -->
+    <Target Name="OptimizeDbContext" Condition="'$(MSBuildProjectName)' != 'SoundBridge.Core'"/>
+
+</Project>

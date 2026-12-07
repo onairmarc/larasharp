@@ -1,0 +1,25 @@
+<Project TreatAsLocalProperty="VsTestUseMSBuildOutput">
+    <PropertyGroup>
+        <!-- Use the newest C# version supported by the selected .NET SDK. -->
+        <LangVersion>preview</LangVersion>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <CodeAnalysisTreatWarningsAsErrors>true</CodeAnalysisTreatWarningsAsErrors>
+        <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+        <WarningsNotAsErrors Condition="'$(SBUpdatingVulnerablePackages)' == 'true'">$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+        <EnableWindowsTargeting>true</EnableWindowsTargeting>
+        <InterceptorsNamespaces>$(InterceptorsNamespaces)</InterceptorsNamespaces>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+        <PublishSelfContained>true</PublishSelfContained>
+        <PublishSingleFile>true</PublishSingleFile>
+        <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+        <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    </PropertyGroup>
+
+    <!-- Test projects use Method_Condition_Expected naming convention -->
+    <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+        <NoWarn>$(NoWarn);CA1707</NoWarn>
+        <OutputType>Exe</OutputType>
+    </PropertyGroup>
+</Project>

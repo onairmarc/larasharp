@@ -1,0 +1,25 @@
+{
+    "$schema": "https://opencode.ai/config.json",
+    "skills": {
+        "paths": [
+            ".agents/skills"
+        ]
+    },
+    "agents": {
+        "title": {
+            "model": "openai/gpt-5.6-luna"
+        },
+        "general": {
+            "model": "openai/gpt-6.1-terra#low"
+        }
+    },
+    "mcp": {
+        "servers": {
+            "rider": {
+                "type": "remote",
+                "url": "http://127.0.0.1:64482/stream",
+                "disabled": false
+            }
+        }
+    }
+}
