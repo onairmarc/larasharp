@@ -12,6 +12,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "!Infrastructure", "!Infrast
 		LICENSE = LICENSE
 		NuGet.Config = NuGet.Config
 		opencode.json = opencode.json
+		.qlty\qlty.toml = .qlty\qlty.toml
 	EndProjectSection
 EndProject
 Global
