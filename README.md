@@ -1,5 +1,7 @@
 # Laravel for C#
 
+A C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
+
 Laravel is an independent, early-stage C# project. Its name is provisional and does not imply endorsement by Laravel.
 It currently provides application bootstrapping and explicit route definitions on ASP.NET Core, not Laravel feature parity.
 
@@ -59,3 +61,20 @@ The project does not detect arbitrary duplicate HTTP routes.
 Stock Minimal APIs can map endpoints directly without this library. Route definitions add explicit grouping and registration
 of endpoint setup while retaining the native APIs. This project does not ship a standalone application, CLI, database
 integration, or Laravel feature parity. Command-host integration has not been proved.
+
+## Architecture
+
+- [`Laravel/`](Laravel/README.md) contains the framework library and its application and routing APIs.
+- `Laravel.Tests/` contains xUnit tests for the library.
+- ASP.NET Core owns the host, routing, and request processing.
+
+The intended framework scope also includes data access, migrations, queues, caching, and module boundaries.
+
+## Further documentation
+
+- [Agent guidance](AGENTS.md)
+- [Coding policies](docs/standards/policies.md)
+- [Technology stack](docs/standards/technology-stack.md)
+- [Glossary](docs/standards/glossary.md)
+- [Architecture documentation guidance](docs/standards/decisions/README.md)
+- [Planning lifecycle](docs/_planning/README.md)

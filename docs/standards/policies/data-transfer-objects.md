@@ -1,0 +1,17 @@
+# Data transfer objects
+
+Use explicitly typed transfer objects at serialization boundaries; use native types for ordinary in-process work.
+
+A serialized payload is a contract that can outlive the call. A named type keeps that contract discoverable without adding wrappers to every in-process operation.
+
+**Rules:**
+
+- Use typed request, response, message, and integration contracts when data crosses a serialization boundary.
+- Use native C# types for in-process work, including module calls; published values must respect [module isolation](./module-isolation.md).
+- Express transfer shapes with typed records or properties rather than loosely keyed maps or constructors that only copy parameters.
+- Keep a constructor when it performs real work such as validation or normalization.
+- Do not widen a boundary type to an untyped map; see [strong typing](./strong-typing.md).
+
+**Example:** Use `public record RouteRequest(string Path);` for a serialized request instead of passing a `Dictionary<string, object>`.
+
+> Severity for plan review: **WARN**.
