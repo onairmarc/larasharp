@@ -13,5 +13,6 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="../Laravel/Laravel.csproj" />
+        <ProjectReference Include="../Laravel.ExampleApp/Laravel.ExampleApp.csproj" />
     </ItemGroup>
 </Project>

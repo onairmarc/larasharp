@@ -59,13 +59,15 @@ ASP.NET Core owns route matching, groups, metadata, constraints, filters, bindin
 The project does not detect arbitrary duplicate HTTP routes.
 
 Stock Minimal APIs can map endpoints directly without this library. Route definitions add explicit grouping and registration
-of endpoint setup while retaining the native APIs. This project does not ship a standalone application, CLI, database
+of endpoint setup while retaining the native APIs. This project does not ship a CLI, database
 integration, or Laravel feature parity. Command-host integration has not been proved.
 
 ## Architecture
 
 - [`Laravel/`](Laravel/README.md) contains the framework library and its application and routing APIs.
 - `Laravel.Tests/` contains xUnit tests for the library.
+- [`Laravel.ExampleApp/`](Laravel.ExampleApp/README.md) is a runnable example of application setup and routes.
+- [`Laravel.ExampleApp/AGENTS.md`](Laravel.ExampleApp/AGENTS.md) describes how to maintain the example.
 - ASP.NET Core owns the host, routing, and request processing.
 
 The intended framework scope also includes data access, migrations, queues, caching, and module boundaries.
