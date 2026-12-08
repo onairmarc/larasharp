@@ -25,6 +25,11 @@ within a fluent chain or consecutive calls on the same local group or route vari
 Use `routes.Get("/api/item", handler).WithMiddleware<T>()` for middleware on one route and `.WithoutMiddleware<T>()` to bypass matching path-group middleware.
 Route middleware wraps the endpoint, including its result execution, in registration order. Exclusions apply to Laravel path-group middleware, not native host
 middleware or middleware added directly to a route. If configuring routing explicitly, select the endpoint before the path-group middleware runs.
+Use `.ReplaceMiddleware<TBefore, TAfter>()` on a route or path group to put `TAfter` in each matching `TBefore` position. If no matching middleware exists,
+the replacement adds nothing. Group replacements apply to matching path-group middleware under the prefix, including unmatched paths; route replacements apply
+to matching path-group and route-specific middleware. Neither replaces native host middleware. A group exclusion applies to matching path-group middleware
+under its prefix, including unmatched paths; it does not remove native host middleware or route-specific middleware. Exclusions apply regardless of
+registration order.
 Configure and map MVC independently;
 the library does not alter its application model. Native endpoints, host constraints,
 fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.

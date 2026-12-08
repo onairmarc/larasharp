@@ -13,6 +13,9 @@ public class DuplicateMiddlewareAnalyzerTests
     [InlineData("group.WithMiddleware<First>().WithMiddleware<Second>().WithMiddleware<First>()", 1)]
     [InlineData("group.WithMiddleware<First>().WithMiddleware<First>().WithMiddleware<First>()", 2)]
     [InlineData("group.WithMiddleware<First>().WithMiddleware<Second>()", 0)]
+    [InlineData("group.WithMiddleware<Second>().ReplaceMiddleware<First, Second>()", 0)]
+    [InlineData("group.ReplaceMiddleware<First, Second>().WithMiddleware<Second>()", 0)]
+    [InlineData("group.ReplaceMiddleware<First, Second>().WithMiddleware<First>()", 0)]
     public async Task Analyzer_FluentRegistrations_ReportsDuplicates(string expression, int expected)
     {
         var source = $$"""

@@ -29,7 +29,7 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
-        if (GetMiddlewareMethod(context, invocation) is not { } method ||
+        if (GetAddedMiddleware(context, invocation) is not { } middleware ||
             invocation.Expression is not MemberAccessExpressionSyntax member)
             return;
 
@@ -39,14 +39,14 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             Expression: MemberAccessExpressionSyntax previousMember
         } previous)
         {
-            var previousMethod = GetMiddlewareMethod(context, previous);
-            if (previousMethod is null)
+            var previousMiddleware = GetAddedMiddleware(context, previous);
+            if (previousMiddleware is null)
                 break;
 
-            if (SymbolEqualityComparer.Default.Equals(method.TypeArguments[0], previousMethod.TypeArguments[0]))
+            if (SymbolEqualityComparer.Default.Equals(middleware, previousMiddleware))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                    method.TypeArguments[0].ToDisplayString()));
+                    middleware.ToDisplayString()));
                 return;
             }
 
@@ -72,9 +72,9 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             ExpressionSyntax root = earlier;
 
             while (root is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access &&
-                   GetMiddlewareMethod(context, call) is { } earlierMethod)
+                   GetAddedMiddleware(context, call) is { } earlierMiddleware)
             {
-                types.Add(earlierMethod.TypeArguments[0]);
+                types.Add(earlierMiddleware);
                 root = access.Expression;
             }
 
@@ -82,24 +82,27 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
                 !SymbolEqualityComparer.Default.Equals(local, context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol))
                 break;
 
-            if (!types.Any(type => SymbolEqualityComparer.Default.Equals(type, method.TypeArguments[0])))
+            if (!types.Any(type => SymbolEqualityComparer.Default.Equals(type, middleware)))
                 continue;
 
             context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                method.TypeArguments[0].ToDisplayString()));
+                middleware.ToDisplayString()));
 
             return;
         }
     }
 
-    private static IMethodSymbol? GetMiddlewareMethod(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    private static ITypeSymbol? GetAddedMiddleware(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
-            method.Name != "WithMiddleware" || method.TypeArguments.Length != 1 ||
             (method.ContainingType.ToDisplayString() != "Laravel.MiddlewareGroup" &&
              method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions"))
             return null;
 
-        return method;
+        return method.Name switch
+        {
+            "WithMiddleware" when method.TypeArguments.Length == 1 => method.TypeArguments[0],
+            _ => null,
+        };
     }
 }

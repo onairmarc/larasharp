@@ -12,6 +12,7 @@ building the native host. It does not inspect routes, discover assemblies, activ
 
 The bundled analyzer reports `LARAVEL002` when the same middleware type appears more than once in a fluent middleware chain or in consecutive calls on the same
 local group or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control flow or method boundaries.
+The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.
 To check compiler rejection, run `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`.

@@ -76,6 +76,7 @@ Use `app.Routes.Group("/api").WithMiddleware<ExampleMiddleware>()` to add native
 including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` explicitly when its assembly has no selected route definition. This
 path group is separate from native endpoint groups and does not select endpoints by group membership. Add middleware to an individual route with
 `.WithMiddleware<T>()`, or exclude matching path-group middleware with `.WithoutMiddleware<T>()`; import `Laravel.Routing` for these route extensions.
+Use `.ReplaceMiddleware<TBefore, TAfter>()` on a path group or route to replace the first type in place with the second.
 
 Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
 Mapping failures dispose the host and retain a disposal failure alongside the original error. Request failures reach the native host.

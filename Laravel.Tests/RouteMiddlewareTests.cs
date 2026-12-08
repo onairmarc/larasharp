@@ -12,6 +12,122 @@ namespace Laravel.Tests;
 public class RouteMiddlewareTests
 {
     [Fact]
+    public async Task ReplaceMiddleware_RouteLocal_PreservesPositionAndIgnoresMissingType()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddScoped<TraceState>();
+        builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
+        await using var app = builder.Build();
+        app.NativeApp.MapGet("/item", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
+            .ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var response = await client.GetAsync("/item", TestContext.Current.CancellationToken);
+
+        Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out",
+            Assert.Single(response.Headers.GetValues("X-Trace")));
+    }
+
+    [Fact]
+    public async Task ReplaceMiddleware_Route_ReplacesGroupMiddlewareOnlyForSelectedRoute()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddScoped<TraceState>();
+        builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
+        await using var app = builder.Build();
+        app.Routes.Group("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>();
+        app.NativeApp.MapGet("/api/replaced", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        }).ReplaceMiddleware<InnerMiddleware, LocalMiddleware>();
+        app.NativeApp.MapGet("/api/other", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        });
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var replaced = await client.GetAsync("/api/replaced", TestContext.Current.CancellationToken);
+        using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
+
+        Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out", Assert.Single(replaced.Headers.GetValues("X-Trace")));
+        Assert.Equal("outer,in,inner,in,fourth,in,handler,fourth,out,inner,out,outer,out", Assert.Single(other.Headers.GetValues("X-Trace")));
+    }
+
+    [Fact]
+    public async Task ReplaceMiddleware_Group_ReplacesMatchingPrefixIncludingUnmatchedPaths()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddScoped<TraceState>();
+        builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        await using var app = builder.Build();
+        app.Routes.Group("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>();
+        app.Routes.Group("/api/special").ReplaceMiddleware<InnerMiddleware, LocalMiddleware>();
+        app.NativeApp.MapGet("/api/special/item", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        });
+        app.NativeApp.MapGet("/api/other", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        });
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var replaced = await client.GetAsync("/api/special/item", TestContext.Current.CancellationToken);
+        using var missing = await client.GetAsync("/api/special/missing", TestContext.Current.CancellationToken);
+        using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
+
+        Assert.Equal("outer,in,local,in,handler,local,out,outer,out", Assert.Single(replaced.Headers.GetValues("X-Trace")));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("outer,in,local,in,local,out,outer,out", Assert.Single(missing.Headers.GetValues("X-Trace")));
+        Assert.Equal("outer,in,inner,in,handler,inner,out,outer,out", Assert.Single(other.Headers.GetValues("X-Trace")));
+    }
+
+    [Fact]
+    public async Task ReplaceMiddleware_SameGroup_PreservesPosition()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddScoped<TraceState>();
+        builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
+        await using var app = builder.Build();
+        app.Routes.Group("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>()
+            .WithMiddleware<FourthMiddleware>().ReplaceMiddleware<InnerMiddleware, LocalMiddleware>();
+        app.NativeApp.MapGet("/api/item", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        });
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var response = await client.GetAsync("/api/item", TestContext.Current.CancellationToken);
+
+        Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out",
+            Assert.Single(response.Headers.GetValues("X-Trace")));
+    }
+
+    [Fact]
     public async Task RouteMiddleware_ExcludesGroupMiddleware_AndPreservesOrder()
     {
         var builder = Application.Configure([]);
