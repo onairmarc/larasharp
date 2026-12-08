@@ -8,6 +8,10 @@ var builder = Application.Configure(args)
 
 var app = builder.Build();
 
-app.Routes.Group("/api").Middleware<ExampleMiddleware>();
+app.Routes.Group("/api")
+    .Middleware<ExampleMiddleware1>()
+    .Middleware<ExampleMiddleware2>()
+    .Middleware<ExampleMiddleware3>()
+    .Middleware<ExampleMiddleware4>();
 
 await app.RunAsync();

@@ -1,0 +1,97 @@
+using System.Collections.Immutable;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace Laravel.Generators;
+
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
+{
+    private static readonly DiagnosticDescriptor DuplicateMiddleware = new(
+        id: "LARAVEL002",
+        title: "Duplicate middleware",
+        messageFormat: "Middleware '{0}' is already registered in this group",
+        category: "Laravel",
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(DuplicateMiddleware);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+    }
+
+    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+    {
+        var invocation = (InvocationExpressionSyntax)context.Node;
+        if (GetMiddlewareMethod(context, invocation) is not { } method ||
+            invocation.Expression is not MemberAccessExpressionSyntax member)
+            return;
+
+        var receiver = member.Expression;
+        while (receiver is InvocationExpressionSyntax previous &&
+               previous.Expression is MemberAccessExpressionSyntax previousMember)
+        {
+            var previousMethod = GetMiddlewareMethod(context, previous);
+            if (previousMethod is null)
+                break;
+
+            if (SymbolEqualityComparer.Default.Equals(method.TypeArguments[0], previousMethod.TypeArguments[0]))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
+                    method.TypeArguments[0].ToDisplayString()));
+                return;
+            }
+
+            receiver = previousMember.Expression;
+        }
+
+        if (receiver is not IdentifierNameSyntax identifier ||
+            context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol is not ILocalSymbol local ||
+            invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax statement ||
+            statement.Parent is not BlockSyntax block)
+            return;
+
+        var index = block.Statements.IndexOf(statement);
+        for (var i = index - 1; i >= 0; i--)
+        {
+            if (block.Statements[i] is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax earlier })
+                break;
+
+            var types = new List<ITypeSymbol>();
+            ExpressionSyntax root = earlier;
+            while (root is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access &&
+                   GetMiddlewareMethod(context, call) is { } earlierMethod)
+            {
+                types.Add(earlierMethod.TypeArguments[0]);
+                root = access.Expression;
+            }
+
+            if (root is not IdentifierNameSyntax name ||
+                !SymbolEqualityComparer.Default.Equals(local, context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol))
+                break;
+
+            if (types.Any(type => SymbolEqualityComparer.Default.Equals(type, method.TypeArguments[0])))
+            {
+                context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
+                    method.TypeArguments[0].ToDisplayString()));
+                return;
+            }
+        }
+    }
+
+    private static IMethodSymbol? GetMiddlewareMethod(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
+    {
+        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
+            method.Name != "Middleware" || method.TypeArguments.Length != 1 ||
+            method.ContainingType.ToDisplayString() != "Laravel.MiddlewareGroup")
+            return null;
+
+        return method;
+    }
+}

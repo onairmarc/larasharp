@@ -19,8 +19,11 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<TraceState>();
         builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
         await using var app = builder.Build();
-        app.Routes.Group("/api").Middleware<OuterMiddleware>().Middleware<InnerMiddleware>();
+        app.Routes.Group("/api").Middleware<OuterMiddleware>().Middleware<InnerMiddleware>()
+            .Middleware<LocalMiddleware>().Middleware<FourthMiddleware>();
         app.NativeApp.MapGet("/api/order", (TraceState state) =>
         {
             state.Events.Add("handler");
@@ -30,7 +33,8 @@ public class RouteMiddlewareTests
         using var client = app.NativeApp.GetTestClient();
         using var response = await client.GetAsync("/api/order", TestContext.Current.CancellationToken);
 
-        Assert.Equal("outer,in,inner,in,handler,inner,out,outer,out", Assert.Single(response.Headers.GetValues("X-Trace")));
+        Assert.Equal("outer,in,inner,in,local,in,fourth,in,handler,fourth,out,local,out,inner,out,outer,out",
+            Assert.Single(response.Headers.GetValues("X-Trace")));
     }
 
     [Fact]
@@ -343,6 +347,16 @@ public class RouteMiddlewareTests
             await next(context);
             state.Events.Add("local");
             state.Events.Add("out");
+        }
+    }
+
+    public sealed class FourthMiddleware(TraceState state) : IMiddleware
+    {
+        public async Task InvokeAsync(HttpContext context, RequestDelegate next)
+        {
+            state.Events.AddRange(["fourth", "in"]);
+            await next(context);
+            state.Events.AddRange(["fourth", "out"]);
         }
     }
 

@@ -10,8 +10,12 @@ namespace Laravel.Generators;
 public sealed class ServiceRegistryGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor UnsupportedType = new(
-        "LARAVEL001", "Unsupported service type", "Service type '{0}' cannot be registered: {1}",
-        "Laravel", DiagnosticSeverity.Error, true);
+        id: "LARAVEL001",
+        title: "Unsupported service type",
+        messageFormat: "Service type '{0}' cannot be registered: {1}",
+        category: "Laravel",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {

@@ -1,0 +1,88 @@
+using System.Collections.Immutable;
+using Laravel.Generators;
+using Laravel.Tests.TestSupport;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Xunit;
+
+namespace Laravel.Tests;
+
+public class DuplicateMiddlewareAnalyzerTests
+{
+    [Theory]
+    [InlineData("group.Middleware<First>().Middleware<Second>().Middleware<First>()", 1)]
+    [InlineData("group.Middleware<First>().Middleware<First>().Middleware<First>()", 2)]
+    [InlineData("group.Middleware<First>().Middleware<Second>()", 0)]
+    public async Task Analyzer_FluentRegistrations_ReportsDuplicates(string expression, int expected)
+    {
+        var source = $$"""
+            class First {}
+            class Second {}
+            class Routes
+            {
+                void Register(Laravel.MiddlewareGroup group)
+                {
+                    {{expression}};
+                }
+            }
+            """;
+        var compilation = ServiceRegistryCompilation.Generate(source, useGenerator: false).Compilation;
+        var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, diagnostics.Count(diagnostic => diagnostic.Id == "LARAVEL002"));
+        Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity));
+    }
+
+    [Fact]
+    public async Task Analyzer_SeparateRegistrationsOnLocal_ReportsDuplicate()
+    {
+        const string source = """
+            class First {}
+            class Second {}
+            class Routes
+            {
+                void Register(Laravel.Application app)
+                {
+                    var group = app.Routes.Group("/api");
+                    group.Middleware<First>();
+                    group.Middleware<Second>();
+                    group.Middleware<First>();
+                }
+            }
+            """;
+        var compilation = ServiceRegistryCompilation.Generate(source, useGenerator: false).Compilation;
+        var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("LARAVEL002", Assert.Single(diagnostics).Id);
+    }
+
+    [Fact]
+    public async Task Analyzer_DifferentGroupsAndUnrelatedMethods_DoesNotWarn()
+    {
+        const string source = """
+            class First {}
+            class Other
+            {
+                public Other Middleware<T>() => this;
+            }
+            class Routes
+            {
+                void Register(Laravel.Application app, Other other)
+                {
+                    var first = app.Routes.Group("/api");
+                    var second = app.Routes.Group("/web");
+                    first.Middleware<First>();
+                    second.Middleware<First>();
+                    other.Middleware<First>().Middleware<First>();
+                }
+            }
+            """;
+        var compilation = ServiceRegistryCompilation.Generate(source, useGenerator: false).Compilation;
+        var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics);
+    }
+}

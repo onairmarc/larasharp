@@ -20,7 +20,9 @@ filters on those builders. `Match` forwards its method list to `MapMethods`, and
 ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. Register services with native DI and configure
 middleware on `app.NativeApp` or use `app.Routes.Group("/api").Middleware<T>()` for path-prefix middleware. The latter uses native `UseWhen` and
 `StartsWithSegments`: it also applies to unmatched paths under the prefix, not just endpoints in a native route group. Middleware runs in registration order at
-its position in the host pipeline. Configure and map MVC independently;
+its position in the host pipeline. Chained calls add middleware in order; each middleware wraps the next. The `LARAVEL002` analyzer warns about repeated types
+within a fluent chain or consecutive calls on the same local group variable. It cannot determine duplicates across arbitrary control flow or method calls.
+Configure and map MVC independently;
 the library does not alter its application model. Native endpoints, host constraints,
 fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
 

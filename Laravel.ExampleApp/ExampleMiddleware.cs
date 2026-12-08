@@ -8,3 +8,23 @@ public sealed class ExampleMiddleware : IMiddleware
         return next(context);
     }
 }
+
+public sealed class ExampleMiddleware1 : IMiddleware
+{
+    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+}
+
+public sealed class ExampleMiddleware2 : IMiddleware
+{
+    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+}
+
+public sealed class ExampleMiddleware3 : IMiddleware
+{
+    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+}
+
+public sealed class ExampleMiddleware4 : IMiddleware
+{
+    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+}

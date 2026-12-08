@@ -10,6 +10,9 @@ or inaccessible candidates produce `LARAVEL001` errors. It emits an empty regist
 The registry uses native `TryAddScoped<T>` for each concrete type. `ApplicationBuilder` invokes registries for assemblies selected by route definitions, before
 building the native host. It does not inspect routes, discover assemblies, activate services, or configure MVC.
 
+The bundled analyzer reports `LARAVEL002` when the same middleware type appears more than once in a fluent middleware chain or in consecutive calls on the same
+local group variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control flow or method boundaries.
+
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.
 To check compiler rejection, run `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`.
 The build must fail with `LARAVEL001` for the generic and inaccessible fixtures in `Laravel.Tests/TestSupport/UnsupportedServiceBuildFixture.cs`.
