@@ -1,7 +1,4 @@
 using Laravel.Routing;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -10,11 +7,30 @@ namespace Laravel.Tests;
 
 public class ApplicationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Application_Dispose_DisposesNativeHost(bool asynchronous)
+    {
+        var tracker = new DisposalTracker();
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Services.AddSingleton(_ => tracker);
+        var app = builder.Build();
+        _ = app.NativeApp.Services.GetRequiredService<DisposalTracker>();
+
+        if (asynchronous)
+            await app.DisposeAsync();
+        else
+            app.Dispose();
+
+        Assert.True(tracker.Disposed);
+    }
+
     [Fact]
     public async Task Configure_CommandLineArguments_PassesThemToNativeConfiguration()
     {
         var builder = Application.Configure(["--example=value"]);
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
 
         Assert.Equal("value", app.Configuration["example"]);
     }
@@ -28,7 +44,7 @@ public class ApplicationTests
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
 
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
 
@@ -53,7 +69,7 @@ public class ApplicationTests
     public void Build_RouteMappingFails_DisposesHostAndPropagatesOriginalError()
     {
         var tracker = new DisposalTracker();
-        var builder = Application.Configure([]).WithRoutes<FailingRoutes>();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
 
         var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
@@ -65,7 +81,7 @@ public class ApplicationTests
     [Fact]
     public void Build_MappingAndDisposalFail_ReportsBothErrors()
     {
-        var builder = Application.Configure([]).WithRoutes<FailingRoutes>();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton<DisposalTracker>(_ => new ThrowingDisposalTracker());
 
         var error = Assert.Throws<AggregateException>(() => builder.Build());
@@ -74,21 +90,35 @@ public class ApplicationTests
         Assert.Same(ThrowingDisposalTracker.Error, error.InnerExceptions[1]);
     }
 
+    [Fact]
+    public void Build_LaterDefinitionResolutionFails_DisposesHost()
+    {
+        var tracker = new DisposalTracker();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>().WithRoutes<UnresolvableRoutes>();
+        builder.NativeBuilder.Services.AddSingleton(_ => tracker);
+        builder.NativeBuilder.Services.AddSingleton<MessageDependency>(_ => throw new InvalidOperationException("dependency failed"));
+
+        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+
+        Assert.Equal("dependency failed", error.Message);
+        Assert.True(tracker.Disposed);
+    }
+
     public sealed class WebRoutes(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             calls.Add("web");
-            routes.MapGet("/", () => "web");
+            routes.Get("/", () => "web");
         }
     }
 
     public sealed class ApiRoutes(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             calls.Add("api");
-            routes.MapGet("/api", () => "api");
+            routes.Get("/api", () => "api");
         }
     }
 
@@ -96,11 +126,18 @@ public class ApplicationTests
     {
         public static InvalidOperationException Error { get; } = new("route mapping failed");
 
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             _ = tracker;
-            throw Error;
+            routes.Group(group => throw Error);
         }
+    }
+
+    public sealed class MessageDependency;
+
+    public sealed class UnresolvableRoutes(MessageDependency dependency) : IRouteDefinition
+    {
+        public void Map(Router routes) => _ = dependency;
     }
 
     public class DisposalTracker : IDisposable

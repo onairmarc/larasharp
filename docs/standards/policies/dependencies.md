@@ -8,7 +8,7 @@ Existing framework and standard-library facilities avoid introducing another pac
 
 - Prefer existing framework facilities and then the standard library when either fits the required contract.
 - Explain the need for a new dependency in the pull request.
-- Pin dependency versions and use a lockfile where supported; do not rely on floating versions.
+- Pin direct dependency versions centrally; do not rely on floating versions. Lockfiles are not prohibited.
 - Remove a dependency when its last consumer is removed.
 - Apply [dependency licensing](./dependency-licensing.md) to the full resolved tree.
 

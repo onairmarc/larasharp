@@ -1,13 +1,24 @@
+using Laravel.ExampleApp.Controllers;
 using Laravel.Routing;
 
 namespace Laravel.ExampleApp.Routes;
 
 public sealed class ApiRoutes : IRouteDefinition
 {
-    public void Map(IEndpointRouteBuilder routes)
+    public void Map(Router routes)
     {
-        routes.MapGroup("/api")
-            .MapGet("/hello", () => Results.Ok(new { message = "Hello from Laravel for C#!" }))
-            .WithName("hello");
+        routes
+            .WithMiddleware<ExampleMiddleware>()
+            .WithMiddleware<ExampleMiddleware2>()
+            .WithMiddleware<ExampleMiddleware3>()
+            .WithMiddleware<ExampleMiddleware4>()
+            .Group(api =>
+            {
+                api.Get("/hello", () => Results.Ok(new { message = "Hello from Laravel for C#!" }))
+                    .WithName("hello");
+
+                api.Get("/users/{id:int}", (int id, UsersController controller) => controller.Show(id))
+                    .WithName("users.show");
+            });
     }
 }

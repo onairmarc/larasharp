@@ -1,9 +1,10 @@
 using Laravel;
 using Laravel.ExampleApp.Routes;
 
-var app = Application.Configure(args)
+var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
-    .WithRoutes<ApiRoutes>()
-    .Build();
+    .WithRoutes<ApiRoutes>(prefix: "/api");
+
+var app = builder.Build();
 
 await app.RunAsync();

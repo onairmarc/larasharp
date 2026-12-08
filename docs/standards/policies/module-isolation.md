@@ -28,14 +28,14 @@ The owner controls its data, rules, persistence, and internal background work. O
 not the owner's persistence implementation. The boundary applies to reads as well as writes and is an intentional exception to
 [simplicity first](./simplicity-first.md).
 
-| Touchpoint | Allowed | Reason |
-| --- | --- | --- |
-| Call a published service or receive a published contract | Yes | The owner controls the operation and contract. |
-| Subscribe to a published event | Yes | The consumer owns its handler. |
-| Query, join, or import another module's persistence types | No | This exposes the owner's data model. |
-| Write another module's state or dispatch its internal job | No | This bypasses the owner. |
-| Reimplement another module's invariants | No | The owner must make its own decisions. |
-| Use shared framework primitives | Yes | They do not expose domain-owned data. |
+| Touchpoint                                                | Allowed | Reason                                         |
+|-----------------------------------------------------------|---------|------------------------------------------------|
+| Call a published service or receive a published contract  | Yes     | The owner controls the operation and contract. |
+| Subscribe to a published event                            | Yes     | The consumer owns its handler.                 |
+| Query, join, or import another module's persistence types | No      | This exposes the owner's data model.           |
+| Write another module's state or dispatch its internal job | No      | This bypasses the owner.                       |
+| Reimplement another module's invariants                   | No      | The owner must make its own decisions.         |
+| Use shared framework primitives                           | Yes     | They do not expose domain-owned data.          |
 
 ### Published surface per module
 

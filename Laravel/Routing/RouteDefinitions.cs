@@ -5,7 +5,7 @@ namespace Laravel.Routing;
 
 public interface IRouteDefinition
 {
-    void Map(IEndpointRouteBuilder routes);
+    void Map(Router routes);
 }
 
 internal static class RouteDefinitionExtensions
@@ -19,16 +19,27 @@ internal static class RouteDefinitionExtensions
         }
 
         services.AddSingleton<IRouteDefinition, T>();
+
         return services;
     }
 
-    internal static IEndpointRouteBuilder MapRouteDefinitions(this IEndpointRouteBuilder routes)
+    internal static void MapRouteDefinitions(
+        this IEndpointRouteBuilder routes,
+        Router router,
+        IServiceCollection services,
+        IReadOnlyDictionary<ServiceDescriptor, string> prefixes)
     {
+        var registrations = services.Where(descriptor => descriptor.ServiceType == typeof(IRouteDefinition) && !descriptor.IsKeyedService).ToArray();
+        var index = 0;
+
         foreach (var definition in routes.ServiceProvider.GetServices<IRouteDefinition>())
         {
-            definition.Map(routes);
-        }
+            var descriptor = registrations[index++];
 
-        return routes;
+            if (prefixes.TryGetValue(descriptor, out var prefix) && prefix.Length > 0)
+                router.Prefix(prefix).Group(definition.Map);
+            else
+                definition.Map(router);
+        }
     }
 }

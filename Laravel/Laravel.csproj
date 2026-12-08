@@ -8,7 +8,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+        <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"/>
+        <None Include="../Laravel.Generators/bin/$(Configuration)/netstandard2.0/Laravel.Generators.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
     </ItemGroup>
 
 </Project>

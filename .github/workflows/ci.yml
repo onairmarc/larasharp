@@ -1,0 +1,34 @@
+name: CI
+
+on:
+    push:
+        branches:
+            - main
+    pull_request:
+        types: [ opened, synchronize, reopened, ready_for_review ]
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        if: github.event_name == 'push' || github.event.pull_request.draft == false
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@v4
+            -   uses: actions/setup-dotnet@v4
+                with:
+                    dotnet-version: 11.0.x
+            -   name: Cache NuGet packages
+                uses: actions/cache@v4
+                with:
+                    path: ~/.nuget/packages
+                    key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'NuGet.Config') }}
+                    restore-keys: |
+                        ${{ runner.os }}-nuget-
+            -   name: Restore
+                run: dotnet restore Laravel.sln
+            -   name: Build
+                run: dotnet build Laravel.sln --no-restore
+            -   name: Test
+                run: dotnet test Laravel.Tests/Laravel.Tests.csproj --no-build

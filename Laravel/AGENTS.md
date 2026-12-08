@@ -16,5 +16,13 @@ This project provides Laravel-inspired application setup and route definitions o
 
 - Route definitions are registered as singletons and mapped in registration order during `Build()`.
 - Registering the same route-definition type twice fails.
-- `Build()` returns the native `WebApplication`; ASP.NET Core owns routing and host behavior.
+- `Build()` returns a `Laravel.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
 - A mapping failure disposes the application; disposal failure is preserved with the mapping failure.
+- Definitions receive a per-host `Router` that forwards directly to native endpoint builders.
+- `WithRoutes<T>(prefix: "/api")` mounts only that registration under a native group; the default and direct DI registrations use the root router.
+  The prefix is startup-only and does not imply API middleware, statelessness, or authentication.
+- ASP.NET Core owns method matching, binding, groups, endpoint conventions, middleware, MVC, and request error reporting. Callback-group middleware applies only to
+  selected member endpoints. Route middleware wraps the native endpoint delegate; exclusions apply to inherited and route-local middleware after replacements.
+- Generated scoped defaults apply only to assemblies selected through `WithRoutes<T>()`, before native host build; explicit concrete registrations win.
+- Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
+- The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.

@@ -8,6 +8,8 @@
 ## Get latest from https://github.com/github/gitignore/blob/main/Dotnet.gitignore
 
 .idea/
+.DS_Store
+Laravel.sln.DotSettings.user
 
 # Build results
 [Dd]ebug/
