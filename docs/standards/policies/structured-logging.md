@@ -30,13 +30,13 @@ Use `ILogger<T>` from dependency injection. Record a static event description an
 Include identifiers that are available and useful, such as a trace identifier or the affected operation's identifier. Do not invent ambient context or duplicate
 fields already supplied by the host.
 
-| Level | Use |
-| --- | --- |
-| Error | An actionable failure |
-| Warning | Recoverable degradation or fallback |
-| Information | A meaningful event |
-| Debug | Gated diagnostic detail |
-| Trace | High-volume local diagnosis |
+| Level       | Use                                 |
+|-------------|-------------------------------------|
+| Error       | An actionable failure               |
+| Warning     | Recoverable degradation or fallback |
+| Information | A meaningful event                  |
+| Debug       | Gated diagnostic detail             |
+| Trace       | High-volume local diagnosis         |
 
 ## The read-side playbook
 

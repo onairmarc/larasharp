@@ -6,13 +6,13 @@
         <IsTestProject>true</IsTestProject>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.TestHost" />
-        <PackageReference Include="Microsoft.NET.Test.Sdk" />
-        <PackageReference Include="xunit.v3" />
-        <PackageReference Include="xunit.runner.visualstudio" />
+        <PackageReference Include="Microsoft.AspNetCore.TestHost"/>
+        <PackageReference Include="Microsoft.NET.Test.Sdk"/>
+        <PackageReference Include="xunit.v3"/>
+        <PackageReference Include="xunit.runner.visualstudio"/>
     </ItemGroup>
     <ItemGroup>
-        <ProjectReference Include="../Laravel/Laravel.csproj" />
-        <ProjectReference Include="../Laravel.ExampleApp/Laravel.ExampleApp.csproj" />
+        <ProjectReference Include="../Laravel/Laravel.csproj"/>
+        <ProjectReference Include="../Laravel.ExampleApp/Laravel.ExampleApp.csproj"/>
     </ItemGroup>
 </Project>

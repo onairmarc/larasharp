@@ -1,5 +1,8 @@
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Laravel;
 
@@ -20,11 +23,20 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     public WebApplication Build()
     {
+        var router = new Router();
+        NativeBuilder.Services.AddSingleton(router);
+        NativeBuilder.Services.AddControllers();
+        NativeBuilder.Services.AddSingleton<IApplicationModelProvider, RouteAppModelProvider>();
         var app = NativeBuilder.Build();
 
         try
         {
-            app.MapRouteDefinitions();
+            if (NativeBuilder.Services.Any(descriptor => descriptor.ServiceType == typeof(IActionDescriptorChangeProvider)))
+            {
+                throw new InvalidOperationException("MVC action descriptor change providers are not supported; restart the application to change routes.");
+            }
+
+            app.MapRouteDefinitions(router);
         }
         catch (Exception mappingError)
         {

@@ -15,13 +15,13 @@ License obligations apply to the resolved dependency tree, including development
 - If approval or license information is unavailable, do not add the dependency until it can be resolved.
 - Review NuGet package license metadata and the resolved dependency tree manually; no license-checking CI configuration was found.
 
-| License class | Examples | Allowed |
-| --- | --- | --- |
-| Permissive | MIT, Apache-2.0, BSD, ISC | Yes |
-| Public-domain-like | Unlicense, CC0-1.0 | Yes |
-| Weak or file copyleft | LGPL, MPL-2.0, EPL, CDDL | Explicit approval required |
-| Strong copyleft or source-available | GPL, AGPL, SSPL | No |
-| No license declared | No license metadata or grant | No |
+| License class                       | Examples                     | Allowed                    |
+|-------------------------------------|------------------------------|----------------------------|
+| Permissive                          | MIT, Apache-2.0, BSD, ISC    | Yes                        |
+| Public-domain-like                  | Unlicense, CC0-1.0           | Yes                        |
+| Weak or file copyleft               | LGPL, MPL-2.0, EPL, CDDL     | Explicit approval required |
+| Strong copyleft or source-available | GPL, AGPL, SSPL              | No                         |
+| No license declared                 | No license metadata or grant | No                         |
 
 **Example:** Check the licenses of both a proposed package and all of its transitive packages before adding it to a project.
 

@@ -1,9 +1,13 @@
 using Laravel;
+using Laravel.ExampleApp;
 using Laravel.ExampleApp.Routes;
 
-var app = Application.Configure(args)
+var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
-    .WithRoutes<ApiRoutes>()
-    .Build();
+    .WithRoutes<ApiRoutes>();
+
+builder.NativeBuilder.Services.AddScoped<ExampleMiddleware>();
+
+var app = builder.Build();
 
 await app.RunAsync();

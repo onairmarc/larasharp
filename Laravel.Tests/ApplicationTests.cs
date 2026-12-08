@@ -1,7 +1,4 @@
 using Laravel.Routing;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -74,21 +71,35 @@ public class ApplicationTests
         Assert.Same(ThrowingDisposalTracker.Error, error.InnerExceptions[1]);
     }
 
+    [Fact]
+    public void Build_LaterDefinitionResolutionFails_DisposesHost()
+    {
+        var tracker = new DisposalTracker();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>().WithRoutes<UnresolvableRoutes>();
+        builder.NativeBuilder.Services.AddSingleton(_ => tracker);
+        builder.NativeBuilder.Services.AddSingleton<MessageDependency>(_ => throw new InvalidOperationException("dependency failed"));
+
+        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+
+        Assert.Equal("dependency failed", error.Message);
+        Assert.True(tracker.Disposed);
+    }
+
     public sealed class WebRoutes(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             calls.Add("web");
-            routes.MapGet("/", () => "web");
+            routes.Get("/", () => "web");
         }
     }
 
     public sealed class ApiRoutes(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             calls.Add("api");
-            routes.MapGet("/api", () => "api");
+            routes.Get("/api", () => "api");
         }
     }
 
@@ -96,11 +107,18 @@ public class ApplicationTests
     {
         public static InvalidOperationException Error { get; } = new("route mapping failed");
 
-        public void Map(IEndpointRouteBuilder routes)
+        public void Map(Router routes)
         {
             _ = tracker;
             throw Error;
         }
+    }
+
+    public sealed class MessageDependency;
+
+    public sealed class UnresolvableRoutes(MessageDependency dependency) : IRouteDefinition
+    {
+        public void Map(Router routes) => _ = dependency;
     }
 
     public class DisposalTracker : IDisposable

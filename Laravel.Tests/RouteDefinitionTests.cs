@@ -1,6 +1,5 @@
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
@@ -69,10 +68,14 @@ public class RouteDefinitionTests
     [Fact]
     public async Task Build_NativeEndpoint_UsesMiddlewareMetadataAndScopedService()
     {
-        var builder = Application.Configure([]).WithRoutes<HttpDefinition>();
+        var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddScoped<MessageService>();
         await using var app = builder.Build();
+        app.MapGroup("/api")
+            .MapGet("/message", (MessageService service) => service.Message)
+            .WithName("message")
+            .WithMetadata(new TestMetadata("native metadata"));
         app.Use(async (context, next) =>
         {
             context.Response.Headers.Append("X-Test-Middleware", "executed");
@@ -93,19 +96,19 @@ public class RouteDefinitionTests
 
     public sealed class FirstDefinition(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes) => calls.Add("first");
+        public void Map(Router routes) => calls.Add("first");
     }
 
     public sealed class SecondDefinition(List<string> calls) : IRouteDefinition
     {
-        public void Map(IEndpointRouteBuilder routes) => calls.Add("second");
+        public void Map(Router routes) => calls.Add("second");
     }
 
     public sealed class ThrowingDefinition : IRouteDefinition
     {
         public static InvalidOperationException Error { get; } = new("mapping failed");
 
-        public void Map(IEndpointRouteBuilder routes) => throw Error;
+        public void Map(Router routes) => throw Error;
     }
 
     public sealed class MessageService
@@ -114,15 +117,4 @@ public class RouteDefinitionTests
     }
 
     public sealed record TestMetadata(string Value);
-
-    public sealed class HttpDefinition : IRouteDefinition
-    {
-        public void Map(IEndpointRouteBuilder routes)
-        {
-            routes.MapGroup("/api")
-                .MapGet("/message", (MessageService service) => service.Message)
-                .WithName("message")
-                .WithMetadata(new TestMetadata("native metadata"));
-        }
-    }
 }

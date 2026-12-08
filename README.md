@@ -25,29 +25,53 @@ In an application's `Program.cs`, configure route classes, build the native ASP.
 using Laravel;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
-var app = Application.Configure(args)
+var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
-    .WithRoutes<ApiRoutes>()
-    .Build();
+    .WithRoutes<ApiRoutes>();
+builder.NativeBuilder.Services.AddScoped<ExampleMiddleware>();
+var app = builder.Build();
 
 await app.RunAsync();
 
 public sealed class WebRoutes : IRouteDefinition
 {
-    public void Map(IEndpointRouteBuilder routes)
+    public void Map(Router routes)
     {
-        routes.MapGet("/", () => "Welcome").WithName("home");
+        routes.Get("/", () => "Welcome").Name("home");
     }
 }
 
 public sealed class ApiRoutes : IRouteDefinition
 {
-    public void Map(IEndpointRouteBuilder routes)
+    public void Map(Router routes)
     {
-        routes.MapGroup("/api").MapGet("/hello", () => "Hello").WithName("hello");
+        routes.Group("/api", api =>
+        {
+            api.NamePrefix("api.");
+            api.Middleware<ExampleMiddleware>();
+            api.Get("/hello", () => "Hello").Name("hello");
+            api.Group("/users", users =>
+            {
+                users.NamePrefix("users.");
+                users.GetAction<UsersController, IActionResult>("/{id}", controller => controller.Show(default)).Name("show");
+            });
+        });
     }
+}
+
+[ApiController]
+public sealed class UsersController : ControllerBase
+{
+    public IActionResult Show(int id) => Ok(new { id });
+}
+
+public sealed class ExampleMiddleware : IMiddleware
+{
+    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
 }
 ```
 
@@ -55,11 +79,19 @@ Each route class fills a role like a Laravel routes file; its name is up to the 
 services mapped in registration order during `Build()`. Registering the same definition type twice throws. Use
 `builder.NativeBuilder` before `Build()` to configure native services, hosting, or configuration. `Build()` returns the
 native `WebApplication`, so middleware and other ASP.NET Core APIs remain available before `RunAsync()`.
-ASP.NET Core owns route matching, groups, metadata, constraints, filters, binding, middleware, and authorization.
-The project does not detect arbitrary duplicate HTTP routes.
+ASP.NET Core owns route matching, metadata, constraints, filters, binding, middleware, and authorization.
+Laravel owns the MVC action model and exposes only registered actions. MVC binds action arguments; expression placeholders are never executed.
+Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for delegates; append `Action` for typed controller actions.
+`Get` and `GetAction` also accept HEAD;
+`Match` accepts exactly its supplied methods, and `Any` is unconstrained. Nested group prefixes and name prefixes compose.
+Invalid route registrations fail `Build()`, which disposes the constructed host. The project does not detect arbitrary duplicate HTTP routes.
 
-Stock Minimal APIs can map endpoints directly without this library. Route definitions add explicit grouping and registration
-of endpoint setup while retaining the native APIs. This project does not ship a CLI, database
+Register each `IMiddleware` with `NativeBuilder.Services` as scoped or transient, then call `Middleware<T>()` on a route or group. Group middleware applies
+even to routes declared earlier. Middleware runs after endpoint selection, in outer-group, inner-group, then route order, and unwinds in reverse. It cannot
+replace host middleware needed before routing or authorization. Missing services and middleware or handler exceptions reach the host's request boundary.
+Mapping failures dispose the host and preserve any disposal failure alongside the original error.
+
+Stock Minimal APIs can map endpoints directly on the returned host without this library; they do not inherit Laravel route middleware. This project does not ship a CLI, database
 integration, or Laravel feature parity. Command-host integration has not been proved.
 
 ## Architecture

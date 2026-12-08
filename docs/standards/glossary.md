@@ -4,8 +4,13 @@
 
 - **Laravel for C#** — a C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
-- **Route definition** — an implementation of `IRouteDefinition` that maps endpoints to an ASP.NET Core endpoint route builder.
+- **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
+- **Router** — a per-host collection of Laravel delegate and typed MVC action routes and their group configuration, frozen during host build.
+- **Route group** — a child router that shares a path prefix, optional name prefix, and middleware with its registrations and nested groups.
+- **Route middleware** — DI-registered `IMiddleware` wrapping a selected Laravel endpoint after routing and host middleware that precedes endpoint execution.
+  Group middleware runs outer to inner before route-local middleware; native endpoints mapped on the host remain separate.
 - **Native builder** — the underlying `WebApplicationBuilder` exposed for host and service configuration.
+- **Native host** — the returned `WebApplication`, where consumers can map native minimal endpoints outside Laravel route definitions.
 
 ## Process and tooling
 
