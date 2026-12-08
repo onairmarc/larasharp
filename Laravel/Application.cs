@@ -1,14 +1,54 @@
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Mvc.ApplicationModels;
-using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Laravel;
 
-public static class Application
+public sealed class Application : IDisposable, IAsyncDisposable
 {
     public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
+
+    internal Application(WebApplication nativeApp)
+    {
+        NativeApp = nativeApp;
+        Routes = new ApplicationRoutes(nativeApp);
+    }
+
+    public WebApplication NativeApp { get; }
+    public ApplicationRoutes Routes { get; }
+
+    public Task RunAsync(string? url = null) => NativeApp.RunAsync(url);
+    public void Dispose() => ((IDisposable)NativeApp).Dispose();
+    public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
+}
+
+public sealed class ApplicationRoutes
+{
+    private readonly WebApplication _app;
+
+    internal ApplicationRoutes(WebApplication app) => _app = app;
+
+    public MiddlewareGroup Group(string prefix) => new(_app, new PathString(prefix));
+}
+
+public sealed class MiddlewareGroup
+{
+    private readonly WebApplication _app;
+    private readonly PathString _prefix;
+
+    internal MiddlewareGroup(WebApplication app, PathString prefix)
+    {
+        _app = app;
+        _prefix = prefix;
+    }
+
+    public MiddlewareGroup Middleware<TMiddleware>()
+    {
+        _app.UseWhen(context => context.Request.Path.StartsWithSegments(_prefix),
+            branch => branch.UseMiddleware<TMiddleware>());
+        return this;
+    }
 }
 
 public sealed class ApplicationBuilder(WebApplicationBuilder builder)
@@ -21,22 +61,13 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         return this;
     }
 
-    public WebApplication Build()
+    public Application Build()
     {
-        var router = new Router();
-        NativeBuilder.Services.AddSingleton(router);
-        NativeBuilder.Services.AddControllers();
-        NativeBuilder.Services.AddSingleton<IApplicationModelProvider, RouteAppModelProvider>();
         var app = NativeBuilder.Build();
 
         try
         {
-            if (NativeBuilder.Services.Any(descriptor => descriptor.ServiceType == typeof(IActionDescriptorChangeProvider)))
-            {
-                throw new InvalidOperationException("MVC action descriptor change providers are not supported; restart the application to change routes.");
-            }
-
-            app.MapRouteDefinitions(router);
+            app.MapRouteDefinitions();
         }
         catch (Exception mappingError)
         {
@@ -52,6 +83,6 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             throw;
         }
 
-        return app;
+        return new Application(app);
     }
 }

@@ -20,6 +20,6 @@ public sealed class WebRoutes : IRouteDefinition
                 </body>
                 </html>
                 """, "text/html"))
-            .Name("home");
+            .WithName("home");
     }
 }

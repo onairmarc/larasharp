@@ -7,11 +7,30 @@ namespace Laravel.Tests;
 
 public class ApplicationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Application_Dispose_DisposesNativeHost(bool asynchronous)
+    {
+        var tracker = new DisposalTracker();
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Services.AddSingleton(_ => tracker);
+        var app = builder.Build();
+        _ = app.NativeApp.Services.GetRequiredService<DisposalTracker>();
+
+        if (asynchronous)
+            await app.DisposeAsync();
+        else
+            app.Dispose();
+
+        Assert.True(tracker.Disposed);
+    }
+
     [Fact]
     public async Task Configure_CommandLineArguments_PassesThemToNativeConfiguration()
     {
         var builder = Application.Configure(["--example=value"]);
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
 
         Assert.Equal("value", app.Configuration["example"]);
     }
@@ -25,7 +44,7 @@ public class ApplicationTests
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
 
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
 

@@ -18,18 +18,18 @@ commits are dated December 8 UTC; they may be later than a reader's local Decemb
 ## Assessment for C# and ASP.NET Core
 
 Apply the mandatory [port guidance](standards/policies/port-guidance.md): upstream features are ideas to evaluate, not a parity checklist. The current
-`Laravel/Routing/Router.cs` collects typed MVC and delegate registrations, names, groups, and middleware. `Laravel/Routing/RouteDefinitions.cs` maps those to
-native endpoints and freezes registrations during startup. The returned host remains a native `WebApplication`.
+`Laravel/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `Laravel/Routing/RouteDefinitions.cs` maps registered route
+definitions during startup. `Build()` returns a Laravel application wrapper with access to the native `WebApplication`.
 
 | Capability | Assessment |
 | --- | --- |
-| Route cache | Do not port PHP's cache command for parity. Consider why Laravel PHP caches routes and how its execution model differs from this library's route collection and freezing during host startup. Choose an approach for the C# context. |
+| Route cache | Do not port PHP's cache command for parity. Consider why Laravel PHP caches routes and how its execution model differs from native ASP.NET Core endpoint mapping. Choose an approach for the C# context. |
 | Parameters and constraints | Define the desired C# developer API while considering native ASP.NET Core route patterns, including optional parameters, catch-alls, and inline constraints. Their syntax and semantics differ from Laravel; test the intended cases rather than assuming equivalence. [Native routing][aspnet-routing] |
 | Model binding and entity lookup | MVC already binds and converts request values. It does not automatically provide Laravel's database entity lookup, scoped child resolution, or missing-model behavior. Consider an idiomatic MVC integration only when a concrete use case justifies its data ownership and failure semantics. [MVC binding][aspnet-binding] |
 | Named URLs | The router attaches names to native endpoints, and ASP.NET Core provides `LinkGenerator`. Define the desired developer experience first; use the native API or a Laravel-inspired wrapper as fits that experience, not as an automatic choice. [Native routing][aspnet-routing] |
 | Resource routes | A possible convenience for repeated CRUD conventions, not a runtime requirement. Assess value against C# type safety, discoverability, explicit registration, and existing native controller behavior before adding it. |
 | Domain groups | A real routing capability for host-based applications, but not a universal requirement. Evaluate a concrete use case and native endpoint support before designing a library API; a native endpoint is an escape hatch, not proof of equivalent behavior within this router. |
-| Fallbacks and shortcuts | Define the desired API and assess native endpoint or result APIs alongside library-owned options. A direct native endpoint does not inherit this library's route middleware, so it is not automatically equivalent to a Laravel-registered fallback. |
+| Fallbacks and shortcuts | Use native endpoint and result APIs where they fit; route definitions and direct native endpoints share the host pipeline. |
 | Route listing | ASP.NET Core exposes endpoint data through `EndpointDataSource`. A library command or formatted view is optional operational tooling, not a matching requirement. [Native routing][aspnet-routing] |
 | Middleware and request limits | Preserve ASP.NET Core pipeline ordering and request-scope behavior. A route-local middleware wrapper cannot replace host middleware needed before routing or authorization. Add timeout or limit APIs only for a demonstrated need and compatible native behavior. |
 

@@ -1,9 +1,6 @@
-using Microsoft.AspNetCore.Mvc;
-
 namespace Laravel.ExampleApp.Controllers;
 
-[ApiController]
-public sealed class UsersController : ControllerBase
+public sealed class UsersController
 {
-    public IActionResult Show(int id) => Ok(new { id });
+    public IResult Show(int id) => Results.Ok(new { id });
 }

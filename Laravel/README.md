@@ -6,33 +6,27 @@ The library provides Laravel-inspired application setup while retaining native A
 
 | Component           | Source                        | Role                                                                     |
 |---------------------|-------------------------------|--------------------------------------------------------------------------|
-| Application builder | `Application.cs`              | Configures the host, registers routes, and builds the native application |
+| Application builder | `Application.cs`              | Configures and wraps the native host and registers routes                |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                                      |
-| Router              | `Routing/Router.cs`           | Collects typed controller and delegate routes for one host               |
+| Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder                    |
 | Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference                 |
 
 ## Running and testing
 
-Route definitions receive a `Router` and register delegate routes with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`,
-and optional `Name`. Append `Action` to register a typed controller action, such as
-`routes.GetAction<UsersController, IActionResult>("/users/{id}", controller => controller.Show(default))`. MVC binds the arguments; the expression is not executed.
-`Get` and `GetAction` also accept HEAD. `Match` and `MatchAction` take a nonempty method collection and match only those methods. `Any` and `AnyAction` have no method
-constraint.
-Use `Group("/api", api => { ... })` to share a path prefix and `api.NamePrefix("api.")` to share a name prefix. Nested groups compose both prefixes,
-and a name prefix applies to routes declared before or after it.
+Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods
+return `RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint
+filters on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
 
-Register `IMiddleware` implementations as scoped or transient services using `NativeBuilder.Services`, then attach them with `route.Middleware<T>()` or
-`group.Middleware<T>()`. Group middleware applies to all routes in the group, including earlier declarations. Nested groups run outer to inner, followed by
-route middleware; the first middleware entered exits last. Middleware can short-circuit. ASP.NET Core resolves it from request services and owns error reporting.
+ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. Register services with native DI and configure
+middleware on `app.NativeApp` or use `app.Routes.Group("/api").Middleware<T>()` for path-prefix middleware. The latter uses native `UseWhen` and
+`StartsWithSegments`: it also applies to unmatched paths under the prefix, not just endpoints in a native route group. Register `IMiddleware` types with native
+dependency injection before building the app; middleware runs in registration order at its position in the host pipeline. Configure and map MVC independently;
+the library does not alter its application model. Native endpoints, host constraints,
+fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
 
-The middleware branch runs after endpoint selection and after any host middleware that precedes endpoint execution. Configure middleware needed before routing
-or authorization on the native host instead. Missing registrations, cancellation, and middleware or action exceptions propagate to the host request boundary.
-Registration is frozen during `Build()`. Native minimal endpoints mapped on the returned `WebApplication` do not acquire Laravel route middleware.
-
-The library replaces MVC action selectors with registered routes and removes unregistered actions from the host's MVC model. This preserves MVC filters and
-binding while preventing native controller mapping from exposing other actions. Native minimal endpoints mapped directly on the returned host remain native.
-Unsupported route attributes and invalid route registrations fail startup. The host is disposed when route mapping fails; disposal errors are retained.
-This selector strategy does not depend on Inertia and does not add Inertia support.
+This replaces typed controller-expression routes, generated controller registration, domain-label capture, callback groups, name prefixes, and custom route
+middleware tied to endpoint groups. Use native handlers, explicitly registered services, host constraints, endpoint filters, and host middleware instead. Host constraints do not authorize
+tenants. Mapping failures dispose the host; if disposal also fails, both errors remain visible.
 
 Use the build and test commands in the [root README](../README.md). The library is not a standalone application.
 

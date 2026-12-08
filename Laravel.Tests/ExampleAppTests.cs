@@ -1,5 +1,7 @@
 using Laravel.ExampleApp;
+using Laravel.ExampleApp.Controllers;
 using Laravel.ExampleApp.Routes;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -14,9 +16,11 @@ public class ExampleAppTests
         var builder = Application.Configure([]).WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddScoped<ExampleMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<UsersController>();
         await using var app = builder.Build();
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = app.GetTestClient();
+        app.Routes.Group("/api").Middleware<ExampleMiddleware>();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
 
         using var home = await client.GetAsync("/", TestContext.Current.CancellationToken);
         home.EnsureSuccessStatusCode();
@@ -34,5 +38,12 @@ public class ExampleAppTests
         user.EnsureSuccessStatusCode();
         Assert.Equal("route middleware", Assert.Single(user.Headers.GetValues("X-Example")));
         Assert.Contains("\"id\":42", await user.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("route middleware", Assert.Single(missing.Headers.GetValues("X-Example")));
+
+        using var sibling = await client.GetAsync("/apiculture", TestContext.Current.CancellationToken);
+        Assert.False(sibling.Headers.Contains("X-Example"));
     }
 }

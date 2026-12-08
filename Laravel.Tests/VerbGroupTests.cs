@@ -1,8 +1,10 @@
 using System.Net;
 using Laravel.Routing;
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -11,7 +13,46 @@ public class VerbGroupTests
 {
     [Theory]
     [InlineData("GET", "get")]
-    [InlineData("HEAD", "get")]
+    [InlineData("POST", "post")]
+    [InlineData("PUT", "put")]
+    [InlineData("PATCH", "patch")]
+    [InlineData("DELETE", "delete")]
+    [InlineData("OPTIONS", "options")]
+    [InlineData("QUERY", "query")]
+    [InlineData("POST", "match")]
+    [InlineData("PUT", "match")]
+    [InlineData("CUSTOM", "any")]
+    public async Task Wrapper_Verbs_ForwardToNativeEndpoints(string method, string path)
+    {
+        var builder = Application.Configure([]).WithRoutes<WrapperVerbRoutes>();
+        builder.NativeBuilder.WebHost.UseTestServer();
+        await using var app = builder.Build().NativeApp;
+        await app.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.GetTestClient();
+        using var request = new HttpRequestMessage(new HttpMethod(method), "/" + path);
+        using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(path, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    public sealed class WrapperVerbRoutes : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            routes.Get("/get", () => "get");
+            routes.Post("/post", () => "post");
+            routes.Put("/put", () => "put");
+            routes.Patch("/patch", () => "patch");
+            routes.Delete("/delete", () => "delete");
+            routes.Options("/options", () => "options");
+            routes.Query("/query", () => "query");
+            routes.Match(["POST", "PUT"], "/match", () => "match");
+            routes.Any("/any", () => "any");
+        }
+    }
+
+    [Theory]
+    [InlineData("GET", "get")]
     [InlineData("POST", "post")]
     [InlineData("PUT", "put")]
     [InlineData("PATCH", "patch")]
@@ -25,10 +66,10 @@ public class VerbGroupTests
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
-        foreach (var kind in new[] { "delegate", "mvc" })
+        foreach (var kind in new[] { "delegate", "service" })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/v1/{kind}/{path}/42");
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -49,10 +90,10 @@ public class VerbGroupTests
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
-        foreach (var kind in new[] { "delegate", "mvc" })
+        foreach (var kind in new[] { "delegate", "service" })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/v1/{kind}/{path}/42");
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -64,33 +105,36 @@ public class VerbGroupTests
     public async Task Group_NamePrefixesApplyAfterRegistration()
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToArray();
         Assert.Contains(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.delegate.get");
-        Assert.Contains(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.mvc.get");
-        var named = Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.mvc.get");
-        Assert.Equal(["GET", "HEAD"], named.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
+        Assert.Contains(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.service.get");
+        var named = Assert.Single(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.service.get");
+        Assert.Equal(["GET"], named.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
     }
 
     [Fact]
-    public void Match_EmptyMethods_Throws()
+    public async Task Match_EmptyMethods_UsesNativeMapping()
     {
-        var router = new Router();
-        Assert.Throws<ArgumentException>(() => router.Match([], "/", () => "value"));
+        await using var app = Application.Configure([]).Build().NativeApp;
+        var router = new Router(app);
+        Assert.NotNull(router.Match([], "/", () => "value"));
     }
 
     [Fact]
-    public void Group_DuplicateComposedNames_Throws()
+    public void Group_DuplicateNames_AreRecordedByNativeEndpoints()
     {
         var builder = Application.Configure([]).WithRoutes<DuplicateGroupNames>();
-        Assert.Throws<InvalidOperationException>(() => builder.Build());
+        using var app = builder.Build().NativeApp;
+        var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints);
+        Assert.Equal(2, endpoints.Count(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.show"));
     }
 
     [Fact]
     public async Task Group_RootAndTrailingSlash_PreservePatterns()
     {
         var builder = Application.Configure([]).WithRoutes<SlashRoutes>();
-        await using var app = builder.Build();
+        await using var app = builder.Build().NativeApp;
         var patterns = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
         Assert.Contains("/", patterns);
@@ -102,12 +146,8 @@ public class VerbGroupTests
     {
         public void Map(Router routes)
         {
-            routes.Get("/one", () => "one").Name("api.show");
-            routes.Group("/api", group =>
-            {
-                group.Get("/two", () => "two").Name("show");
-                group.NamePrefix("api.");
-            });
+            routes.Get("/one", () => "one").WithName("api.show");
+            routes.Group("/api").MapGet("/two", () => "two").WithName("api.show");
         }
     }
 
@@ -116,11 +156,9 @@ public class VerbGroupTests
         public void Map(Router routes)
         {
             routes.Get("/", () => "root");
-            routes.Group("/api/", group =>
-            {
-                group.Get("/", () => "api");
-                group.Get("item/", () => "item");
-            });
+            var group = routes.Group("/api/");
+            group.MapGet("/", () => "api");
+            group.MapGet("item/", () => "item");
         }
     }
 
@@ -128,39 +166,32 @@ public class VerbGroupTests
     {
         public void Map(Router routes)
         {
-            routes.Group("/api/", api =>
-            {
-                api.Group("v1/", group =>
-                {
-                    group.Get("/delegate/get/{id}", (int id) => id.ToString()).Name("delegate.get");
-                    group.Post("/delegate/post/{id}", (int id) => id.ToString());
-                    group.Put("/delegate/put/{id}", (int id) => id.ToString());
-                    group.Patch("/delegate/patch/{id}", (int id) => id.ToString());
-                    group.Delete("/delegate/delete/{id}", (int id) => id.ToString());
-                    group.Options("/delegate/options/{id}", (int id) => id.ToString());
-                    group.Query("/delegate/query/{id}", (int id) => id.ToString());
-                    group.Match(["POST", "PUT"], "/delegate/match/{id}", (int id) => id.ToString());
-                    group.Match(["GET"], "/delegate/exact/{id}", (int id) => id.ToString());
-                    group.Any("/delegate/any/{id}", (int id) => id.ToString());
-                    group.GetAction<VerbController, IActionResult>("/mvc/get/{id}", c => c.Show(default)).Name("mvc.get");
-                    group.PostAction<VerbController, IActionResult>("/mvc/post/{id}", c => c.Show(default));
-                    group.PutAction<VerbController, IActionResult>("/mvc/put/{id}", c => c.Show(default));
-                    group.PatchAction<VerbController, IActionResult>("/mvc/patch/{id}", c => c.Show(default));
-                    group.DeleteAction<VerbController, IActionResult>("/mvc/delete/{id}", c => c.Show(default));
-                    group.OptionsAction<VerbController, IActionResult>("/mvc/options/{id}", c => c.Show(default));
-                    group.QueryAction<VerbController, IActionResult>("/mvc/query/{id}", c => c.Show(default));
-                    group.MatchAction<VerbController, IActionResult>(["POST", "PUT"], "/mvc/match/{id}", c => c.Show(default));
-                    group.MatchAction<VerbController, IActionResult>(["GET"], "/mvc/exact/{id}", c => c.Show(default));
-                    group.AnyAction<VerbController, IActionResult>("/mvc/any/{id}", c => c.Show(default));
-                    group.NamePrefix("v1.");
-                });
-                api.NamePrefix("api.");
-            });
+            var group = routes.Group("/api").MapGroup("/v1");
+            group.MapGet("/delegate/get/{id}", (int id) => id.ToString()).WithName("api.v1.delegate.get");
+            group.MapPost("/delegate/post/{id}", (int id) => id.ToString());
+            group.MapPut("/delegate/put/{id}", (int id) => id.ToString());
+            group.MapPatch("/delegate/patch/{id}", (int id) => id.ToString());
+            group.MapDelete("/delegate/delete/{id}", (int id) => id.ToString());
+            group.MapMethods("/delegate/options/{id}", ["OPTIONS"], (int id) => id.ToString());
+            group.MapMethods("/delegate/query/{id}", ["QUERY"], (int id) => id.ToString());
+            group.MapMethods("/delegate/match/{id}", ["POST", "PUT"], (int id) => id.ToString());
+            group.MapMethods("/delegate/exact/{id}", ["GET"], (int id) => id.ToString());
+            group.Map("/delegate/any/{id}", (int id) => id.ToString());
+            group.MapGet("/service/get/{id}", (int id) => Results.Text(id.ToString())).WithName("api.v1.service.get");
+            group.MapPost("/service/post/{id}", (int id) => Results.Text(id.ToString()));
+            group.MapPut("/service/put/{id}", (int id) => Results.Text(id.ToString()));
+            group.MapPatch("/service/patch/{id}", (int id) => Results.Text(id.ToString()));
+            group.MapDelete("/service/delete/{id}", (int id) => Results.Text(id.ToString()));
+            group.MapMethods("/service/options/{id}", ["OPTIONS"], (int id) => Results.Text(id.ToString()));
+            group.MapMethods("/service/query/{id}", ["QUERY"], (int id) => Results.Text(id.ToString()));
+            group.MapMethods("/service/match/{id}", ["POST", "PUT"], (int id) => Results.Text(id.ToString()));
+            group.MapMethods("/service/exact/{id}", ["GET"], (int id) => Results.Text(id.ToString()));
+            group.Map("/service/any/{id}", (int id) => Results.Text(id.ToString()));
         }
     }
 }
 
-public sealed class VerbController : ControllerBase
+public sealed class VerbController
 {
-    public IActionResult Show(int id) => Content(id.ToString());
+    public IResult Show(int id) => Results.Text(id.ToString());
 }

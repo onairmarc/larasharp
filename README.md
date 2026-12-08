@@ -19,20 +19,19 @@ dotnet test Laravel.Tests/Laravel.Tests.csproj
 
 ## Register and map routes
 
-In an application's `Program.cs`, configure route classes, build the native ASP.NET Core application, and run it:
+In an application's `Program.cs`, configure route classes, build the application, and run it:
 
 ```csharp
 using Laravel;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
 var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<ApiRoutes>();
-builder.NativeBuilder.Services.AddScoped<ExampleMiddleware>();
+builder.NativeBuilder.Services.AddScoped<UsersService>();
 var app = builder.Build();
 
 await app.RunAsync();
@@ -41,7 +40,7 @@ public sealed class WebRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
-        routes.Get("/", () => "Welcome").Name("home");
+        routes.Get("/", () => "Welcome").WithName("home");
     }
 }
 
@@ -49,50 +48,35 @@ public sealed class ApiRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
-        routes.Group("/api", api =>
-        {
-            api.NamePrefix("api.");
-            api.Middleware<ExampleMiddleware>();
-            api.Get("/hello", () => "Hello").Name("hello");
-            api.Group("/users", users =>
-            {
-                users.NamePrefix("users.");
-                users.GetAction<UsersController, IActionResult>("/{id}", controller => controller.Show(default)).Name("show");
-            });
-        });
+        var api = routes.Group("/api");
+        api.MapGet("/hello", () => "Hello").WithName("api.hello");
+        api.MapGroup("/users").MapGet("/{id}", (int id, UsersService users) => users.Show(id))
+            .WithName("api.users.show");
     }
 }
 
-[ApiController]
-public sealed class UsersController : ControllerBase
+public sealed class UsersService
 {
-    public IActionResult Show(int id) => Ok(new { id });
-}
-
-public sealed class ExampleMiddleware : IMiddleware
-{
-    public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+    public IResult Show(int id) => Results.Ok(new { id });
 }
 ```
 
 Each route class fills a role like a Laravel routes file; its name is up to the application. Definitions are singleton
 services mapped in registration order during `Build()`. Registering the same definition type twice throws. Use
-`builder.NativeBuilder` before `Build()` to configure native services, hosting, or configuration. `Build()` returns the
-native `WebApplication`, so middleware and other ASP.NET Core APIs remain available before `RunAsync()`.
+`builder.NativeBuilder` before `Build()` to configure native services, hosting, or configuration. `Build()` returns a
+`Laravel.Application` wrapper; use `app.NativeApp` to access the native `WebApplication` and its ASP.NET Core APIs.
 ASP.NET Core owns route matching, metadata, constraints, filters, binding, middleware, and authorization.
-Laravel owns the MVC action model and exposes only registered actions. MVC binds action arguments; expression placeholders are never executed.
-Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for delegates; append `Action` for typed controller actions.
-`Get` and `GetAction` also accept HEAD;
-`Match` accepts exactly its supplied methods, and `Any` is unconstrained. Nested group prefixes and name prefixes compose.
-Invalid route registrations fail `Build()`, which disposes the constructed host. The project does not detect arbitrary duplicate HTTP routes.
+Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for handlers. These return native endpoint builders; `Group` returns a native
+group builder. Use `WithName`, endpoint filters, host middleware, and native authorization conventions as needed. `Get` follows native GET and HEAD semantics.
+Register services explicitly. Configure and map MVC independently, or map native endpoints directly on the returned host.
 
-Register each `IMiddleware` with `NativeBuilder.Services` as scoped or transient, then call `Middleware<T>()` on a route or group. Group middleware applies
-even to routes declared earlier. Middleware runs after endpoint selection, in outer-group, inner-group, then route order, and unwinds in reverse. It cannot
-replace host middleware needed before routing or authorization. Missing services and middleware or handler exceptions reach the host's request boundary.
-Mapping failures dispose the host and preserve any disposal failure alongside the original error.
+Use `app.Routes.Group("/api").Middleware<ExampleMiddleware>()` to add native host middleware for requests under `/api`. It uses path-segment prefix matching,
+including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` implementations with native DI before building the app. This
+path group is separate from native endpoint groups and does not select endpoints by group membership.
 
-Stock Minimal APIs can map endpoints directly on the returned host without this library; they do not inherit Laravel route middleware. This project does not ship a CLI, database
-integration, or Laravel feature parity. Command-host integration has not been proved.
+Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
+Mapping failures dispose the host and retain a disposal failure alongside the original error. Request failures reach the native host.
+This project does not ship a CLI, database integration, or Laravel feature parity. Command-host integration has not been proved.
 
 ## Architecture
 

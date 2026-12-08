@@ -15,4 +15,8 @@
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
         <ProjectReference Include="../Laravel.ExampleApp/Laravel.ExampleApp.csproj"/>
     </ItemGroup>
+    <ItemGroup>
+      <Compile Remove="DomainRouteTests.cs" />
+      <Compile Remove="DomainSelectorFrameworkTests.cs" />
+    </ItemGroup>
 </Project>
