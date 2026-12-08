@@ -1,21 +1,37 @@
 # Laravel for C#
 
-A C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
+<p align="center">
+<a href="https://github.com/onairmarc/laravel-dotnet/actions/workflows/ci.yml"><img src="https://github.com/onairmarc/laravel-dotnet/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
+</p>
 
-Laravel is an independent, early-stage C# project. Its name is provisional and does not imply endorsement by Laravel.
-It currently provides application bootstrapping and explicit route definitions on ASP.NET Core, not Laravel feature parity.
+## About Laravel for C#
 
-## Prerequisites
+Laravel for C# brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. It aims to make application setup and routing expressive while keeping the native
+ASP.NET Core host and its APIs available.
+
+Today, the framework includes:
+
+- Application bootstrapping around the native ASP.NET Core host.
+- Explicit route definitions with route groups and endpoint middleware.
+- Generated scoped registrations for eligible middleware and marked controllers.
+- Access to native dependency injection, routing, authorization, and middleware.
+
+This is an independent, early-stage project. Its name is provisional and does not imply endorsement by Laravel. It does not yet provide Laravel feature parity,
+database integration, or a CLI.
+
+## Getting started
 
 Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources.
 
-## Build and test
+Run the example application from the repository root:
 
 ```sh
-dotnet restore Laravel.sln
-dotnet build Laravel.sln --no-restore
-dotnet test Laravel.Tests/Laravel.Tests.csproj
+dotnet run --project Laravel.ExampleApp
 ```
+
+Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the
+[example app](Laravel.ExampleApp/README.md) for more details.
 
 ## Register and map routes
 
@@ -60,47 +76,29 @@ public sealed class UsersService
 }
 ```
 
-Each route class fills a role like a Laravel routes file; its name is up to the application. Definitions are singleton
-services mapped in registration order during `Build()`. Registering the same definition type twice throws. Use
-`builder.NativeBuilder` before `Build()` to configure native services, hosting, or configuration. `Build()` returns a
-`Laravel.Application` wrapper; use `app.NativeApp` to access the native `WebApplication` and its ASP.NET Core APIs.
-ASP.NET Core owns route matching, metadata, constraints, filters, binding, middleware, and authorization.
-The optional `WithRoutes<T>(prefix: "/api")` argument mounts only that registration under a native route group. It defaults to `""`; direct DI registrations are
-unprefixed. The prefix is explicit startup configuration, is not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
-Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for handlers. These return native endpoint builders; `Group` returns a native
-group builder when passed a string; callback groups use `Prefix` and `Group`. Use `WithName`, endpoint filters, host middleware, and native authorization conventions
-as needed. `Get` follows native GET and HEAD semantics.
-The framework package includes a source generator that registers eligible `IMiddleware` classes and classes marked `[Laravel.Controller]` as scoped services.
-It applies to assemblies containing a route definition passed to `WithRoutes<T>()`. Explicit concrete registrations take precedence; register other services
-with native DI. Configure and map MVC independently, or map native endpoints directly on the returned host.
+Route definitions are mapped in registration order when the application builds. The `/api` prefix mounts `ApiRoutes` under a native route group; it does not
+configure authentication or middleware. Use `builder.NativeBuilder` to configure the host before building and `app.NativeApp` to access the native application.
+ASP.NET Core owns route matching, binding, authorization, and request processing.
 
-Use `routes.Prefix("/api").WithMiddleware<ExampleMiddleware>().Group(api => { ... })` to apply middleware to endpoints mapped inside the callback. Nested groups inherit
-the stack; unrelated endpoints with the same prefix, unmatched requests, and method mismatches do not run it. Migrate old prefix-wide groups by moving their routes
-into the callback. Configure `app.NativeApp` host middleware instead when middleware must also run on 404s, 405s, or unrelated endpoints.
-Register `IMiddleware` explicitly when its assembly has no selected route definition. Route and group `.WithoutMiddleware<T>()` remove matching entries after
-`.ReplaceMiddleware<TBefore, TAfter>()` operations. These operations don't affect host middleware. Native authorization can run before endpoint middleware, so
-endpoint middleware must not be relied on to establish identity for native authorization. Typed handlers can receive controllers through native DI.
+## Documentation
 
-Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
-Mapping failures dispose the host and retain a disposal failure alongside the original error. Request failures reach the native host.
-This project does not ship a CLI, database integration, or Laravel feature parity. Command-host integration has not been proved.
+- [Framework library](Laravel/README.md): application setup, routes, middleware, and generated registrations.
+- [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
+- [Source generator](Laravel.Generators/README.md): generated service registrations.
+- [Technology stack](docs/standards/technology-stack.md): framework targets and tooling.
+- [Glossary](docs/standards/glossary.md): project terminology.
 
-## Architecture
+## Contributing
 
-- [`Laravel/`](Laravel/README.md) contains the framework library and its application and routing APIs.
-- [`Laravel.Generators/`](Laravel.Generators/README.md) contains the registration generator and its [agent guidance](Laravel.Generators/AGENTS.md).
-- `Laravel.Tests/` contains xUnit tests for the library.
-- [`Laravel.ExampleApp/`](Laravel.ExampleApp/README.md) is a runnable example of application setup and routes.
-- [`Laravel.ExampleApp/AGENTS.md`](Laravel.ExampleApp/AGENTS.md) describes how to maintain the example.
-- ASP.NET Core owns the host, routing, and request processing.
+Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions.
+To build and test the solution, run:
 
-The intended framework scope also includes data access, migrations, queues, caching, and module boundaries.
+```sh
+dotnet restore Laravel.sln
+dotnet build Laravel.sln --no-restore
+dotnet test Laravel.Tests/Laravel.Tests.csproj
+```
 
-## Further documentation
+## License
 
-- [Agent guidance](AGENTS.md)
-- [Coding policies](docs/standards/policies.md)
-- [Technology stack](docs/standards/technology-stack.md)
-- [Glossary](docs/standards/glossary.md)
-- [Architecture documentation guidance](docs/standards/decisions/README.md)
-- [Planning lifecycle](docs/_planning/README.md)
+Laravel for C# is open-source software licensed under the [MIT license](LICENSE).
