@@ -53,6 +53,12 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             receiver = previousMember.Expression;
         }
 
+        AnalyzePreviousStatements(context, invocation, member, middleware, receiver);
+    }
+
+    private static void AnalyzePreviousStatements(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation,
+        MemberAccessExpressionSyntax member, ITypeSymbol middleware, ExpressionSyntax receiver)
+    {
         if (receiver is not IdentifierNameSyntax identifier ||
             context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol is not ILocalSymbol local ||
             invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax
@@ -95,7 +101,8 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     private static ITypeSymbol? GetAddedMiddleware(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
-            (method.ContainingType.ToDisplayString() != "Laravel.MiddlewareGroup" &&
+            (method.ContainingType.ToDisplayString() != "Laravel.Routing.PendingRouteGroup" &&
+             method.ContainingType.ToDisplayString() != "Laravel.Routing.Router" &&
              method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions"))
             return null;
 

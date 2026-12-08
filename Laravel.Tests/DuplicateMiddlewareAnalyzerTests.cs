@@ -23,7 +23,7 @@ public class DuplicateMiddlewareAnalyzerTests
             class Second {}
             class Routes
             {
-                void Register(Laravel.MiddlewareGroup group)
+                void Register(Laravel.Routing.PendingRouteGroup group)
                 {
                     {{expression}};
                 }
@@ -68,7 +68,7 @@ public class DuplicateMiddlewareAnalyzerTests
             {
                 void Register(Laravel.Application app)
                 {
-                    var group = app.Routes.Group("/api");
+                    var group = app.Routes.Prefix("/api");
                     group.WithMiddleware<First>();
                     group.WithMiddleware<Second>();
                     group.WithMiddleware<First>();
@@ -95,8 +95,8 @@ public class DuplicateMiddlewareAnalyzerTests
             {
                 void Register(Laravel.Application app, Other other)
                 {
-                    var first = app.Routes.Group("/api");
-                    var second = app.Routes.Group("/web");
+                    var first = app.Routes.Prefix("/api");
+                    var second = app.Routes.Prefix("/web");
                     first.WithMiddleware<First>();
                     second.WithMiddleware<First>();
                     other.WithMiddleware<First>().WithMiddleware<First>();

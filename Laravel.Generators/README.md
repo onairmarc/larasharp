@@ -9,9 +9,12 @@ or inaccessible candidates produce `LARAVEL001` errors. It emits an empty regist
 
 The registry uses native `TryAddScoped<T>` for each concrete type. `ApplicationBuilder` invokes registries for assemblies selected by route definitions, before
 building the native host. It does not inspect routes, discover assemblies, activate services, or configure MVC.
+For example, `WithRoutes<ApiRoutes>(prefix: "/api")` selects the assembly regardless of its explicit startup-only prefix. The prefix defaults to `""`,
+is not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
 
 The bundled analyzer reports `LARAVEL002` when the same middleware type appears more than once in a fluent middleware chain or in consecutive calls on the same
-local group or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control flow or method boundaries.
+local pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control
+flow or method boundaries.
 The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.

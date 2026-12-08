@@ -57,7 +57,7 @@ public class GeneratedServiceRegistrationTests
     public async Task Build_TwoDefinitionsInAssembly_InvokesRegistryOnce()
     {
         var probe = new RegistryProbe();
-        var builder = Application.Configure([]).WithRoutes<FirstRoutes>().WithRoutes<SecondRoutes>();
+        var builder = Application.Configure([]).WithRoutes<FirstRoutes>("/first").WithRoutes<SecondRoutes>("/second");
 
         builder.NativeBuilder.Services.AddSingleton(probe);
 
@@ -172,7 +172,7 @@ public class GeneratedServiceRegistrationTests
         var builder = Application.Configure([]);
 
         typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
-            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, [""]);
 
         builder.NativeBuilder.WebHost.UseTestServer();
 
@@ -205,7 +205,7 @@ public class GeneratedServiceRegistrationTests
         builder.NativeBuilder.Services.AddSingleton(new RegistryService());
 
         typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
-            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, [""]);
 
         await using var app = builder.Build();
 
@@ -226,7 +226,8 @@ public class GeneratedServiceRegistrationTests
             }
             public sealed class ExternalRoutes : IRouteDefinition
             {
-                public void Map(Router routes) {}
+                public void Map(Router routes) =>
+                    routes.Prefix("/missing").WithMiddleware<MissingMiddleware>().Group(group => group.Get("", () => "ok"));
             }
             """;
 
@@ -234,14 +235,11 @@ public class GeneratedServiceRegistrationTests
         var builder = Application.Configure([]);
 
         typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
-            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, [""]);
 
         builder.NativeBuilder.WebHost.UseTestServer();
 
         await using var app = builder.Build();
-
-        typeof(MiddlewareGroup).GetMethod(nameof(MiddlewareGroup.WithMiddleware))!
-            .MakeGenericMethod(assembly.GetType("MissingMiddleware")!).Invoke(app.Routes.Group("/missing"), null);
 
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
 

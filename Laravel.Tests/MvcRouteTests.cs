@@ -130,7 +130,8 @@ public class MvcRouteTests
         var holder = new RouteHolder();
         var builder = Application.Configure([]).WithRoutes<CapturedRoutes>();
         builder.NativeBuilder.Services.AddSingleton(holder);
-        await using var app = builder.Build().NativeApp;
+        await using var wrapper = builder.Build();
+        Assert.Same(wrapper.Routes, holder.Router);
         Assert.NotNull(holder.Router!.Get("/late", () => "late"));
         Assert.NotNull(holder.Registration!.WithName("captured"));
     }

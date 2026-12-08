@@ -13,6 +13,89 @@ namespace Laravel.Tests;
 public class RouteDefinitionTests
 {
     [Fact]
+    public async Task Build_PrefixesAndDirectRegistrations_PreserveOrderAndMounts()
+    {
+        var calls = new List<string>();
+        var builder = Application.Configure([]).WithRoutes<MountDefinition>("/tenant/{tenant}");
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddSingleton(calls);
+        builder.NativeBuilder.Services.AddSingleton<IRouteDefinition, MountDefinition>();
+        builder.NativeBuilder.Services.AddTransient<IRouteDefinition>(_ => new OtherMountDefinition(calls, "factory"));
+        builder.NativeBuilder.Services.AddSingleton<IRouteDefinition>(new OtherMountDefinition(calls, "instance"));
+        builder.WithRoutes<LastMountDefinition>("/last");
+
+        await using var app = builder.Build();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+
+        Assert.Equal(["mount", "mount", "factory", "instance", "last"], calls);
+        Assert.Equal("acme", await client.GetStringAsync("/tenant/acme/nested/value", TestContext.Current.CancellationToken));
+        Assert.Equal("root", await client.GetStringAsync("/nested/value", TestContext.Current.CancellationToken));
+        Assert.Equal("last", await client.GetStringAsync("/last/end", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void WithRoutes_NullPrefix_LeavesRegistrationsUnchanged()
+    {
+        var builder = Application.Configure([]);
+        var count = builder.NativeBuilder.Services.Count;
+
+        Assert.Throws<ArgumentNullException>(() => builder.WithRoutes<MountDefinition>(null!));
+        Assert.Equal(count, builder.NativeBuilder.Services.Count);
+    }
+
+    [Fact]
+    public async Task WithRoutes_DuplicatePrefix_DoesNotChangeOriginalMount()
+    {
+        var builder = Application.Configure([]).WithRoutes<LastMountDefinition>("/first");
+        Assert.Throws<InvalidOperationException>(() => builder.WithRoutes<LastMountDefinition>("/second"));
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddSingleton<List<string>>();
+        await using var app = builder.Build();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+
+        Assert.Equal("last", await client.GetStringAsync("/first/end", TestContext.Current.CancellationToken));
+        using var response = await client.GetAsync("/second/end", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public void Build_MalformedPrefix_DisposesHost()
+    {
+        var probe = new DisposalProbe();
+        var builder = Application.Configure([]).WithRoutes<DisposalDefinition>("/{");
+        builder.NativeBuilder.Services.AddSingleton(_ => probe);
+
+        Assert.ThrowsAny<Exception>(() => builder.Build());
+        Assert.True(probe.Disposed);
+    }
+
+    public sealed class MountDefinition(List<string> calls) : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            calls.Add("mount");
+            routes.Prefix("/nested").Group(group => group.Get("/value", (HttpContext context) =>
+                context.Request.RouteValues["tenant"]?.ToString() ?? "root"));
+        }
+    }
+
+    public sealed class OtherMountDefinition(List<string> calls, string name) : IRouteDefinition
+    {
+        public void Map(Router routes) => calls.Add(name);
+    }
+
+    public sealed class LastMountDefinition(List<string> calls) : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            calls.Add("last");
+            routes.Get("/end", () => "last");
+        }
+    }
+
+    [Fact]
     public void WithRoutes_DuplicateType_ThrowsWithoutChangingDescriptor()
     {
         var builder = Application.Configure([]).WithRoutes<FirstDefinition>();

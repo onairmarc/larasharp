@@ -19,15 +19,27 @@ internal static class RouteDefinitionExtensions
         }
 
         services.AddSingleton<IRouteDefinition, T>();
+
         return services;
     }
 
-    internal static void MapRouteDefinitions(this IEndpointRouteBuilder routes)
+    internal static void MapRouteDefinitions(
+        this IEndpointRouteBuilder routes,
+        Router router,
+        IServiceCollection services,
+        IReadOnlyDictionary<ServiceDescriptor, string> prefixes)
     {
-        var router = new Router(routes);
+        var registrations = services.Where(descriptor => descriptor.ServiceType == typeof(IRouteDefinition) && !descriptor.IsKeyedService).ToArray();
+        var index = 0;
+
         foreach (var definition in routes.ServiceProvider.GetServices<IRouteDefinition>())
         {
-            definition.Map(router);
+            var descriptor = registrations[index++];
+
+            if (prefixes.TryGetValue(descriptor, out var prefix) && prefix.Length > 0)
+                router.Prefix(prefix).Group(definition.Map);
+            else
+                definition.Map(router);
         }
     }
 }

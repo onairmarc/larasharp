@@ -7,10 +7,13 @@ public sealed class ApiRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
-        var api = routes.Group("/api");
-        api.MapGet("/hello", () => Results.Ok(new { message = "Hello from Laravel for C#!" }))
-            .WithName("hello");
-        api.MapGet("/users/{id:int}", (int id, UsersController controller) => controller.Show(id))
-            .WithName("users.show");
+        routes.WithMiddleware<ExampleMiddleware>().WithMiddleware<ExampleMiddleware2>()
+            .WithMiddleware<ExampleMiddleware3>().WithMiddleware<ExampleMiddleware4>().Group(api =>
+            {
+                api.Get("/hello", () => Results.Ok(new { message = "Hello from Laravel for C#!" }))
+                    .WithName("hello");
+                api.Get("/users/{id:int}", (int id, UsersController controller) => controller.Show(id))
+                    .WithName("users.show");
+            });
     }
 }

@@ -13,10 +13,9 @@ public class ExampleAppTests
     [Fact]
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
-        var builder = Application.Configure([]).WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>();
+        var builder = Application.Configure([]).WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
         await using var app = builder.Build();
-        app.Routes.Group("/api").WithMiddleware<ExampleMiddleware>();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
 
@@ -39,7 +38,7 @@ public class ExampleAppTests
 
         using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
-        Assert.Equal("route middleware", Assert.Single(missing.Headers.GetValues("X-Example")));
+        Assert.False(missing.Headers.Contains("X-Example"));
 
         using var sibling = await client.GetAsync("/apiculture", TestContext.Current.CancellationToken);
         Assert.False(sibling.Headers.Contains("X-Example"));

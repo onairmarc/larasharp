@@ -17,19 +17,18 @@ Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`,
 return `RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint
 filters on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
 
-ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. Register services with native DI and configure
-middleware on `app.NativeApp` or use `app.Routes.Group("/api").WithMiddleware<T>()` for path-prefix middleware. The latter uses native `UseWhen` and
-`StartsWithSegments`: it also applies to unmatched paths under the prefix, not just endpoints in a native route group. Middleware runs in registration order at
-its position in the host pipeline. Chained calls add middleware in order; each middleware wraps the next. The `LARAVEL002` analyzer warns about repeated types
-within a fluent chain or consecutive calls on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls.
-Use `routes.Get("/api/item", handler).WithMiddleware<T>()` for middleware on one route and `.WithoutMiddleware<T>()` to bypass matching path-group middleware.
-Route middleware wraps the endpoint, including its result execution, in registration order. Exclusions apply to Laravel path-group middleware, not native host
-middleware or middleware added directly to a route. If configuring routing explicitly, select the endpoint before the path-group middleware runs.
-Use `.ReplaceMiddleware<TBefore, TAfter>()` on a route or path group to put `TAfter` in each matching `TBefore` position. If no matching middleware exists,
-the replacement adds nothing. Group replacements apply to matching path-group middleware under the prefix, including unmatched paths; route replacements apply
-to matching path-group and route-specific middleware. Neither replaces native host middleware. A group exclusion applies to matching path-group middleware
-under its prefix, including unmatched paths; it does not remove native host middleware or route-specific middleware. Exclusions apply regardless of
-registration order.
+ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route definitions
+share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an inherited stack.
+Use `WithRoutes<ApiRoutes>(prefix: "/api")` to mount one definition under a native group. The prefix defaults to `""`; direct DI registrations remain unprefixed.
+It is explicit startup configuration, not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
+The callback executes synchronously. Group middleware runs only on selected member endpoints, not same-prefix nonmembers, 404s, or 405s. Migrate prefix-wide groups by
+moving their endpoints inside the callback; configure native host middleware on `app.NativeApp` when it must run for other requests.
+
+Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order.
+Group and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
+type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on endpoint
+middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive calls on the
+same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls.
 Configure and map MVC independently;
 the library does not alter its application model. Native endpoints, host constraints,
 fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
@@ -44,8 +43,8 @@ Existing unkeyed concrete DI registrations win, including factories, instances, 
 the unkeyed concrete default. Register constructor dependencies normally. Registry failures propagate before host creation; discard the builder after a failure,
 because earlier registries may have changed its service collection. Native DI owns activation and reports missing dependencies.
 
-This replaces typed controller-expression routes, domain-label capture, callback groups, name prefixes, and custom route
-middleware tied to endpoint groups. Use native handlers, explicitly registered services, host constraints, endpoint filters, and host middleware instead. Host constraints do not authorize
+This does not provide typed controller-expression routes, domain-label capture, or name prefixes. Use native handlers with request-scoped controller injection,
+explicitly registered services, host constraints, endpoint filters, and host middleware. Host constraints do not authorize
 tenants. Mapping failures dispose the host; if disposal also fails, both errors remain visible.
 
 Use the build and test commands in the [root README](../README.md). The library is not a standalone application.

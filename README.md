@@ -30,7 +30,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
-    .WithRoutes<ApiRoutes>();
+    .WithRoutes<ApiRoutes>(prefix: "/api");
 builder.NativeBuilder.Services.AddScoped<UsersService>();
 var app = builder.Build();
 
@@ -48,10 +48,9 @@ public sealed class ApiRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
-        var api = routes.Group("/api");
-        api.MapGet("/hello", () => "Hello").WithName("api.hello");
-        api.MapGroup("/users").MapGet("/{id}", (int id, UsersService users) => users.Show(id))
-            .WithName("api.users.show");
+        routes.Get("/hello", () => "Hello").WithName("api.hello");
+        routes.Prefix("/users").Group(users =>
+            users.Get("/{id}", (int id, UsersService service) => service.Show(id)).WithName("api.users.show"));
     }
 }
 
@@ -66,17 +65,21 @@ services mapped in registration order during `Build()`. Registering the same def
 `builder.NativeBuilder` before `Build()` to configure native services, hosting, or configuration. `Build()` returns a
 `Laravel.Application` wrapper; use `app.NativeApp` to access the native `WebApplication` and its ASP.NET Core APIs.
 ASP.NET Core owns route matching, metadata, constraints, filters, binding, middleware, and authorization.
+The optional `WithRoutes<T>(prefix: "/api")` argument mounts only that registration under a native route group. It defaults to `""`; direct DI registrations are
+unprefixed. The prefix is explicit startup configuration, is not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
 Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for handlers. These return native endpoint builders; `Group` returns a native
-group builder. Use `WithName`, endpoint filters, host middleware, and native authorization conventions as needed. `Get` follows native GET and HEAD semantics.
+group builder when passed a string; callback groups use `Prefix` and `Group`. Use `WithName`, endpoint filters, host middleware, and native authorization conventions
+as needed. `Get` follows native GET and HEAD semantics.
 The framework package includes a source generator that registers eligible `IMiddleware` classes and classes marked `[Laravel.Controller]` as scoped services.
 It applies to assemblies containing a route definition passed to `WithRoutes<T>()`. Explicit concrete registrations take precedence; register other services
 with native DI. Configure and map MVC independently, or map native endpoints directly on the returned host.
 
-Use `app.Routes.Group("/api").WithMiddleware<ExampleMiddleware>()` to add native host middleware for requests under `/api`. It uses path-segment prefix matching,
-including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` explicitly when its assembly has no selected route definition. This
-path group is separate from native endpoint groups and does not select endpoints by group membership. Add middleware to an individual route with
-`.WithMiddleware<T>()`, or exclude matching path-group middleware with `.WithoutMiddleware<T>()`; import `Laravel.Routing` for these route extensions.
-Use `.ReplaceMiddleware<TBefore, TAfter>()` on a path group or route to replace the first type in place with the second.
+Use `routes.Prefix("/api").WithMiddleware<ExampleMiddleware>().Group(api => { ... })` to apply middleware to endpoints mapped inside the callback. Nested groups inherit
+the stack; unrelated endpoints with the same prefix, unmatched requests, and method mismatches do not run it. Migrate old prefix-wide groups by moving their routes
+into the callback. Configure `app.NativeApp` host middleware instead when middleware must also run on 404s, 405s, or unrelated endpoints.
+Register `IMiddleware` explicitly when its assembly has no selected route definition. Route and group `.WithoutMiddleware<T>()` remove matching entries after
+`.ReplaceMiddleware<TBefore, TAfter>()` operations. These operations don't affect host middleware. Native authorization can run before endpoint middleware, so
+endpoint middleware must not be relied on to establish identity for native authorization. Typed handlers can receive controllers through native DI.
 
 Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
 Mapping failures dispose the host and retain a disposal failure alongside the original error. Request failures reach the native host.

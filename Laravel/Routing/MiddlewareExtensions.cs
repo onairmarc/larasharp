@@ -13,24 +13,7 @@ public static class MiddlewareExtensions
     public static RouteHandlerBuilder WithMiddleware<TMiddleware>(this RouteHandlerBuilder route)
     {
         route.Add(endpoint => endpoint.Metadata.Add(new RouteMiddleware(typeof(TMiddleware))));
-        route.Finally(endpoint =>
-        {
-            if (endpoint.Metadata.OfType<MiddlewarePipelineBuilt>().Any())
-                return;
-
-            endpoint.Metadata.Add(new MiddlewarePipelineBuilt());
-            var pipeline = new Microsoft.AspNetCore.Builder.ApplicationBuilder(endpoint.ApplicationServices);
-            foreach (var middleware in endpoint.Metadata.OfType<RouteMiddleware>())
-            {
-                var type = middleware.Type;
-                foreach (var replacement in endpoint.Metadata.OfType<MiddlewareReplacement>())
-                    if (replacement.Before == type)
-                        type = replacement.After;
-                pipeline.UseMiddleware(type);
-            }
-            pipeline.Run(endpoint.RequestDelegate!);
-            endpoint.RequestDelegate = pipeline.Build();
-        });
+        route.Finally(BuildPipeline);
         return route;
     }
 
@@ -44,5 +27,30 @@ public static class MiddlewareExtensions
     {
         route.Add(endpoint => endpoint.Metadata.Add(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter))));
         return route;
+    }
+
+    internal static void BuildPipeline(EndpointBuilder endpoint)
+    {
+        if (endpoint.Metadata.OfType<MiddlewarePipelineBuilt>().Any())
+            return;
+
+        endpoint.Metadata.Add(new MiddlewarePipelineBuilt());
+
+        var pipeline = new Microsoft.AspNetCore.Builder.ApplicationBuilder(endpoint.ApplicationServices);
+
+        foreach (var middleware in endpoint.Metadata.OfType<RouteMiddleware>())
+        {
+            var type = middleware.Type;
+
+            foreach (var replacement in endpoint.Metadata.OfType<MiddlewareReplacement>())
+                if (replacement.Before == type)
+                    type = replacement.After;
+
+            if (endpoint.Metadata.OfType<ExcludedMiddleware>().All(exclusion => exclusion.Type != type))
+                pipeline.UseMiddleware(type);
+        }
+
+        pipeline.Run(endpoint.RequestDelegate!);
+        endpoint.RequestDelegate = pipeline.Build();
     }
 }

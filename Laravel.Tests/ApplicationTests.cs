@@ -69,7 +69,7 @@ public class ApplicationTests
     public void Build_RouteMappingFails_DisposesHostAndPropagatesOriginalError()
     {
         var tracker = new DisposalTracker();
-        var builder = Application.Configure([]).WithRoutes<FailingRoutes>();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
 
         var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
@@ -81,7 +81,7 @@ public class ApplicationTests
     [Fact]
     public void Build_MappingAndDisposalFail_ReportsBothErrors()
     {
-        var builder = Application.Configure([]).WithRoutes<FailingRoutes>();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton<DisposalTracker>(_ => new ThrowingDisposalTracker());
 
         var error = Assert.Throws<AggregateException>(() => builder.Build());
@@ -129,7 +129,7 @@ public class ApplicationTests
         public void Map(Router routes)
         {
             _ = tracker;
-            throw Error;
+            routes.Group(group => throw Error);
         }
     }
 
