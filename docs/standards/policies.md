@@ -8,6 +8,7 @@ Read the mandatory policies for every change, then open the task-specific polici
 |------------------------------------------------------------|-----------------------------------------------------|
 | [Code comments](./policies/code-comments.md)               | Keep comments useful and maintainable.              |
 | [Code style](./policies/code-style.md)                     | Follow the project's C# style.                      |
+| [Port guidance](./policies/port-guidance.md)               | Adapt Laravel concepts to native C# and ASP.NET Core. |
 | [Simplicity first](./policies/simplicity-first.md)         | Avoid unnecessary indirection.                      |
 | [Version control](./policies/version-control.md)           | Keep changes reviewable.                            |
 | [Documentation](./policies/documentation.md)               | Keep guidance accurate.                             |
@@ -25,6 +26,7 @@ Read the mandatory policies for every change, then open the task-specific polici
 |----------------------------------------------------------------------------|----------|
 | [Code comments](./policies/code-comments.md)                               | BLOCK    |
 | [Code style](./policies/code-style.md)                                     | BLOCK    |
+| [Port guidance](./policies/port-guidance.md)                               | BLOCK    |
 | [Static analysis](./policies/static-analysis.md)                           | BLOCK    |
 | [Formatter authority](./policies/formatter-authority.md)                   | BLOCK    |
 | [Naming and casing](./policies/naming-and-casing.md)                       | BLOCK    |
