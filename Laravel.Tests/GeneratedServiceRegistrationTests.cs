@@ -1,0 +1,266 @@
+using Laravel.ExampleApp;
+using Laravel.ExampleApp.Controllers;
+using Laravel.ExampleApp.Routes;
+using Laravel.Routing;
+using Laravel.Tests.TestSupport;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+[assembly: Laravel.Tests.TestRegistry]
+
+namespace Laravel.Tests;
+
+internal sealed class TestRegistryAttribute : GeneratedServiceRegistryAttribute
+{
+    public override void Register(IServiceCollection services)
+    {
+        var probe = services.FirstOrDefault(descriptor => descriptor.ServiceType == typeof(RegistryProbe))?.ImplementationInstance as RegistryProbe;
+        if (probe is null)
+            return;
+
+        probe.Calls++;
+
+        if (probe.Throw)
+            throw new InvalidOperationException("registry failure");
+
+        services.AddScoped<RegistryService>();
+    }
+}
+
+public sealed class RegistryProbe
+{
+    public int Calls { get; set; }
+    public bool Throw { get; init; }
+    public bool Mapped { get; set; }
+}
+
+public sealed class RegistryService
+{
+    public Guid Id { get; } = Guid.NewGuid();
+}
+
+public class GeneratedServiceRegistrationTests
+{
+    [Fact]
+    public async Task Build_NoRouteDefinitions_DoesNotInvokeRegistry()
+    {
+        var probe = new RegistryProbe();
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Services.AddSingleton(probe);
+        await using var app = builder.Build();
+        Assert.Equal(0, probe.Calls);
+        Assert.DoesNotContain(builder.NativeBuilder.Services, descriptor => descriptor.ServiceType == typeof(RegistryService));
+    }
+
+    [Fact]
+    public async Task Build_TwoDefinitionsInAssembly_InvokesRegistryOnce()
+    {
+        var probe = new RegistryProbe();
+        var builder = Application.Configure([]).WithRoutes<FirstRoutes>().WithRoutes<SecondRoutes>();
+
+        builder.NativeBuilder.Services.AddSingleton(probe);
+
+        await using var app = builder.Build();
+
+        Assert.Equal(1, probe.Calls);
+        Assert.True(probe.Mapped);
+        Assert.Equal(ServiceLifetime.Scoped, Assert.Single(builder.NativeBuilder.Services, item => item.ServiceType == typeof(RegistryService)).Lifetime);
+    }
+
+    [Fact]
+    public void Build_RegistryThrows_DoesNotBuildOrMap()
+    {
+        var probe = new RegistryProbe { Throw = true };
+        var builder = Application.Configure([]).WithRoutes<FirstRoutes>();
+
+        builder.NativeBuilder.Services.AddSingleton(probe);
+
+        var error = Assert.Throws<InvalidOperationException>(builder.Build);
+
+        Assert.Equal("registry failure", error.Message);
+        Assert.Equal(1, probe.Calls);
+        Assert.False(probe.Mapped);
+
+        builder.NativeBuilder.Services.AddSingleton(new object());
+    }
+
+    [Fact]
+    public async Task Build_TwoAssemblies_RegistersEachAndPreservesExplicitServices()
+    {
+        var probe = new RegistryProbe();
+        var middleware = new ExampleMiddleware();
+        var controller = new UsersController();
+        var builder = Application.Configure([]);
+
+        builder.NativeBuilder.Services.AddSingleton(middleware);
+        builder.WithRoutes<FirstRoutes>().WithRoutes<ApiRoutes>();
+        builder.NativeBuilder.Services.AddSingleton(probe);
+        builder.NativeBuilder.Services.AddSingleton(_ => controller);
+
+        await using var app = builder.Build();
+
+        Assert.Equal(1, probe.Calls);
+        Assert.Same(middleware, app.NativeApp.Services.GetRequiredService<ExampleMiddleware>());
+        Assert.Same(controller, app.NativeApp.Services.GetRequiredService<UsersController>());
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(builder.NativeBuilder.Services, item => item.ServiceType == typeof(ExampleMiddleware)).Lifetime);
+        Assert.Equal(ServiceLifetime.Singleton, Assert.Single(builder.NativeBuilder.Services, item => item.ServiceType == typeof(UsersController)).Lifetime);
+    }
+
+    [Fact]
+    public async Task Build_IndependentBuilders_KeepRegistriesIndependent()
+    {
+        var firstProbe = new RegistryProbe();
+        var secondProbe = new RegistryProbe();
+        var first = Application.Configure([]).WithRoutes<FirstRoutes>();
+        var second = Application.Configure([]).WithRoutes<FirstRoutes>();
+
+        first.NativeBuilder.Services.AddSingleton(firstProbe);
+        second.NativeBuilder.Services.AddSingleton(secondProbe);
+
+        var hosts = await Task.WhenAll(Task.Run(first.Build, TestContext.Current.CancellationToken),
+            Task.Run(second.Build, TestContext.Current.CancellationToken));
+
+        await using var firstApp = hosts[0];
+        await using var secondApp = hosts[1];
+
+        Assert.Equal(1, firstProbe.Calls);
+        Assert.Equal(1, secondProbe.Calls);
+    }
+
+    [Fact]
+    public async Task Build_KeyedRegistration_KeepsUnkeyedScopedDefault()
+    {
+        var keyed = new UsersController();
+        var builder = Application.Configure([]).WithRoutes<ApiRoutes>();
+
+        builder.NativeBuilder.Services.AddKeyedSingleton("key", keyed);
+
+        await using var app = builder.Build();
+
+        Assert.Same(keyed, app.NativeApp.Services.GetRequiredKeyedService<UsersController>("key"));
+
+        using var first = app.NativeApp.Services.CreateScope();
+        using var second = app.NativeApp.Services.CreateScope();
+
+        var instance = first.ServiceProvider.GetRequiredService<UsersController>();
+
+        Assert.Same(instance, first.ServiceProvider.GetRequiredService<UsersController>());
+        Assert.NotSame(instance, second.ServiceProvider.GetRequiredService<UsersController>());
+        Assert.NotSame(keyed, instance);
+    }
+
+    [Fact]
+    public async Task GeneratedServices_RequestScope_IsSharedAndChangesAcrossRequests()
+    {
+        const string source = """
+            using Laravel.Routing;
+            using Microsoft.AspNetCore.Http;
+            using Microsoft.Extensions.DependencyInjection;
+            [Laravel.Controller]
+            public sealed class ScopeController
+            {
+                public System.Guid Id { get; } = System.Guid.NewGuid();
+            }
+            public sealed class ExternalRoutes : IRouteDefinition
+            {
+                public void Map(Router routes) => routes.Get("/scope", (ScopeController item, HttpContext context) =>
+                    $"{item.Id}:{context.RequestServices.GetRequiredService<ScopeController>().Id}");
+            }
+            """;
+        var assembly = ServiceRegistryCompilation.LoadAssembly(source, true);
+        var builder = Application.Configure([]);
+
+        typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+
+        builder.NativeBuilder.WebHost.UseTestServer();
+
+        await using var app = builder.Build();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
+        using var client = app.NativeApp.GetTestClient();
+
+        var first = await client.GetStringAsync("/scope", TestContext.Current.CancellationToken);
+        var second = await client.GetStringAsync("/scope", TestContext.Current.CancellationToken);
+        var ids = first.Split(':');
+
+        Assert.Equal(ids[0], ids[1]);
+        Assert.NotEqual(first, second);
+    }
+
+    [Fact]
+    public async Task Build_AssemblyWithoutRegistry_UsesExplicitServices()
+    {
+        const string source = """
+            public sealed class ExternalRoutes : Laravel.Routing.IRouteDefinition
+            {
+                public void Map(Laravel.Routing.Router routes) {}
+            }
+            """;
+
+        var assembly = ServiceRegistryCompilation.LoadAssembly(source, false);
+        var builder = Application.Configure([]);
+
+        builder.NativeBuilder.Services.AddSingleton(new RegistryService());
+
+        typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+
+        await using var app = builder.Build();
+
+        Assert.Single(builder.NativeBuilder.Services, descriptor => descriptor.ServiceType == typeof(RegistryService));
+    }
+
+    [Fact]
+    public async Task GeneratedMiddleware_MissingDependency_PropagatesNativeFailure()
+    {
+        const string source = """
+            using Laravel.Routing;
+            using Microsoft.AspNetCore.Http;
+            using System.Threading.Tasks;
+            public sealed class MissingDependency {}
+            public sealed class MissingMiddleware(MissingDependency dependency) : IMiddleware
+            {
+                public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+            }
+            public sealed class ExternalRoutes : IRouteDefinition
+            {
+                public void Map(Router routes) {}
+            }
+            """;
+
+        var assembly = ServiceRegistryCompilation.LoadAssembly(source, true);
+        var builder = Application.Configure([]);
+
+        typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
+            .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, null);
+
+        builder.NativeBuilder.WebHost.UseTestServer();
+
+        await using var app = builder.Build();
+
+        typeof(MiddlewareGroup).GetMethod(nameof(MiddlewareGroup.Middleware))!
+            .MakeGenericMethod(assembly.GetType("MissingMiddleware")!).Invoke(app.Routes.Group("/missing"), null);
+
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
+        using var client = app.NativeApp.GetTestClient();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => client.GetAsync("/missing", TestContext.Current.CancellationToken));
+
+        Assert.Contains("MissingDependency", error.Message);
+    }
+
+    public sealed class FirstRoutes(RegistryProbe probe) : IRouteDefinition
+    {
+        public void Map(Router routes) => probe.Mapped = true;
+    }
+
+    public sealed class SecondRoutes : IRouteDefinition
+    {
+        public void Map(Router routes) { }
+    }
+
+}

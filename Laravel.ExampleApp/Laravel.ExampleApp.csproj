@@ -6,5 +6,12 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
+        <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+    <PropertyGroup Condition="'$(GeneratorRejectionFixture)' == 'true'">
+        <DefineConstants>$(DefineConstants);GENERATOR_REJECTION_FIXTURE</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(GeneratorRejectionFixture)' == 'true'">
+        <Compile Include="../Laravel.Tests/TestSupport/UnsupportedServiceBuildFixture.cs"/>
     </ItemGroup>
 </Project>

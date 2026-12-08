@@ -19,12 +19,22 @@ filters on those builders. `Match` forwards its method list to `MapMethods`, and
 
 ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. Register services with native DI and configure
 middleware on `app.NativeApp` or use `app.Routes.Group("/api").Middleware<T>()` for path-prefix middleware. The latter uses native `UseWhen` and
-`StartsWithSegments`: it also applies to unmatched paths under the prefix, not just endpoints in a native route group. Register `IMiddleware` types with native
-dependency injection before building the app; middleware runs in registration order at its position in the host pipeline. Configure and map MVC independently;
+`StartsWithSegments`: it also applies to unmatched paths under the prefix, not just endpoints in a native route group. Middleware runs in registration order at
+its position in the host pipeline. Configure and map MVC independently;
 the library does not alter its application model. Native endpoints, host constraints,
 fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
 
-This replaces typed controller-expression routes, generated controller registration, domain-label capture, callback groups, name prefixes, and custom route
+The framework package delivers a C# source generator as an analyzer. It emits an assembly registry for accessible concrete `IMiddleware` implementations and
+classes marked `[Laravel.Controller]`; both receive scoped concrete registrations. `Build()` invokes the registry once for each distinct assembly containing a
+`WithRoutes<T>()` definition, before building the native host. This explicit assembly boundary avoids assembly graph scanning and process-wide state. An assembly
+without a registry contributes nothing. An assembly without a selected route definition needs explicit registrations, as do conventional middleware and arbitrary
+services. The marker supports minimal-API service binding; it does not configure MVC or prevent native MVC controller discovery.
+
+Existing unkeyed concrete DI registrations win, including factories, instances, and other lifetimes. An interface-only or keyed registration does not replace
+the unkeyed concrete default. Register constructor dependencies normally. Registry failures propagate before host creation; discard the builder after a failure,
+because earlier registries may have changed its service collection. Native DI owns activation and reports missing dependencies.
+
+This replaces typed controller-expression routes, domain-label capture, callback groups, name prefixes, and custom route
 middleware tied to endpoint groups. Use native handlers, explicitly registered services, host constraints, endpoint filters, and host middleware instead. Host constraints do not authorize
 tenants. Mapping failures dispose the host; if disposal also fails, both errors remain visible.
 

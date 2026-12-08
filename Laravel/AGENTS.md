@@ -21,4 +21,6 @@ This project provides Laravel-inspired application setup and route definitions o
 - Definitions receive a per-host `Router` that forwards directly to native endpoint builders.
 - ASP.NET Core owns method matching, binding, groups, endpoint conventions, middleware, MVC, and request error reporting. Application route middleware uses
   path-prefix matching, not native endpoint-group membership.
-- Applications register their own services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
+- Generated scoped defaults apply only to assemblies selected through `WithRoutes<T>()`, before native host build; explicit concrete registrations win.
+- Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
+- The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.

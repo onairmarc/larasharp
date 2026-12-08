@@ -1,6 +1,6 @@
 # Example app
 
-This small ASP.NET Core application exercises the application builder, native route groups, and an explicitly registered service.
+This small ASP.NET Core application exercises the application builder, native route groups, and generated service registrations.
 
 From the repository root, run:
 
@@ -13,5 +13,6 @@ above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `ht
 The app needs no database or additional configuration.
 The API route definition uses a native route group under `/api`. `app.Routes.Group("/api").Middleware<ExampleMiddleware>()` applies host middleware to
 requests under that path, including unmatched paths; it does not select endpoints by native group membership.
-`Program.cs` registers the middleware and `UsersController` as scoped services through `NativeBuilder.Services`. The handler receives the service and route
-parameter through native binding. Middleware and handler failures reach the ASP.NET Core request boundary.
+The analyzer generates scoped registrations for `ExampleMiddleware` and the `[Laravel.Controller]`-marked `UsersController`. The app selects their assembly
+through `WithRoutes<ApiRoutes>()`. The handler receives the service and route parameter through native binding. Middleware and handler failures reach the ASP.NET
+Core request boundary.

@@ -1,7 +1,7 @@
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
+using System.Reflection;
 
 namespace Laravel;
 
@@ -47,22 +47,34 @@ public sealed class MiddlewareGroup
     {
         _app.UseWhen(context => context.Request.Path.StartsWithSegments(_prefix),
             branch => branch.UseMiddleware<TMiddleware>());
+
         return this;
     }
 }
 
 public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 {
+    private readonly List<Assembly> _routeAssemblies = [];
+
     public WebApplicationBuilder NativeBuilder { get; } = builder;
 
     public ApplicationBuilder WithRoutes<T>() where T : class, IRouteDefinition
     {
         NativeBuilder.Services.AddRouteDefinition<T>();
+
+        var assembly = typeof(T).Assembly;
+
+        if (!_routeAssemblies.Contains(assembly))
+            _routeAssemblies.Add(assembly);
+
         return this;
     }
 
     public Application Build()
     {
+        foreach (var assembly in _routeAssemblies)
+            assembly.GetCustomAttribute<GeneratedServiceRegistryAttribute>()?.Register(NativeBuilder.Services);
+
         var app = NativeBuilder.Build();
 
         try

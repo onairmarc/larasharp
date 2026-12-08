@@ -6,6 +6,8 @@
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the wrapper returned by `Build()`, exposing path-prefix middleware setup and the native host.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
+- **Controller marker** — `Laravel.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC mapping.
+- **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that assembly.
 - **Router** — a per-host wrapper that forwards route mapping to an ASP.NET Core endpoint builder.
 - **Route group** — a native ASP.NET Core group builder that shares a path prefix and endpoint conventions with its endpoints and nested groups.
 - **Host constraint** — native endpoint metadata that restricts matching by host; it does not capture host labels or authorize tenants.

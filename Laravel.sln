@@ -8,6 +8,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Laravel.Tests", "Laravel.Te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Laravel.ExampleApp", "Laravel.ExampleApp\Laravel.ExampleApp.csproj", "{6B9BF821-0675-45AB-8BF3-84E8748DA333}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Laravel.Generators", "Laravel.Generators\Laravel.Generators.csproj", "{A1B0C7F4-BC43-4E48-97AD-D0AB2D9CED5A}"
+EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "!Infrastructure", "!Infrastructure", "{474FF149-0B91-4755-9FC7-E419D8304A1B}"
 	ProjectSection(SolutionItems) = preProject
 		Directory.Build.props = Directory.Build.props
@@ -25,6 +27,10 @@ Global
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A1B0C7F4-BC43-4E48-97AD-D0AB2D9CED5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1B0C7F4-BC43-4E48-97AD-D0AB2D9CED5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1B0C7F4-BC43-4E48-97AD-D0AB2D9CED5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1B0C7F4-BC43-4E48-97AD-D0AB2D9CED5A}.Release|Any CPU.Build.0 = Release|Any CPU
 		{C9E57558-3DF3-4D11-834D-8538A1B032AB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{C9E57558-3DF3-4D11-834D-8538A1B032AB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C9E57558-3DF3-4D11-834D-8538A1B032AB}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -68,10 +68,12 @@ services mapped in registration order during `Build()`. Registering the same def
 ASP.NET Core owns route matching, metadata, constraints, filters, binding, middleware, and authorization.
 Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any` for handlers. These return native endpoint builders; `Group` returns a native
 group builder. Use `WithName`, endpoint filters, host middleware, and native authorization conventions as needed. `Get` follows native GET and HEAD semantics.
-Register services explicitly. Configure and map MVC independently, or map native endpoints directly on the returned host.
+The framework package includes a source generator that registers eligible `IMiddleware` classes and classes marked `[Laravel.Controller]` as scoped services.
+It applies to assemblies containing a route definition passed to `WithRoutes<T>()`. Explicit concrete registrations take precedence; register other services
+with native DI. Configure and map MVC independently, or map native endpoints directly on the returned host.
 
 Use `app.Routes.Group("/api").Middleware<ExampleMiddleware>()` to add native host middleware for requests under `/api`. It uses path-segment prefix matching,
-including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` implementations with native DI before building the app. This
+including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` explicitly when its assembly has no selected route definition. This
 path group is separate from native endpoint groups and does not select endpoints by group membership.
 
 Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
@@ -81,6 +83,7 @@ This project does not ship a CLI, database integration, or Laravel feature parit
 ## Architecture
 
 - [`Laravel/`](Laravel/README.md) contains the framework library and its application and routing APIs.
+- [`Laravel.Generators/`](Laravel.Generators/README.md) contains the registration generator and its [agent guidance](Laravel.Generators/AGENTS.md).
 - `Laravel.Tests/` contains xUnit tests for the library.
 - [`Laravel.ExampleApp/`](Laravel.ExampleApp/README.md) is a runnable example of application setup and routes.
 - [`Laravel.ExampleApp/AGENTS.md`](Laravel.ExampleApp/AGENTS.md) describes how to maintain the example.
