@@ -240,7 +240,7 @@ public class GeneratedServiceRegistrationTests
 
         await using var app = builder.Build();
 
-        typeof(MiddlewareGroup).GetMethod(nameof(MiddlewareGroup.Middleware))!
+        typeof(MiddlewareGroup).GetMethod(nameof(MiddlewareGroup.WithMiddleware))!
             .MakeGenericMethod(assembly.GetType("MissingMiddleware")!).Invoke(app.Routes.Group("/missing"), null);
 
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);

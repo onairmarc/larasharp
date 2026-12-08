@@ -43,9 +43,10 @@ public sealed class MiddlewareGroup
         _prefix = prefix;
     }
 
-    public MiddlewareGroup Middleware<TMiddleware>()
+    public MiddlewareGroup WithMiddleware<TMiddleware>()
     {
-        _app.UseWhen(context => context.Request.Path.StartsWithSegments(_prefix),
+        _app.UseWhen(context => context.Request.Path.StartsWithSegments(_prefix) &&
+            !(context.GetEndpoint()?.Metadata.GetOrderedMetadata<ExcludedMiddleware>().Any(item => item.Type == typeof(TMiddleware)) ?? false),
             branch => branch.UseMiddleware<TMiddleware>());
 
         return this;

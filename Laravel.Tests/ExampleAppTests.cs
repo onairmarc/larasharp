@@ -16,7 +16,7 @@ public class ExampleAppTests
         var builder = Application.Configure([]).WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
         await using var app = builder.Build();
-        app.Routes.Group("/api").Middleware<ExampleMiddleware>();
+        app.Routes.Group("/api").WithMiddleware<ExampleMiddleware>();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
 

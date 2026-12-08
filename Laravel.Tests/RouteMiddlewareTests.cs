@@ -12,6 +12,72 @@ namespace Laravel.Tests;
 public class RouteMiddlewareTests
 {
     [Fact]
+    public async Task RouteMiddleware_ExcludesGroupMiddleware_AndPreservesOrder()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddScoped<TraceState>();
+        builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
+        builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
+        await using var app = builder.Build();
+        app.Routes.Group("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>();
+        app.NativeApp.MapGet("/api/selected", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        }).WithoutMiddleware<InnerMiddleware>().WithMiddleware<LocalMiddleware>().WithMiddleware<FourthMiddleware>();
+        app.NativeApp.MapGet("/api/other", (TraceState state) =>
+        {
+            state.Events.Add("handler");
+            return Results.NoContent();
+        });
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var selected = await client.GetAsync("/api/selected", TestContext.Current.CancellationToken);
+        using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
+        using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
+
+        Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out",
+            Assert.Single(selected.Headers.GetValues("X-Trace")));
+        Assert.Equal("outer,in,inner,in,handler,inner,out,outer,out", Assert.Single(other.Headers.GetValues("X-Trace")));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("outer,in,inner,in,inner,out,outer,out", Assert.Single(missing.Headers.GetValues("X-Trace")));
+    }
+
+    [Fact]
+    public async Task RouteMiddleware_ShortCircuit_DoesNotExecuteHandler()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
+        await using var app = builder.Build();
+        app.NativeApp.MapGet("/blocked", (Func<string>)(() => throw new InvalidOperationException("Handler ran.")))
+            .WithMiddleware<ShortCircuitMiddleware>();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var response = await client.GetAsync("/blocked", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RouteMiddleware_ConventionalMiddleware_WrapsResponse()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        await using var app = builder.Build();
+        app.NativeApp.MapGet("/conventional", () => "response").WithMiddleware<ConventionalMiddleware>();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var response = await client.GetAsync("/conventional", TestContext.Current.CancellationToken);
+
+        Assert.Equal("applied", Assert.Single(response.Headers.GetValues("X-Conventional")));
+        Assert.Equal("response", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task ApplicationGroup_Middleware_ExecutesInRegistrationOrder()
     {
         var builder = Application.Configure([]);
@@ -22,8 +88,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
         await using var app = builder.Build();
-        app.Routes.Group("/api").Middleware<OuterMiddleware>().Middleware<InnerMiddleware>()
-            .Middleware<LocalMiddleware>().Middleware<FourthMiddleware>();
+        app.Routes.Group("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>()
+            .WithMiddleware<LocalMiddleware>().WithMiddleware<FourthMiddleware>();
         app.NativeApp.MapGet("/api/order", (TraceState state) =>
         {
             state.Events.Add("handler");
@@ -43,7 +109,7 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         await using var app = builder.Build();
-        app.Routes.Group("/api").Middleware<MissingMiddleware>();
+        app.Routes.Group("/api").WithMiddleware<MissingMiddleware>();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
 
@@ -59,7 +125,7 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
         await using var app = builder.Build();
-        app.Routes.Group("/api").Middleware<ShortCircuitMiddleware>();
+        app.Routes.Group("/api").WithMiddleware<ShortCircuitMiddleware>();
         app.NativeApp.MapGet("/api/blocked", (Func<string>)(() => throw new InvalidOperationException("Handler ran.")));
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
@@ -366,6 +432,15 @@ public class RouteMiddlewareTests
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return Task.CompletedTask;
+        }
+    }
+
+    public sealed class ConventionalMiddleware(RequestDelegate next)
+    {
+        public Task InvokeAsync(HttpContext context)
+        {
+            context.Response.Headers["X-Conventional"] = "applied";
+            return next(context);
         }
     }
 

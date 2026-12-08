@@ -72,9 +72,10 @@ The framework package includes a source generator that registers eligible `IMidd
 It applies to assemblies containing a route definition passed to `WithRoutes<T>()`. Explicit concrete registrations take precedence; register other services
 with native DI. Configure and map MVC independently, or map native endpoints directly on the returned host.
 
-Use `app.Routes.Group("/api").Middleware<ExampleMiddleware>()` to add native host middleware for requests under `/api`. It uses path-segment prefix matching,
+Use `app.Routes.Group("/api").WithMiddleware<ExampleMiddleware>()` to add native host middleware for requests under `/api`. It uses path-segment prefix matching,
 including unmatched paths, and runs at its position in the host pipeline. Register `IMiddleware` explicitly when its assembly has no selected route definition. This
-path group is separate from native endpoint groups and does not select endpoints by group membership.
+path group is separate from native endpoint groups and does not select endpoints by group membership. Add middleware to an individual route with
+`.WithMiddleware<T>()`, or exclude matching path-group middleware with `.WithoutMiddleware<T>()`; import `Laravel.Routing` for these route extensions.
 
 Typed controller-expression routes and custom domain capture are not provided. Native host constraints do not authorize tenants.
 Mapping failures dispose the host and retain a disposal failure alongside the original error. Request failures reach the native host.

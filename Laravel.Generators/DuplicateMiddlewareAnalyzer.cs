@@ -12,7 +12,7 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor DuplicateMiddleware = new(
         id: "LARAVEL002",
         title: "Duplicate middleware",
-        messageFormat: "Middleware '{0}' is already registered in this group",
+        messageFormat: "Middleware '{0}' is already registered on this target",
         category: "Laravel",
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true);
@@ -34,8 +34,10 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             return;
 
         var receiver = member.Expression;
-        while (receiver is InvocationExpressionSyntax previous &&
-               previous.Expression is MemberAccessExpressionSyntax previousMember)
+        while (receiver is InvocationExpressionSyntax
+        {
+            Expression: MemberAccessExpressionSyntax previousMember
+        } previous)
         {
             var previousMethod = GetMiddlewareMethod(context, previous);
             if (previousMethod is null)
@@ -53,8 +55,10 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
 
         if (receiver is not IdentifierNameSyntax identifier ||
             context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol is not ILocalSymbol local ||
-            invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax statement ||
-            statement.Parent is not BlockSyntax block)
+            invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax
+            {
+                Parent: BlockSyntax block
+            } statement)
             return;
 
         var index = block.Statements.IndexOf(statement);
@@ -64,7 +68,9 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
                 break;
 
             var types = new List<ITypeSymbol>();
+
             ExpressionSyntax root = earlier;
+
             while (root is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access &&
                    GetMiddlewareMethod(context, call) is { } earlierMethod)
             {
@@ -76,20 +82,22 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
                 !SymbolEqualityComparer.Default.Equals(local, context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol))
                 break;
 
-            if (types.Any(type => SymbolEqualityComparer.Default.Equals(type, method.TypeArguments[0])))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                    method.TypeArguments[0].ToDisplayString()));
-                return;
-            }
+            if (!types.Any(type => SymbolEqualityComparer.Default.Equals(type, method.TypeArguments[0])))
+                continue;
+
+            context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
+                method.TypeArguments[0].ToDisplayString()));
+
+            return;
         }
     }
 
     private static IMethodSymbol? GetMiddlewareMethod(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
-            method.Name != "Middleware" || method.TypeArguments.Length != 1 ||
-            method.ContainingType.ToDisplayString() != "Laravel.MiddlewareGroup")
+            method.Name != "WithMiddleware" || method.TypeArguments.Length != 1 ||
+            (method.ContainingType.ToDisplayString() != "Laravel.MiddlewareGroup" &&
+             method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions"))
             return null;
 
         return method;

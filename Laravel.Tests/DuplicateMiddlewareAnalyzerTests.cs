@@ -10,9 +10,9 @@ namespace Laravel.Tests;
 public class DuplicateMiddlewareAnalyzerTests
 {
     [Theory]
-    [InlineData("group.Middleware<First>().Middleware<Second>().Middleware<First>()", 1)]
-    [InlineData("group.Middleware<First>().Middleware<First>().Middleware<First>()", 2)]
-    [InlineData("group.Middleware<First>().Middleware<Second>()", 0)]
+    [InlineData("group.WithMiddleware<First>().WithMiddleware<Second>().WithMiddleware<First>()", 1)]
+    [InlineData("group.WithMiddleware<First>().WithMiddleware<First>().WithMiddleware<First>()", 2)]
+    [InlineData("group.WithMiddleware<First>().WithMiddleware<Second>()", 0)]
     public async Task Analyzer_FluentRegistrations_ReportsDuplicates(string expression, int expected)
     {
         var source = $$"""
@@ -35,6 +35,27 @@ public class DuplicateMiddlewareAnalyzerTests
     }
 
     [Fact]
+    public async Task Analyzer_RouteRegistrations_ReportsDuplicate()
+    {
+        const string source = """
+            using Laravel.Routing;
+            class First {}
+            class Routes
+            {
+                void Register(Microsoft.AspNetCore.Builder.RouteHandlerBuilder route)
+                {
+                    route.WithMiddleware<First>().WithMiddleware<First>();
+                }
+            }
+            """;
+        var compilation = ServiceRegistryCompilation.Generate(source, useGenerator: false).Compilation;
+        var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("LARAVEL002", Assert.Single(diagnostics).Id);
+    }
+
+    [Fact]
     public async Task Analyzer_SeparateRegistrationsOnLocal_ReportsDuplicate()
     {
         const string source = """
@@ -45,9 +66,9 @@ public class DuplicateMiddlewareAnalyzerTests
                 void Register(Laravel.Application app)
                 {
                     var group = app.Routes.Group("/api");
-                    group.Middleware<First>();
-                    group.Middleware<Second>();
-                    group.Middleware<First>();
+                    group.WithMiddleware<First>();
+                    group.WithMiddleware<Second>();
+                    group.WithMiddleware<First>();
                 }
             }
             """;
@@ -65,7 +86,7 @@ public class DuplicateMiddlewareAnalyzerTests
             class First {}
             class Other
             {
-                public Other Middleware<T>() => this;
+                public Other WithMiddleware<T>() => this;
             }
             class Routes
             {
@@ -73,9 +94,9 @@ public class DuplicateMiddlewareAnalyzerTests
                 {
                     var first = app.Routes.Group("/api");
                     var second = app.Routes.Group("/web");
-                    first.Middleware<First>();
-                    second.Middleware<First>();
-                    other.Middleware<First>().Middleware<First>();
+                    first.WithMiddleware<First>();
+                    second.WithMiddleware<First>();
+                    other.WithMiddleware<First>().WithMiddleware<First>();
                 }
             }
             """;
