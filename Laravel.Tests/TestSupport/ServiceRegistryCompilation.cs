@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using Laravel.Generators;
+using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Laravel.Tests.TestSupport;
@@ -14,8 +16,8 @@ internal static class ServiceRegistryCompilation
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
         var references = paths.Select(path => MetadataReference.CreateFromFile(path)).ToList();
         references.Add(MetadataReference.CreateFromFile(typeof(ControllerAttribute).Assembly.Location));
-        references.Add(MetadataReference.CreateFromFile(typeof(Microsoft.AspNetCore.Http.IMiddleware).Assembly.Location));
-        references.Add(MetadataReference.CreateFromFile(typeof(Microsoft.Extensions.DependencyInjection.IServiceCollection).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(IMiddleware).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(IServiceCollection).Assembly.Location));
         var compilation = CSharpCompilation.Create("Fixture", [CSharpSyntaxTree.ParseText(source)],
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         if (!useGenerator)

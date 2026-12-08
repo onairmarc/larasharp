@@ -1,9 +1,6 @@
-using Laravel.ExampleApp;
-using Laravel.ExampleApp.Controllers;
+using System.Net;
 using Laravel.ExampleApp.Routes;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -37,7 +34,7 @@ public class ExampleAppTests
         Assert.Contains("\"id\":42", await user.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
         using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
-        Assert.Equal(System.Net.HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.False(missing.Headers.Contains("X-Example"));
 
         using var sibling = await client.GetAsync("/apiculture", TestContext.Current.CancellationToken);

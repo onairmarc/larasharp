@@ -4,21 +4,21 @@ Read the mandatory policies for every change, then open the task-specific polici
 
 ## Mandatory policies (always read)
 
-| Policy                                                     | Why                                                 |
-|------------------------------------------------------------|-----------------------------------------------------|
-| [Code comments](./policies/code-comments.md)               | Keep comments useful and maintainable.              |
-| [Code style](./policies/code-style.md)                     | Follow the project's C# style.                      |
+| Policy                                                     | Why                                                   |
+|------------------------------------------------------------|-------------------------------------------------------|
+| [Code comments](./policies/code-comments.md)               | Keep comments useful and maintainable.                |
+| [Code style](./policies/code-style.md)                     | Follow the project's C# style.                        |
 | [Port guidance](./policies/port-guidance.md)               | Adapt Laravel concepts to native C# and ASP.NET Core. |
-| [Simplicity first](./policies/simplicity-first.md)         | Avoid unnecessary indirection.                      |
-| [Version control](./policies/version-control.md)           | Keep changes reviewable.                            |
-| [Documentation](./policies/documentation.md)               | Keep guidance accurate.                             |
-| [Thread safety](./policies/shared-state-thread-safety.md)  | Every C# change can introduce shared mutable state. |
-| [Static analysis](./policies/static-analysis.md)           | Run and fix compiler and analyzer checks.           |
-| [Formatter authority](./policies/formatter-authority.md)   | Keep formatting tools under CI authority.           |
-| [Naming and casing](./policies/naming-and-casing.md)       | Keep identifiers consistent.                        |
-| [Strong typing](./policies/strong-typing.md)               | Keep contracts explicit.                            |
-| [Testing](./policies/testing.md)                           | Cover and verify behavior.                          |
-| [Dependency licensing](./policies/dependency-licensing.md) | Protect the project from forbidden licenses.        |
+| [Simplicity first](./policies/simplicity-first.md)         | Avoid unnecessary indirection.                        |
+| [Version control](./policies/version-control.md)           | Keep changes reviewable.                              |
+| [Documentation](./policies/documentation.md)               | Keep guidance accurate.                               |
+| [Thread safety](./policies/shared-state-thread-safety.md)  | Every C# change can introduce shared mutable state.   |
+| [Static analysis](./policies/static-analysis.md)           | Run and fix compiler and analyzer checks.             |
+| [Formatter authority](./policies/formatter-authority.md)   | Keep formatting tools under CI authority.             |
+| [Naming and casing](./policies/naming-and-casing.md)       | Keep identifiers consistent.                          |
+| [Strong typing](./policies/strong-typing.md)               | Keep contracts explicit.                              |
+| [Testing](./policies/testing.md)                           | Cover and verify behavior.                            |
+| [Dependency licensing](./policies/dependency-licensing.md) | Protect the project from forbidden licenses.          |
 
 ## Code style and structure
 

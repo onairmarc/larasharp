@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 
 namespace Laravel.Routing;
 
 internal sealed record ExcludedMiddleware(Type Type);
+
 internal sealed record RouteMiddleware(Type Type);
+
 internal sealed record MiddlewareReplacement(Type Before, Type After);
+
 internal sealed class MiddlewarePipelineBuilt;
 
 public static class MiddlewareExtensions
@@ -43,8 +45,10 @@ public static class MiddlewareExtensions
             var type = middleware.Type;
 
             foreach (var replacement in endpoint.Metadata.OfType<MiddlewareReplacement>())
+            {
                 if (replacement.Before == type)
                     type = replacement.After;
+            }
 
             if (endpoint.Metadata.OfType<ExcludedMiddleware>().All(exclusion => exclusion.Type != type))
                 pipeline.UseMiddleware(type);

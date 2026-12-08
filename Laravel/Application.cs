@@ -1,13 +1,12 @@
+using System.Reflection;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
-using System.Reflection;
 
 namespace Laravel;
 
 public sealed class Application : IDisposable, IAsyncDisposable
 {
-    public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
 
     internal Application(WebApplication nativeApp)
     {
@@ -17,10 +16,11 @@ public sealed class Application : IDisposable, IAsyncDisposable
 
     public WebApplication NativeApp { get; }
     public Router Routes { get; }
+    public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
+    public void Dispose() => ((IDisposable)NativeApp).Dispose();
+    public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
 
     public Task RunAsync(string? url = null) => NativeApp.RunAsync(url);
-    public void Dispose() => ((IDisposable)NativeApp).Dispose();
-    public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
 }
 
 public sealed class ApplicationBuilder(WebApplicationBuilder builder)

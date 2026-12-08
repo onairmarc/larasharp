@@ -18,7 +18,7 @@
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj"/>
     </ItemGroup>
     <ItemGroup>
-      <Compile Remove="DomainRouteTests.cs" />
-      <Compile Remove="DomainSelectorFrameworkTests.cs" />
+        <Compile Remove="DomainRouteTests.cs"/>
+        <Compile Remove="DomainSelectorFrameworkTests.cs"/>
     </ItemGroup>
 </Project>

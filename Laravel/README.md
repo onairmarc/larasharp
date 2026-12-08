@@ -4,12 +4,12 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Structure
 
-| Component           | Source                        | Role                                                                     |
-|---------------------|-------------------------------|--------------------------------------------------------------------------|
-| Application builder | `Application.cs`              | Configures and wraps the native host and registers routes                |
-| Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                                      |
-| Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder                    |
-| Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference                 |
+| Component           | Source                        | Role                                                      |
+|---------------------|-------------------------------|-----------------------------------------------------------|
+| Application builder | `Application.cs`              | Configures and wraps the native host and registers routes |
+| Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
+| Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
+| Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference  |
 
 ## Running and testing
 

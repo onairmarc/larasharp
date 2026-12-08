@@ -10,29 +10,29 @@ public class ServiceRegistryGeneratorTests
     public void Generator_EligibleTypes_CompilesDeterministically()
     {
         const string source = """
-            using Microsoft.AspNetCore.Http;
-            using System.Threading.Tasks;
-            interface IInherited : IMiddleware {}
-            internal partial class Both : IInherited
-            {
-                public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
-            }
-            [Laravel.Controller] internal partial class Both {}
-            internal class Outer
-            {
-                [Laravel.Controller] internal class Nested {}
-            }
-            [Laravel.Controller] internal record RecordController;
-            abstract class Ignored : IMiddleware
-            {
-                public abstract Task InvokeAsync(HttpContext context, RequestDelegate next);
-            }
-            namespace Other
-            {
-                class ControllerAttribute : System.Attribute {}
-                [Controller] class Unrelated {}
-            }
-            """;
+                              using Microsoft.AspNetCore.Http;
+                              using System.Threading.Tasks;
+                              interface IInherited : IMiddleware {}
+                              internal partial class Both : IInherited
+                              {
+                                  public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+                              }
+                              [Laravel.Controller] internal partial class Both {}
+                              internal class Outer
+                              {
+                                  [Laravel.Controller] internal class Nested {}
+                              }
+                              [Laravel.Controller] internal record RecordController;
+                              abstract class Ignored : IMiddleware
+                              {
+                                  public abstract Task InvokeAsync(HttpContext context, RequestDelegate next);
+                              }
+                              namespace Other
+                              {
+                                  class ControllerAttribute : System.Attribute {}
+                                  [Controller] class Unrelated {}
+                              }
+                              """;
 
         var first = ServiceRegistryCompilation.Generate(source);
         var second = ServiceRegistryCompilation.Generate(source);
@@ -72,7 +72,9 @@ public class ServiceRegistryGeneratorTests
 
     [Theory]
     [InlineData("[Laravel.Controller] public class Generic<T> {}", "Generic", "generic")]
-    [InlineData("public abstract class Base : Microsoft.AspNetCore.Http.IMiddleware { public abstract System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n); } public class Generic<T> : Base { public override System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n) => n(c); }", "Generic", "generic")]
+    [InlineData(
+        "public abstract class Base : Microsoft.AspNetCore.Http.IMiddleware { public abstract System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n); } public class Generic<T> : Base { public override System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n) => n(c); }",
+        "Generic", "generic")]
     [InlineData("public class Outer { [Laravel.Controller] private class Hidden {} }", "Hidden", "inaccessible")]
     public void Generator_UnsupportedType_ReportsError(string source, string name, string reason)
     {
@@ -83,5 +85,4 @@ public class ServiceRegistryGeneratorTests
         Assert.Contains(name, error.GetMessage());
         Assert.Contains(reason, error.GetMessage());
     }
-
 }

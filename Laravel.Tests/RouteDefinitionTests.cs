@@ -1,5 +1,5 @@
-using Laravel.Routing;
 using System.Net;
+using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -69,30 +69,6 @@ public class RouteDefinitionTests
 
         Assert.ThrowsAny<Exception>(() => builder.Build());
         Assert.True(probe.Disposed);
-    }
-
-    public sealed class MountDefinition(List<string> calls) : IRouteDefinition
-    {
-        public void Map(Router routes)
-        {
-            calls.Add("mount");
-            routes.Prefix("/nested").Group(group => group.Get("/value", (HttpContext context) =>
-                context.Request.RouteValues["tenant"]?.ToString() ?? "root"));
-        }
-    }
-
-    public sealed class OtherMountDefinition(List<string> calls, string name) : IRouteDefinition
-    {
-        public void Map(Router routes) => calls.Add(name);
-    }
-
-    public sealed class LastMountDefinition(List<string> calls) : IRouteDefinition
-    {
-        public void Map(Router routes)
-        {
-            calls.Add("last");
-            routes.Get("/end", () => "last");
-        }
     }
 
     [Fact]
@@ -295,6 +271,30 @@ public class RouteDefinitionTests
 
         Assert.Equal(status, response.StatusCode);
         Assert.Equal(allow, string.Join(", ", response.Content.Headers.Allow));
+    }
+
+    public sealed class MountDefinition(List<string> calls) : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            calls.Add("mount");
+            routes.Prefix("/nested").Group(group => group.Get("/value", (HttpContext context) =>
+                context.Request.RouteValues["tenant"]?.ToString() ?? "root"));
+        }
+    }
+
+    public sealed class OtherMountDefinition(List<string> calls, string name) : IRouteDefinition
+    {
+        public void Map(Router routes) => calls.Add(name);
+    }
+
+    public sealed class LastMountDefinition(List<string> calls) : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            calls.Add("last");
+            routes.Get("/end", () => "last");
+        }
     }
 
     public sealed class FirstDefinition(List<string> calls) : IRouteDefinition

@@ -37,7 +37,7 @@ public class ServiceRegistryBuildTests
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            UseShellExecute = false,
+            UseShellExecute = false
         };
         start.ArgumentList.Add("build");
         start.ArgumentList.Add(project);

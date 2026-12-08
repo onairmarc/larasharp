@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -33,22 +32,6 @@ public class VerbGroupTests
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(path, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-    }
-
-    public sealed class WrapperVerbRoutes : IRouteDefinition
-    {
-        public void Map(Router routes)
-        {
-            routes.Get("/get", () => "get");
-            routes.Post("/post", () => "post");
-            routes.Put("/put", () => "put");
-            routes.Patch("/patch", () => "patch");
-            routes.Delete("/delete", () => "delete");
-            routes.Options("/options", () => "options");
-            routes.Query("/query", () => "query");
-            routes.Match(["POST", "PUT"], "/match", () => "match");
-            routes.Any("/any", () => "any");
-        }
     }
 
     [Theory]
@@ -140,6 +123,22 @@ public class VerbGroupTests
         Assert.Contains("/", patterns);
         Assert.Contains("/api/", patterns);
         Assert.Contains("/api/item/", patterns);
+    }
+
+    public sealed class WrapperVerbRoutes : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            routes.Get("/get", () => "get");
+            routes.Post("/post", () => "post");
+            routes.Put("/put", () => "put");
+            routes.Patch("/patch", () => "patch");
+            routes.Delete("/delete", () => "delete");
+            routes.Options("/options", () => "options");
+            routes.Query("/query", () => "query");
+            routes.Match(["POST", "PUT"], "/match", () => "match");
+            routes.Any("/any", () => "any");
+        }
     }
 
     public sealed class DuplicateGroupNames : IRouteDefinition

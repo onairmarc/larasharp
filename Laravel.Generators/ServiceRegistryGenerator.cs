@@ -10,18 +10,18 @@ namespace Laravel.Generators;
 public sealed class ServiceRegistryGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor UnsupportedType = new(
-        id: "LARAVEL001",
-        title: "Unsupported service type",
-        messageFormat: "Service type '{0}' cannot be registered: {1}",
-        category: "Laravel",
+        "LARAVEL001",
+        "Unsupported service type",
+        "Service type '{0}' cannot be registered: {1}",
+        "Laravel",
         DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var classes = context.SyntaxProvider.CreateSyntaxProvider(
-            static (node, _) => node is ClassDeclarationSyntax or RecordDeclarationSyntax,
-            static (syntax, cancellation) => syntax.SemanticModel.GetDeclaredSymbol((TypeDeclarationSyntax)syntax.Node, cancellation) as INamedTypeSymbol)
+                static (node, _) => node is ClassDeclarationSyntax or RecordDeclarationSyntax,
+                static (syntax, cancellation) => syntax.SemanticModel.GetDeclaredSymbol((TypeDeclarationSyntax)syntax.Node, cancellation) as INamedTypeSymbol)
             .Where(static symbol => symbol is { TypeKind: TypeKind.Class })
             .Collect();
 
@@ -48,8 +48,10 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         source.AppendLine("        public override void Register(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
         source.AppendLine("        {");
         foreach (var name in names)
+        {
             source.Append("            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<")
                 .Append(name).AppendLine(">(services);");
+        }
         source.AppendLine("        }");
         source.AppendLine("    }");
         source.AppendLine("}");

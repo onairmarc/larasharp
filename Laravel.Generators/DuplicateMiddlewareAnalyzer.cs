@@ -10,12 +10,12 @@ namespace Laravel.Generators;
 public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor DuplicateMiddleware = new(
-        id: "LARAVEL002",
-        title: "Duplicate middleware",
-        messageFormat: "Middleware '{0}' is already registered on this target",
-        category: "Laravel",
+        "LARAVEL002",
+        "Duplicate middleware",
+        "Middleware '{0}' is already registered on this target",
+        "Laravel",
         DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(DuplicateMiddleware);
 
@@ -101,15 +101,15 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     private static ITypeSymbol? GetAddedMiddleware(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
     {
         if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
-            (method.ContainingType.ToDisplayString() != "Laravel.Routing.PendingRouteGroup" &&
-             method.ContainingType.ToDisplayString() != "Laravel.Routing.Router" &&
-             method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions"))
+            method.ContainingType.ToDisplayString() != "Laravel.Routing.PendingRouteGroup" &&
+            method.ContainingType.ToDisplayString() != "Laravel.Routing.Router" &&
+            method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions")
             return null;
 
         return method.Name switch
         {
             "WithMiddleware" when method.TypeArguments.Length == 1 => method.TypeArguments[0],
-            _ => null,
+            _ => null
         };
     }
 }

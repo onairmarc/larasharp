@@ -2,12 +2,13 @@ using Laravel.ExampleApp;
 using Laravel.ExampleApp.Controllers;
 using Laravel.ExampleApp.Routes;
 using Laravel.Routing;
+using Laravel.Tests;
 using Laravel.Tests.TestSupport;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
-[assembly: Laravel.Tests.TestRegistry]
+[assembly: TestRegistry]
 
 namespace Laravel.Tests;
 
@@ -154,20 +155,20 @@ public class GeneratedServiceRegistrationTests
     public async Task GeneratedServices_RequestScope_IsSharedAndChangesAcrossRequests()
     {
         const string source = """
-            using Laravel.Routing;
-            using Microsoft.AspNetCore.Http;
-            using Microsoft.Extensions.DependencyInjection;
-            [Laravel.Controller]
-            public sealed class ScopeController
-            {
-                public System.Guid Id { get; } = System.Guid.NewGuid();
-            }
-            public sealed class ExternalRoutes : IRouteDefinition
-            {
-                public void Map(Router routes) => routes.Get("/scope", (ScopeController item, HttpContext context) =>
-                    $"{item.Id}:{context.RequestServices.GetRequiredService<ScopeController>().Id}");
-            }
-            """;
+                              using Laravel.Routing;
+                              using Microsoft.AspNetCore.Http;
+                              using Microsoft.Extensions.DependencyInjection;
+                              [Laravel.Controller]
+                              public sealed class ScopeController
+                              {
+                                  public System.Guid Id { get; } = System.Guid.NewGuid();
+                              }
+                              public sealed class ExternalRoutes : IRouteDefinition
+                              {
+                                  public void Map(Router routes) => routes.Get("/scope", (ScopeController item, HttpContext context) =>
+                                      $"{item.Id}:{context.RequestServices.GetRequiredService<ScopeController>().Id}");
+                              }
+                              """;
         var assembly = ServiceRegistryCompilation.LoadAssembly(source, true);
         var builder = Application.Configure([]);
 
@@ -193,11 +194,11 @@ public class GeneratedServiceRegistrationTests
     public async Task Build_AssemblyWithoutRegistry_UsesExplicitServices()
     {
         const string source = """
-            public sealed class ExternalRoutes : Laravel.Routing.IRouteDefinition
-            {
-                public void Map(Laravel.Routing.Router routes) {}
-            }
-            """;
+                              public sealed class ExternalRoutes : Laravel.Routing.IRouteDefinition
+                              {
+                                  public void Map(Laravel.Routing.Router routes) {}
+                              }
+                              """;
 
         var assembly = ServiceRegistryCompilation.LoadAssembly(source, false);
         var builder = Application.Configure([]);
@@ -216,20 +217,20 @@ public class GeneratedServiceRegistrationTests
     public async Task GeneratedMiddleware_MissingDependency_PropagatesNativeFailure()
     {
         const string source = """
-            using Laravel.Routing;
-            using Microsoft.AspNetCore.Http;
-            using System.Threading.Tasks;
-            public sealed class MissingDependency {}
-            public sealed class MissingMiddleware(MissingDependency dependency) : IMiddleware
-            {
-                public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
-            }
-            public sealed class ExternalRoutes : IRouteDefinition
-            {
-                public void Map(Router routes) =>
-                    routes.Prefix("/missing").WithMiddleware<MissingMiddleware>().Group(group => group.Get("", () => "ok"));
-            }
-            """;
+                              using Laravel.Routing;
+                              using Microsoft.AspNetCore.Http;
+                              using System.Threading.Tasks;
+                              public sealed class MissingDependency {}
+                              public sealed class MissingMiddleware(MissingDependency dependency) : IMiddleware
+                              {
+                                  public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+                              }
+                              public sealed class ExternalRoutes : IRouteDefinition
+                              {
+                                  public void Map(Router routes) =>
+                                      routes.Prefix("/missing").WithMiddleware<MissingMiddleware>().Group(group => group.Get("", () => "ok"));
+                              }
+                              """;
 
         var assembly = ServiceRegistryCompilation.LoadAssembly(source, true);
         var builder = Application.Configure([]);
@@ -260,5 +261,4 @@ public class GeneratedServiceRegistrationTests
     {
         public void Map(Router routes) { }
     }
-
 }

@@ -50,10 +50,10 @@ public class RouteMiddlewareTests
                     .WithoutMiddleware<MissingMiddleware>().Group(inner =>
                     {
                         inner.Get("/excluded", (TraceState state) =>
-                        {
-                            state.Events.Add("handler");
-                            return Results.NoContent();
-                        }).WithoutMiddleware<LocalMiddleware>().WithMiddleware<ShortCircuitMiddleware>()
+                            {
+                                state.Events.Add("handler");
+                                return Results.NoContent();
+                            }).WithoutMiddleware<LocalMiddleware>().WithMiddleware<ShortCircuitMiddleware>()
                             .WithoutMiddleware<ShortCircuitMiddleware>();
                         inner.Get("/included", (TraceState state) =>
                         {
@@ -140,10 +140,10 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
         await using var app = builder.Build();
         app.NativeApp.MapGet("/item", (TraceState state) =>
-        {
-            state.Events.Add("handler");
-            return Results.NoContent();
-        }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
+            {
+                state.Events.Add("handler");
+                return Results.NoContent();
+            }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
             .ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();

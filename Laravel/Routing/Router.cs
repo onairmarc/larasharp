@@ -19,7 +19,6 @@ public sealed class Router(IEndpointRouteBuilder endpoints)
     public RouteHandlerBuilder Query(string pattern, Delegate handler) => endpoints.MapMethods(pattern, ["QUERY"], handler);
     public RouteHandlerBuilder Match(IEnumerable<string> methods, string pattern, Delegate handler) => endpoints.MapMethods(pattern, methods, handler);
     public RouteHandlerBuilder Any(string pattern, Delegate handler) => endpoints.Map(pattern, handler);
-
 }
 
 public sealed class PendingRouteGroup
@@ -28,7 +27,10 @@ public sealed class PendingRouteGroup
     private readonly List<object> _operations = [];
     private string _prefix = "";
 
-    internal PendingRouteGroup(IEndpointRouteBuilder endpoints) => _endpoints = endpoints;
+    internal PendingRouteGroup(IEndpointRouteBuilder endpoints)
+    {
+        _endpoints = endpoints;
+    }
 
     public PendingRouteGroup Prefix(string prefix)
     {
