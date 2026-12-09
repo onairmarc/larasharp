@@ -29,6 +29,7 @@ public class DuplicateMiddlewareAnalyzerTests
                            }
                        }
                        """;
+
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
@@ -51,6 +52,7 @@ public class DuplicateMiddlewareAnalyzerTests
                                   }
                               }
                               """;
+
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
@@ -75,6 +77,7 @@ public class DuplicateMiddlewareAnalyzerTests
                                   }
                               }
                               """;
+
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
@@ -103,6 +106,7 @@ public class DuplicateMiddlewareAnalyzerTests
                                   }
                               }
                               """;
+
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);

@@ -28,7 +28,7 @@ public class MigrationCoordinationTests
                 release.Task.GetAwaiter().GetResult();
             }
         };
-        await using var app = Build(provider, operation);
+        await using var app = await Build(provider, operation);
         var coordinator = app.NativeApp.Services.GetRequiredService<MigrationCoordinator>();
         var first = Task.Run(() => coordinator.MigrateUpAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
         await entered.Task.WaitAsync(TestContext.Current.CancellationToken);
@@ -46,7 +46,7 @@ public class MigrationCoordinationTests
     {
         var provider = new TestProvider { AcquisitionError = new InvalidOperationException("acquire") };
         var calls = 0;
-        await using var app = Build(provider, () => calls++);
+        await using var app = await Build(provider, () => calls++);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, calls);
@@ -57,7 +57,7 @@ public class MigrationCoordinationTests
     {
         using var cancellation = new CancellationTokenSource();
         var provider = new TestProvider();
-        await using var app = Build(provider, cancellation.Cancel);
+        await using var app = await Build(provider, cancellation.Cancel);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(cancellation.Token));
         Assert.Equal(1, provider.Disposals);
@@ -67,7 +67,7 @@ public class MigrationCoordinationTests
     public async Task LossDuringRun_IsReportedAfterRunAndLeaseDisposal()
     {
         var provider = new TestProvider();
-        await using var app = Build(provider, provider.Lost.Cancel);
+        await using var app = await Build(provider, provider.Lost.Cancel);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, provider.Disposals);
@@ -79,7 +79,7 @@ public class MigrationCoordinationTests
         var provider = new TestProvider();
         provider.Lost.Cancel();
         var calls = 0;
-        await using var app = Build(provider, () => calls++);
+        await using var app = await Build(provider, () => calls++);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, calls);
@@ -92,7 +92,7 @@ public class MigrationCoordinationTests
     public async Task InvalidKey_FailsBeforeAcquisition(string key)
     {
         var provider = new TestProvider();
-        await using var app = Build(provider, () => { }, Options with { ResourceKey = key });
+        await using var app = await Build(provider, () => { }, Options with { ResourceKey = key });
         await Assert.ThrowsAsync<ArgumentException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, provider.Attempts);
@@ -102,7 +102,7 @@ public class MigrationCoordinationTests
     public async Task OperationAndLeaseDisposalFailure_PreservesBoth()
     {
         var provider = new TestProvider { DisposalError = new InvalidOperationException("dispose") };
-        await using var app = Build(provider, () => throw new InvalidOperationException("operation"));
+        await using var app = await Build(provider, () => throw new InvalidOperationException("operation"));
         var error = await Assert.ThrowsAsync<AggregateException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal("operation", error.InnerExceptions[0].Message);
@@ -115,7 +115,7 @@ public class MigrationCoordinationTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var provider = new TestProvider();
-        await using var app = Build(provider, () => { });
+        await using var app = await Build(provider, () => { });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(cancellation.Token));
         Assert.Equal(0, provider.Attempts);
@@ -127,7 +127,7 @@ public class MigrationCoordinationTests
         var provider = new TestProvider();
         var held = await provider.AcquireAsync(Options.ResourceKey, Options.LeaseDuration, TestContext.Current.CancellationToken);
         var calls = 0;
-        await using var app = Build(provider, () => calls++, Options with { AcquisitionTimeout = TimeSpan.FromMilliseconds(50) });
+        await using var app = await Build(provider, () => calls++, Options with { AcquisitionTimeout = TimeSpan.FromMilliseconds(50) });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, calls);
@@ -171,7 +171,7 @@ public class MigrationCoordinationTests
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private static Application Build(TestProvider provider, Action operation, MigrationLockOptions? options = null)
+    private static Task<Application> Build(TestProvider provider, Action operation, MigrationLockOptions? options = null)
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
@@ -180,7 +180,7 @@ public class MigrationCoordinationTests
         builder.NativeBuilder.Services.AddSingleton<IMigrationLockProvider>(provider);
         builder.NativeBuilder.Services.AddSingleton(options ?? Options);
         builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(new Source(operation));
-        return builder.Build();
+        return builder.BuildAsync();
     }
 
     private sealed class Source(Action operation) : IMigrationSourceItem

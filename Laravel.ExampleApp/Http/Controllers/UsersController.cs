@@ -1,6 +1,6 @@
-using Laravel.Routing;
+using Laravel.Http;
 
-namespace Laravel.ExampleApp.Controllers;
+namespace Laravel.ExampleApp.Http.Controllers;
 
 [Controller]
 public sealed class UsersController

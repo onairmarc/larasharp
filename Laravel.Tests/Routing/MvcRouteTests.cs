@@ -27,8 +27,7 @@ public class MvcRouteTests
         builder.NativeBuilder.Services.AddControllers();
         builder.NativeBuilder.WebHost.UseTestServer();
 
-        await using var app = builder.Build().NativeApp;
-
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapControllers();
 
         await app.StartAsync(TestContext.Current.CancellationToken);
@@ -37,7 +36,6 @@ public class MvcRouteTests
 
         var endpoint = Assert.Single(((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints),
             candidate => candidate.DisplayName?.Contains("/typed/{id}", StringComparison.Ordinal) == true);
-
         Assert.NotNull(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>());
         Assert.Equal("42", await client.GetStringAsync("/typed/42", TestContext.Current.CancellationToken));
 
@@ -63,11 +61,13 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<BindingRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = app.GetTestClient();
 
+        await using var app = (await builder.BuildAsync()).NativeApp;
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        using var client = app.GetTestClient();
         Assert.Equal("7", await client.GetStringAsync("/optional", TestContext.Current.CancellationToken));
+
         using var request = new HttpRequestMessage(HttpMethod.Get, "/body");
         request.Content = new StringContent("{\"name\":\"Ada\"}", Encoding.UTF8, "application/json");
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
@@ -85,8 +85,10 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<MultipleRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
         Assert.Equal("1", await client.GetStringAsync("/first/1", TestContext.Current.CancellationToken));
         Assert.Equal("2", await client.GetStringAsync("/second/2", TestContext.Current.CancellationToken));
@@ -97,12 +99,14 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<AsyncRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
-        await app.StartAsync(TestContext.Current.CancellationToken);
-        using var client = app.GetTestClient();
+        await using var app = (await builder.BuildAsync()).NativeApp;
 
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        using var client = app.GetTestClient();
         Assert.Equal("23", await client.GetStringAsync("/async/23", TestContext.Current.CancellationToken));
         Assert.Equal("text:abc", await client.GetStringAsync("/text/abc", TestContext.Current.CancellationToken));
+
         using var response = await client.GetAsync("/void", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -110,15 +114,16 @@ public class MvcRouteTests
     [Fact]
     public async Task Router_MapsHandlerToNativeBuilder()
     {
-        await using var app = Application.Configure([]).Build().NativeApp;
+        await using var app = (await Application.Configure([]).BuildAsync()).NativeApp;
         var router = new Router(app);
+
         Assert.NotNull(router.Get("/handler", () => Results.Ok()));
     }
 
     [Fact]
     public async Task Router_DelegateRegistrations_ReturnNativeBuilders()
     {
-        await using var app = Application.Configure([]).Build().NativeApp;
+        await using var app = (await Application.Configure([]).BuildAsync()).NativeApp;
         var router = new Router(app);
 
         Assert.NotNull(router.Get("/delegate", (int id) => id));
@@ -131,8 +136,9 @@ public class MvcRouteTests
     [InlineData("/[action]")]
     public async Task Router_ReplacementToken_UsesNativePatternValidation(string pattern)
     {
-        await using var app = Application.Configure([]).Build().NativeApp;
+        await using var app = (await Application.Configure([]).BuildAsync()).NativeApp;
         var router = new Router(app);
+
         Assert.NotNull(router.Get(pattern, () => "value"));
         Assert.NotNull(router.Get("/value", () => "value").WithName(pattern));
     }
@@ -143,7 +149,9 @@ public class MvcRouteTests
         var holder = new RouteHolder();
         var builder = Application.Configure([]).WithRoutes<CapturedRoutes>();
         builder.NativeBuilder.Services.AddSingleton(holder);
-        await using var wrapper = builder.Build();
+
+        await using var wrapper = await builder.BuildAsync();
+
         Assert.Same(wrapper.Routes, holder.Router);
         Assert.NotNull(holder.Router!.Get("/late", () => "late"));
         Assert.NotNull(holder.Registration!.WithName("captured"));
@@ -154,7 +162,9 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<DiscoveryRoutes>();
         builder.NativeBuilder.Services.AddControllers();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         Assert.NotNull(app.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors);
     }
 
@@ -169,9 +179,12 @@ public class MvcRouteTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton(typeof(IRouteDefinition), definition);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -181,7 +194,9 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton<IActionDescriptorChangeProvider, ChangeProvider>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         Assert.NotNull(app.Services.GetRequiredService<IActionDescriptorChangeProvider>());
     }
 
@@ -190,7 +205,9 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
         builder.NativeBuilder.Services.AddControllers(options => options.Conventions.Add(new ChangeRouteConvention()));
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         Assert.Contains(((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints),
             endpoint => endpoint.DisplayName?.Contains("/typed/{id}", StringComparison.Ordinal) == true);
     }
@@ -200,7 +217,9 @@ public class MvcRouteTests
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
         builder.NativeBuilder.Services.AddControllers(options => options.Conventions.Add(new SuppressMatchingConvention()));
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         Assert.Contains(((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints),
             endpoint => endpoint.DisplayName?.Contains("/typed/{id}", StringComparison.Ordinal) == true);
     }
@@ -212,8 +231,8 @@ public class MvcRouteTests
         var second = Application.Configure([]).WithRoutes<BindingRoutes>();
         first.NativeBuilder.WebHost.UseTestServer();
         second.NativeBuilder.WebHost.UseTestServer();
-        var hosts = await Task.WhenAll(Task.Run(first.Build, TestContext.Current.CancellationToken),
-            Task.Run(second.Build, TestContext.Current.CancellationToken));
+        var hosts = await Task.WhenAll(Task.Run(first.BuildAsync, TestContext.Current.CancellationToken),
+            Task.Run(second.BuildAsync, TestContext.Current.CancellationToken));
         await using var app1 = hosts[0].NativeApp;
         await using var app2 = hosts[1].NativeApp;
         await Task.WhenAll(app1.StartAsync(TestContext.Current.CancellationToken), app2.StartAsync(TestContext.Current.CancellationToken));
@@ -258,7 +277,7 @@ public class MvcRouteTests
     {
         public void Map(Router routes)
         {
-            routes.Get("/async/{id}", (int id) => Task.FromResult<IResult>(Results.Text(id.ToString(CultureInfo.InvariantCulture))));
+            routes.Get("/async/{id}", (int id) => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture))));
             routes.Get("/void", () => { });
             routes.Get("/text/{value}", (string value) => Results.Text("text:" + value));
         }
@@ -370,7 +389,7 @@ public sealed class ValuesController
 
     public IResult Body([FromBody] BodyInput input) => Results.Ok(input);
 
-    public Task<IResult> Async(int id) => Task.FromResult<IResult>(Results.Text(id.ToString(CultureInfo.InvariantCulture)));
+    public Task<IResult> Async(int id) => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture)));
 
     public void NoContentAction()
     {

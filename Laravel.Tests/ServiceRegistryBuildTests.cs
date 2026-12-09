@@ -9,10 +9,12 @@ public class ServiceRegistryBuildTests
     public async Task Build_UnsupportedServices_ReportsCompilerErrors()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
+
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Laravel.sln")))
             root = root.Parent;
 
         Assert.NotNull(root);
+
         var artifacts = Path.Combine(Path.GetTempPath(), "laravel-service-build", Guid.NewGuid().ToString("N"));
         var project = Path.Combine(root.FullName, "Laravel.ExampleApp", "Laravel.ExampleApp.csproj");
         var cancellation = TestContext.Current.CancellationToken;

@@ -24,8 +24,9 @@ public class RouteDefinitionTests
         builder.NativeBuilder.Services.AddSingleton<IRouteDefinition>(new OtherMountDefinition(calls, "instance"));
         builder.WithRoutes<LastMountDefinition>("/last");
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.NativeApp.GetTestClient();
 
         Assert.Equal(["mount", "mount", "factory", "instance", "last"], calls);
@@ -51,23 +52,26 @@ public class RouteDefinitionTests
         Assert.Throws<InvalidOperationException>(() => builder.WithRoutes<LastMountDefinition>("/second"));
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.NativeApp.GetTestClient();
 
         Assert.Equal("last", await client.GetStringAsync("/first/end", TestContext.Current.CancellationToken));
+
         using var response = await client.GetAsync("/second/end", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
-    public void Build_MalformedPrefix_DisposesHost()
+    public async Task Build_MalformedPrefix_DisposesHost()
     {
         var probe = new DisposalProbe();
         var builder = Application.Configure([]).WithRoutes<DisposalDefinition>("/{");
         builder.NativeBuilder.Services.AddSingleton(_ => probe);
 
-        Assert.ThrowsAny<Exception>(() => builder.Build());
+        await Assert.ThrowsAnyAsync<Exception>(builder.BuildAsync);
         Assert.True(probe.Disposed);
     }
 
@@ -91,7 +95,8 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]).WithRoutes<FirstDefinition>().WithRoutes<SecondDefinition>();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
 
         Assert.Equal(["first", "second"], app.Services.GetRequiredService<List<string>>());
     }
@@ -101,42 +106,43 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]).WithRoutes<FirstDefinition>();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
 
         Assert.Equal(["first"], app.Services.GetRequiredService<List<string>>());
     }
 
     [Fact]
-    public void Build_MappingThrows_PropagatesOriginalException()
+    public async Task Build_MappingThrows_PropagatesOriginalException()
     {
         var builder = Application.Configure([]).WithRoutes<ThrowingDefinition>();
 
-        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Same(ThrowingDefinition.Error, error);
     }
 
     [Fact]
-    public void Build_MappingThrows_DisposesHostServices()
+    public async Task Build_MappingThrows_DisposesHostServices()
     {
         var probe = new DisposalProbe();
         var builder = Application.Configure([]).WithRoutes<DisposalDefinition>();
         builder.NativeBuilder.Services.AddSingleton(_ => probe);
 
-        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Same(ThrowingDefinition.Error, error);
         Assert.True(probe.Disposed);
     }
 
     [Fact]
-    public void Build_MappingAndDisposalThrow_PreservesBothErrors()
+    public async Task Build_MappingAndDisposalThrow_PreservesBothErrors()
     {
         var probe = new DisposalProbe { Error = new InvalidOperationException("disposal failed") };
         var builder = Application.Configure([]).WithRoutes<DisposalDefinition>();
         builder.NativeBuilder.Services.AddSingleton(_ => probe);
 
-        var error = Assert.Throws<AggregateException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<AggregateException>(builder.BuildAsync);
 
         Assert.Equal(2, error.InnerExceptions.Count);
         Assert.Same(ThrowingDefinition.Error, error.InnerExceptions[0]);
@@ -145,11 +151,11 @@ public class RouteDefinitionTests
     }
 
     [Fact]
-    public void Build_DependencyResolutionFails_PropagatesException()
+    public async Task Build_DependencyResolutionFails_PropagatesException()
     {
         var builder = Application.Configure([]).WithRoutes<FirstDefinition>();
 
-        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Contains(typeof(List<string>).ToString(), error.Message);
     }
@@ -160,7 +166,8 @@ public class RouteDefinitionTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddScoped<MessageService>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapGroup("/api")
             .MapGet("/message", (MessageService service) => service.Message)
             .WithName("message")
@@ -189,8 +196,10 @@ public class RouteDefinitionTests
         var builder = Application.Configure([]).WithRoutes<HelperDefinition>();
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddScoped<ScopedIdentity>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
 
         var first = await client.GetStringAsync("/helper", TestContext.Current.CancellationToken);
@@ -207,8 +216,10 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapGet("/missing-service", ([FromServices] ScopedIdentity identity) => identity.Id.ToString());
+
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
 
@@ -223,9 +234,12 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]).WithRoutes<MissingServiceDefinition>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
             () => client.GetAsync("/missing-service", TestContext.Current.CancellationToken));
         Assert.Contains(nameof(ScopedIdentity), error.Message);
@@ -240,10 +254,13 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]).WithRoutes<ParityDefinition>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapGet("/native/item", () => "value");
+
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
+
         using var wrapperRequest = new HttpRequestMessage(new HttpMethod(method), "/wrapper" + path);
         using var nativeRequest = new HttpRequestMessage(new HttpMethod(method), "/native" + path);
         using var wrapper = await client.SendAsync(wrapperRequest, TestContext.Current.CancellationToken);
@@ -260,7 +277,7 @@ public class RouteDefinitionTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapGroup("/native").MapGet("/host", () => "native").RequireHost("api.example.com");
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();

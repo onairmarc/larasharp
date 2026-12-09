@@ -1,4 +1,5 @@
 using Laravel.Database;
+using Laravel.Foundation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
@@ -30,7 +31,7 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
                 builder.NativeBuilder.Services.AddSingleton<StartupMigration>();
             }
 
-            var app = builder.Build();
+            var app = await builder.BuildAsync();
 
             try
             {
@@ -117,7 +118,7 @@ internal sealed class MigrationCommandExecutor(string[] hostArgs, Action<Applica
         var builder = Application.Configure(hostArgs);
         configure(builder);
         builder.NativeBuilder.Logging.AddFilter("FluentMigrator", LogLevel.None);
-        var app = builder.Build();
+        var app = await builder.BuildAsync();
         Exception? failure = null;
         try
         {

@@ -1,16 +1,15 @@
 using Laravel;
-using FluentMigrator.Runner;
-using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp;
+using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
-using Microsoft.EntityFrameworkCore;
+using Laravel.ExamplePackage;
 
-return await Application.ConfigureCommands(args, builder =>
-{
-    var connection = builder.NativeBuilder.Configuration.GetConnectionString("DefaultConnection")!;
-    builder.WithDatabase<ExampleContext>(
-            options => options.UseSqlite(connection),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connection)
-                .ScanIn(typeof(CreateItems).Assembly).For.Migrations())
-        .WithRoutes<WebRoutes>()
-        .WithRoutes<ApiRoutes>(prefix: "/api");
-}).RunAsync();
+var builder = Application.Configure(args)
+    .WithProvider<ExamplePackageServiceProvider>()
+    .WithProvider<ExampleServiceProvider>()
+    .WithRoutes<WebRoutes>()
+    .WithRoutes<ApiRoutes>(prefix: "/api");
+
+var app = await builder.BuildAsync();
+
+await app.RunAsync();

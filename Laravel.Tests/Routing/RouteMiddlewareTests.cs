@@ -17,12 +17,15 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api/{tenant}").WithMiddleware<ShortCircuitMiddleware>()
             .Group(group => group.Get("/member", () => "member"));
         app.Routes.Get("/api/acme/other", () => "other");
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var member = await client.GetAsync("/api/acme/member", TestContext.Current.CancellationToken);
         using var other = await client.GetAsync("/api/acme/other", TestContext.Current.CancellationToken);
         using var missing = await client.GetAsync("/api/acme/missing", TestContext.Current.CancellationToken);
@@ -42,7 +45,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>()
             .WithMiddleware<MissingMiddleware>().Group(outer =>
             {
@@ -62,8 +66,10 @@ public class RouteMiddlewareTests
                         });
                     });
             });
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var excluded = await client.GetAsync("/api/nested/excluded", TestContext.Current.CancellationToken);
         using var included = await client.GetAsync("/api/nested/included", TestContext.Current.CancellationToken);
         Assert.Equal("outer,in,handler,outer,out", Assert.Single(excluded.Headers.GetValues("X-Trace")));
@@ -84,15 +90,18 @@ public class RouteMiddlewareTests
                 http.RequestServices.GetRequiredService<TraceState>().Events.Add("authorization");
                 return true;
             }));
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.WithMiddleware<OuterMiddleware>().Group(group =>
             group.Get("/authorized", (TraceState state) =>
             {
                 state.Events.Add("handler");
                 return Results.NoContent();
             }).RequireAuthorization("observed"));
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/authorized", TestContext.Current.CancellationToken);
         Assert.Equal("authorization,outer,in,handler,outer,out", Assert.Single(response.Headers.GetValues("X-Trace")));
     }
@@ -103,11 +112,14 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.NativeApp.MapGet("/allowed", () => "allowed")
             .WithMiddleware<ShortCircuitMiddleware>().WithoutMiddleware<ShortCircuitMiddleware>();
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/allowed", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -117,12 +129,15 @@ public class RouteMiddlewareTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
+
         Assert.Throws<InvalidOperationException>(() => app.Routes.Prefix("/api").Group(group =>
         {
             group.Get("/mapped", () => "mapped");
             throw new InvalidOperationException("mapping");
         }));
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
         Assert.Equal("mapped", await client.GetStringAsync("/api/mapped", TestContext.Current.CancellationToken));
@@ -138,15 +153,18 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.NativeApp.MapGet("/item", (TraceState state) =>
             {
                 state.Events.Add("handler");
                 return Results.NoContent();
             }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
             .ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>();
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/item", TestContext.Current.CancellationToken);
 
         Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out",
@@ -163,7 +181,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>().Group(group =>
         {
             group.Get("/replaced", (TraceState state) =>
@@ -177,8 +196,10 @@ public class RouteMiddlewareTests
                 return Results.NoContent();
             });
         });
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var replaced = await client.GetAsync("/api/replaced", TestContext.Current.CancellationToken);
         using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
 
@@ -195,7 +216,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().Group(group =>
         {
             group.Prefix("/special").ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().Group(special =>
@@ -210,8 +232,10 @@ public class RouteMiddlewareTests
                 return Results.NoContent();
             });
         });
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var replaced = await client.GetAsync("/api/special/item", TestContext.Current.CancellationToken);
         using var missing = await client.GetAsync("/api/special/missing", TestContext.Current.CancellationToken);
         using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
@@ -232,7 +256,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>()
             .WithMiddleware<FourthMiddleware>().ReplaceMiddleware<InnerMiddleware, LocalMiddleware>()
             .Group(group => group.Get("/item", (TraceState state) =>
@@ -240,8 +265,10 @@ public class RouteMiddlewareTests
                 state.Events.Add("handler");
                 return Results.NoContent();
             }));
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/api/item", TestContext.Current.CancellationToken);
 
         Assert.Equal("outer,in,local,in,fourth,in,handler,fourth,out,local,out,outer,out",
@@ -258,7 +285,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().Group(group =>
         {
             group.Get("/selected", (TraceState state) =>
@@ -272,8 +300,10 @@ public class RouteMiddlewareTests
                 return Results.NoContent();
             });
         });
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var selected = await client.GetAsync("/api/selected", TestContext.Current.CancellationToken);
         using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
         using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
@@ -291,11 +321,14 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.NativeApp.MapGet("/blocked", (Func<string>)(() => throw new InvalidOperationException("Handler ran.")))
             .WithMiddleware<ShortCircuitMiddleware>();
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/blocked", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -306,10 +339,13 @@ public class RouteMiddlewareTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.NativeApp.MapGet("/conventional", () => "response").WithMiddleware<ConventionalMiddleware>();
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/conventional", TestContext.Current.CancellationToken);
 
         Assert.Equal("applied", Assert.Single(response.Headers.GetValues("X-Conventional")));
@@ -326,7 +362,8 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         builder.NativeBuilder.Services.AddScoped<FourthMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>()
             .WithMiddleware<LocalMiddleware>().WithMiddleware<FourthMiddleware>().Group(group =>
                 group.Get("/order", (TraceState state) =>
@@ -334,8 +371,10 @@ public class RouteMiddlewareTests
                     state.Events.Add("handler");
                     return Results.NoContent();
                 }));
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/api/order", TestContext.Current.CancellationToken);
 
         Assert.Equal("outer,in,inner,in,local,in,fourth,in,handler,fourth,out,local,out,inner,out,outer,out",
@@ -347,11 +386,14 @@ public class RouteMiddlewareTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<MissingMiddleware>().Group(group => group.Get("/member", () => "member"));
         app.Routes.Get("/api/other", () => "other");
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var missing = await client.GetAsync("/api/missing", TestContext.Current.CancellationToken);
         using var other = await client.GetAsync("/api/other", TestContext.Current.CancellationToken);
         using var wrongMethod = await client.PostAsync("/api/member", null, TestContext.Current.CancellationToken);
@@ -370,11 +412,14 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         app.Routes.Prefix("/api").WithMiddleware<ShortCircuitMiddleware>()
             .Group(group => group.Get("/blocked", (Func<string>)(() => throw new InvalidOperationException("Handler ran."))));
+
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/api/blocked", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
@@ -389,8 +434,10 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         app.MapGet("/native", () => "native");
+
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
 
@@ -400,10 +447,13 @@ public class RouteMiddlewareTests
             Assert.Equal("outer,in,inner,in,local,in,handler,local,out,inner,out,outer,out",
                 Assert.Single(response.Headers.GetValues("X-Trace")));
         }
+
         using var sibling = await client.GetAsync("/group/sibling", TestContext.Current.CancellationToken);
         Assert.Equal("outer,in,handler,outer,out", Assert.Single(sibling.Headers.GetValues("X-Trace")));
+
         using var native = await client.GetAsync("/native", TestContext.Current.CancellationToken);
         Assert.False(native.Headers.Contains("X-Trace"));
+
         using var outside = await client.GetAsync("/outside", TestContext.Current.CancellationToken);
         Assert.False(outside.Headers.Contains("X-Trace"));
     }
@@ -417,9 +467,12 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddScoped<OuterMiddleware>();
         builder.NativeBuilder.Services.AddScoped<InnerMiddleware>();
         builder.NativeBuilder.Services.AddScoped<LocalMiddleware>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         using var first = await client.GetAsync("/group/inner/delegate", TestContext.Current.CancellationToken);
         using var second = await client.GetAsync("/group/inner/delegate", TestContext.Current.CancellationToken);
         Assert.NotEqual(Assert.Single(first.Headers.GetValues("X-Scope")), Assert.Single(second.Headers.GetValues("X-Scope")));
@@ -431,9 +484,12 @@ public class RouteMiddlewareTests
         var builder = Application.Configure([]).WithRoutes<FailureRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddTransient<ShortCircuitMiddleware>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         using var response = await client.GetAsync("/short", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -444,7 +500,9 @@ public class RouteMiddlewareTests
         var holder = new MvcRouteTests.RouteHolder();
         var builder = Application.Configure([]).WithRoutes<MvcRouteTests.CapturedRoutes>();
         builder.NativeBuilder.Services.AddSingleton(holder);
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         Assert.NotNull(holder.Router!.Get("/late", () => "late"));
         Assert.NotNull(holder.Registration!.AddEndpointFilter(async (context, next) => await next(context)));
     }
@@ -461,11 +519,14 @@ public class RouteMiddlewareTests
         first.NativeBuilder.Services.AddScoped<LocalMiddleware>();
         second.NativeBuilder.WebHost.UseTestServer();
         second.NativeBuilder.Services.AddSingleton<MvcRouteTests.RouteHolder>();
-        await using var app1 = first.Build().NativeApp;
-        await using var app2 = second.Build().NativeApp;
+
+        await using var app1 = (await first.BuildAsync()).NativeApp;
+        await using var app2 = (await second.BuildAsync()).NativeApp;
+
         await Task.WhenAll(app1.StartAsync(TestContext.Current.CancellationToken), app2.StartAsync(TestContext.Current.CancellationToken));
         using var client1 = app1.GetTestClient();
         using var client2 = app2.GetTestClient();
+
         using var response1 = await client1.GetAsync("/group/sibling", TestContext.Current.CancellationToken);
         using var response2 = await client2.GetAsync("/captured", TestContext.Current.CancellationToken);
         Assert.True(response1.Headers.Contains("X-Trace"));
@@ -479,8 +540,10 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddSingleton<CancellationProbe>();
         builder.NativeBuilder.Services.AddTransient<ObserveCancellationMiddleware>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var request = client.GetAsync("/wait", cancellation.Token);
@@ -503,9 +566,12 @@ public class RouteMiddlewareTests
         builder.NativeBuilder.Services.AddTransient<ThrowMiddleware>();
         builder.NativeBuilder.Services.AddTransient<CancelMiddleware>();
         builder.NativeBuilder.Services.AddScoped<TraceState>();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         var error = await Record.ExceptionAsync(() => client.GetAsync(path, TestContext.Current.CancellationToken));
         Assert.NotNull(error);
         Assert.IsAssignableFrom(exceptionType, error);

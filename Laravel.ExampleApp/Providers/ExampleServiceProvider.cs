@@ -1,0 +1,15 @@
+using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
+using ServiceProvider = Laravel.Foundation.ServiceProvider;
+
+namespace Laravel.ExampleApp.Providers;
+
+public sealed class ExampleServiceProvider : ServiceProvider
+{
+    public override void Register(ApplicationBuilder builder)
+        => builder.AddSingleton<ExampleGreeting>();
+}
+
+public sealed class ExampleGreeting
+{
+    public string Message => "Hello from Laravel for C#!";
+}

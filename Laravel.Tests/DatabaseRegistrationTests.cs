@@ -21,7 +21,7 @@ public class DatabaseRegistrationTests
             configureMigrations: runner => runner.AddSQLite()
                 .WithGlobalConnectionString(connectionString)
                 .ScanIn(typeof(NativeMigration).Assembly).For.Migrations());
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runner = scope.ServiceProvider.GetRequiredService<FluentMigrator.Runner.IMigrationRunner>();
 
@@ -53,7 +53,7 @@ public class DatabaseRegistrationTests
             ["ConnectionStrings:DefaultConnection"] = connectionString
         });
         builder.WithDatabase<TestContext>();
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE native_default (id INTEGER)";
@@ -71,7 +71,7 @@ public class DatabaseRegistrationTests
             ["ConnectionStrings:DefaultConnection"] = "Data Source=:memory:"
         });
         builder.WithDatabase<TestContext>();
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<TestContext>();
 
@@ -91,7 +91,7 @@ public class DatabaseRegistrationTests
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         var builder = Application.Configure([]).WithDatabase<TestContext>(options => options.UseSqlite(connection));
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<TestContext>();
 
@@ -103,7 +103,7 @@ public class DatabaseRegistrationTests
     {
         var builder = Application.Configure([]).WithDatabase<TestContext>(
             options => options.UseInMemoryDatabase(Guid.NewGuid().ToString()));
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<TestContext>();
         context.Entries.Add(new Entry { Name = "nonrelational" });
@@ -133,7 +133,7 @@ public class DatabaseRegistrationTests
     {
         var error = new InvalidOperationException("configuration failed");
         var builder = Application.Configure([]).WithDatabase<TestContext>(_ => throw error);
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         Assert.Same(error, Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<TestContext>()));
     }

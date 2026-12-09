@@ -1,6 +1,13 @@
 # Example app
 
 This small ASP.NET Core application exercises the application builder, native route groups, and generated service registrations.
+`Program.cs` explicitly selects `ExampleServiceProvider`, which registers the greeting used by `/api/hello`. Installing a package alone does not register
+its provider, and automatic provider discovery is not implemented. See the [library guide](../Laravel/README.md) for lifecycle and ordering rules.
+It also selects `ExamplePackageServiceProvider` from the separate [example package](../Laravel.ExamplePackage/README.md). That provider registers its
+own service and the `/example-package/hello` route; the app does not register the package's route directly.
+The bootstrap awaits `builder.BuildAsync()` and then calls `app.RunAsync()`. The native run loop disposes the host once entered, including on
+startup failure. A synchronous URL setup failure before the run loop starts leaves disposal to the caller. Code that builds without running
+the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
 
 From the repository root, run:
 
@@ -26,7 +33,7 @@ runs only on selected group members, not unrelated routes, 404s, or 405s.
 Move routes into a callback when migrating from prefix-wide middleware; use the native host pipeline when all requests under a path need middleware.
 Native authorization can run before endpoint middleware, so endpoint middleware cannot establish identity for native authorization.
 The example chains four middleware types in registration order. The analyzer generates scoped registrations for those types and the
-`[Laravel.Controller]`-marked `UsersController`. The app selects their assembly
+`[Laravel.Http.Controller]`-marked `UsersController`. The app selects their assembly
 through `WithRoutes<ApiRoutes>(prefix: "/api")`. The handler receives the service and route parameter through native binding. Middleware and handler failures reach the
 ASP.NET
 Core request boundary.
