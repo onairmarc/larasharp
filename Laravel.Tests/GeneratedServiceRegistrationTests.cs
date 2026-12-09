@@ -2,6 +2,7 @@ using Laravel.ExampleApp;
 using Laravel.ExampleApp.Http.Controllers;
 using Laravel.ExampleApp.Http.Middleware;
 using Laravel.ExampleApp.Routes;
+using Laravel.Foundation;
 using Laravel.Routing;
 using Laravel.Tests;
 using Laravel.Tests.TestSupport;

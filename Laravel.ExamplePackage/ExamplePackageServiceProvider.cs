@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
 namespace Laravel.ExamplePackage;
 

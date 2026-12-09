@@ -3,6 +3,7 @@ using Laravel.ExampleApp.Providers;
 using Laravel.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
 namespace Laravel.Tests;
 

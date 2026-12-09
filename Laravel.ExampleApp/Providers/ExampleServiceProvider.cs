@@ -1,3 +1,5 @@
+using ServiceProvider = Laravel.Foundation.ServiceProvider;
+
 namespace Laravel.ExampleApp.Providers;
 
 public sealed class ExampleServiceProvider : ServiceProvider

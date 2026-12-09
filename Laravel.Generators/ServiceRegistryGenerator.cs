@@ -33,7 +33,7 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
     {
         var middleware = compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IMiddleware");
         var controller = compilation.GetTypeByMetadataName("Laravel.Http.ControllerAttribute");
-        var registry = compilation.GetTypeByMetadataName("Laravel.GeneratedServiceRegistryAttribute");
+        var registry = compilation.GetTypeByMetadataName("Laravel.Foundation.GeneratedServiceRegistryAttribute");
         if (registry is null)
             return;
 
@@ -43,7 +43,7 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         source.AppendLine("[assembly: global::Laravel.GeneratedServicesAttribute]");
         source.AppendLine("namespace Laravel");
         source.AppendLine("{");
-        source.AppendLine("    internal sealed class GeneratedServicesAttribute : global::Laravel.GeneratedServiceRegistryAttribute");
+        source.AppendLine("    internal sealed class GeneratedServicesAttribute : global::Laravel.Foundation.GeneratedServiceRegistryAttribute");
         source.AppendLine("    {");
         source.AppendLine("        public override void Register(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
         source.AppendLine("        {");

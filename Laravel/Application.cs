@@ -1,7 +1,9 @@
 using System.Reflection;
+using Laravel.Foundation;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
 namespace Laravel;
 
@@ -156,8 +158,3 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 }
 
-[AttributeUsage(AttributeTargets.Assembly)]
-public abstract class GeneratedServiceRegistryAttribute : Attribute
-{
-    public abstract void Register(IServiceCollection services);
-}
