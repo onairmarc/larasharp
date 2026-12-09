@@ -6,9 +6,7 @@ namespace Laravel.ExampleApp.Providers;
 public sealed class ExampleServiceProvider : ServiceProvider
 {
     public override void Register(ApplicationBuilder builder)
-    {
-        builder.NativeBuilder.Services.AddSingleton<ExampleGreeting>();
-    }
+        => builder.AddSingleton<ExampleGreeting>();
 }
 
 public sealed class ExampleGreeting

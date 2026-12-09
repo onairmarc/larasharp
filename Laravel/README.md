@@ -24,8 +24,9 @@ Register packages first and application overrides afterward. Native DI selects t
 Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.
 
 Use `builder.AddSingleton<TService, TImplementation>()`, `AddScoped<TService, TImplementation>()`, and `AddTransient<TService, TImplementation>()`
-for fluent service bindings. These methods retain native DI lifetime, validation, ordering, and disposal behavior. Use `NativeBuilder.Services`
-for other registrations, including factories, instances, and keyed services.
+for fluent service bindings. Use the single-type forms, such as `builder.AddSingleton<TService>()`, to register a concrete service as itself with any of the three
+lifetimes. These methods retain native DI lifetime, validation, ordering, and disposal behavior. Use `NativeBuilder.Services` for other registrations, including
+factories, instances, and keyed services.
 
 After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains call-entry
 order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their external effects.

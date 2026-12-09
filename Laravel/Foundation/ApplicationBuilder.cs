@@ -71,6 +71,14 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         }
     }
 
+    public ApplicationBuilder AddSingleton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
+    where TService : class
+    {
+        NativeBuilder.Services.AddSingleton<TService>();
+
+        return this;
+    }
+
     public ApplicationBuilder AddSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
     where TService : class
     where TImplementation : class, TService
@@ -80,11 +88,27 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         return this;
     }
 
+    public ApplicationBuilder AddScoped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
+    where TService : class
+    {
+        NativeBuilder.Services.AddScoped<TService>();
+
+        return this;
+    }
+
     public ApplicationBuilder AddScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
     where TService : class
     where TImplementation : class, TService
     {
         NativeBuilder.Services.AddScoped<TService, TImplementation>();
+        return this;
+    }
+
+    public ApplicationBuilder AddTransient<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
+    where TService : class
+    {
+        NativeBuilder.Services.AddTransient<TService>();
+
         return this;
     }
 
