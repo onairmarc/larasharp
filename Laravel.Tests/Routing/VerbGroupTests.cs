@@ -25,9 +25,12 @@ public class VerbGroupTests
     {
         var builder = Application.Configure([]).WithRoutes<WrapperVerbRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         using var request = new HttpRequestMessage(new HttpMethod(method), "/" + path);
         using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -49,9 +52,12 @@ public class VerbGroupTests
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         foreach (var kind in new[] { "delegate", "service" })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/v1/{kind}/{path}/42");
@@ -73,9 +79,12 @@ public class VerbGroupTests
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build().NativeApp;
+
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         foreach (var kind in new[] { "delegate", "service" })
         {
             using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/v1/{kind}/{path}/42");
@@ -88,7 +97,8 @@ public class VerbGroupTests
     public async Task Group_NamePrefixesApplyAfterRegistration()
     {
         var builder = Application.Configure([]).WithRoutes<VerbRoutes>();
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).ToArray();
         Assert.Contains(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.delegate.get");
         Assert.Contains(endpoints, endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.v1.service.get");
@@ -99,16 +109,18 @@ public class VerbGroupTests
     [Fact]
     public async Task Match_EmptyMethods_UsesNativeMapping()
     {
-        await using var app = Application.Configure([]).Build().NativeApp;
+        await using var app = (await Application.Configure([]).BuildAsync()).NativeApp;
         var router = new Router(app);
+
         Assert.NotNull(router.Match([], "/", () => "value"));
     }
 
     [Fact]
-    public void Group_DuplicateNames_AreRecordedByNativeEndpoints()
+    public async Task Group_DuplicateNames_AreRecordedByNativeEndpoints()
     {
         var builder = Application.Configure([]).WithRoutes<DuplicateGroupNames>();
-        using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         var endpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints);
         Assert.Equal(2, endpoints.Count(endpoint => endpoint.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "api.show"));
     }
@@ -117,7 +129,8 @@ public class VerbGroupTests
     public async Task Group_RootAndTrailingSlash_PreservePatterns()
     {
         var builder = Application.Configure([]).WithRoutes<SlashRoutes>();
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
+
         var patterns = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText).ToArray();
         Assert.Contains("/", patterns);

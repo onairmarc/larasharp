@@ -17,12 +17,12 @@ public class ServiceRegistryGeneratorTests
                               {
                                   public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
                               }
-                              [Laravel.Controller] internal partial class Both {}
+                              [Laravel.Http.Controller] internal partial class Both {}
                               internal class Outer
                               {
-                                  [Laravel.Controller] internal class Nested {}
+                                  [Laravel.Http.Controller] internal class Nested {}
                               }
-                              [Laravel.Controller] internal record RecordController;
+                              [Laravel.Http.Controller] internal record RecordController;
                               abstract class Ignored : IMiddleware
                               {
                                   public abstract Task InvokeAsync(HttpContext context, RequestDelegate next);
@@ -61,7 +61,7 @@ public class ServiceRegistryGeneratorTests
     [Fact]
     public void Generator_RouteMappingChanges_DoNotChangeRegistry()
     {
-        const string types = "[Laravel.Controller] internal class Z {} [Laravel.Controller] internal class A {}";
+        const string types = "[Laravel.Http.Controller] internal class Z {} [Laravel.Http.Controller] internal class A {}";
 
         var first = ServiceRegistryCompilation.Generate(types);
         var second = ServiceRegistryCompilation.Generate(types + " class Routes { void Map() { System.Console.WriteLine(\"route\"); } }");
@@ -71,14 +71,15 @@ public class ServiceRegistryGeneratorTests
     }
 
     [Theory]
-    [InlineData("[Laravel.Controller] public class Generic<T> {}", "Generic", "generic")]
+    [InlineData("[Laravel.Http.Controller] public class Generic<T> {}", "Generic", "generic")]
     [InlineData(
         "public abstract class Base : Microsoft.AspNetCore.Http.IMiddleware { public abstract System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n); } public class Generic<T> : Base { public override System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n) => n(c); }",
         "Generic", "generic")]
-    [InlineData("public class Outer { [Laravel.Controller] private class Hidden {} }", "Hidden", "inaccessible")]
+    [InlineData("public class Outer { [Laravel.Http.Controller] private class Hidden {} }", "Hidden", "inaccessible")]
     public void Generator_UnsupportedType_ReportsError(string source, string name, string reason)
     {
         var result = ServiceRegistryCompilation.Generate(source);
+
         var error = Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Id == "LARAVEL001"));
 
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);

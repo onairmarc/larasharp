@@ -1,9 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Laravel;
-
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class ControllerAttribute : Attribute;
+namespace Laravel.Foundation;
 
 [AttributeUsage(AttributeTargets.Assembly)]
 public abstract class GeneratedServiceRegistryAttribute : Attribute

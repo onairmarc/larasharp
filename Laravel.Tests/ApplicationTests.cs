@@ -7,21 +7,17 @@ namespace Laravel.Tests;
 
 public class ApplicationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Application_Dispose_DisposesNativeHost(bool asynchronous)
+    [Fact]
+    public async Task Application_DisposeAsync_DisposesNativeHost()
     {
         var tracker = new DisposalTracker();
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
-        var app = builder.Build();
+
+        var app = await builder.BuildAsync();
         _ = app.NativeApp.Services.GetRequiredService<DisposalTracker>();
 
-        if (asynchronous)
-            await app.DisposeAsync();
-        else
-            app.Dispose();
+        await app.DisposeAsync();
 
         Assert.True(tracker.Disposed);
     }
@@ -30,7 +26,7 @@ public class ApplicationTests
     public async Task Configure_CommandLineArguments_PassesThemToNativeConfiguration()
     {
         var builder = Application.Configure(["--example=value"]);
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
 
         Assert.Equal("value", app.Configuration["example"]);
     }
@@ -44,8 +40,9 @@ public class ApplicationTests
         builder.NativeBuilder.WebHost.UseTestServer();
         builder.NativeBuilder.Services.AddSingleton<List<string>>();
 
-        await using var app = builder.Build().NativeApp;
+        await using var app = (await builder.BuildAsync()).NativeApp;
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
 
         Assert.Equal(["web", "api"], app.Services.GetRequiredService<List<string>>());
@@ -66,39 +63,62 @@ public class ApplicationTests
     }
 
     [Fact]
-    public void Build_RouteMappingFails_DisposesHostAndPropagatesOriginalError()
+    public async Task Build_RouteMappingFails_DisposesHostAndPropagatesOriginalError()
     {
         var tracker = new DisposalTracker();
         var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
 
-        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Same(FailingRoutes.Error, error);
         Assert.True(tracker.Disposed);
     }
 
     [Fact]
-    public void Build_MappingAndDisposalFail_ReportsBothErrors()
+    public async Task Build_MappingAndDisposalFail_ReportsBothErrors()
     {
         var builder = Application.Configure([]).WithRoutes<FailingRoutes>("/prefix");
         builder.NativeBuilder.Services.AddSingleton<DisposalTracker>(_ => new ThrowingDisposalTracker());
 
-        var error = Assert.Throws<AggregateException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<AggregateException>(builder.BuildAsync);
 
         Assert.Same(FailingRoutes.Error, error.InnerExceptions[0]);
         Assert.Same(ThrowingDisposalTracker.Error, error.InnerExceptions[1]);
     }
 
     [Fact]
-    public void Build_LaterDefinitionResolutionFails_DisposesHost()
+    public async Task Build_RouteMappingFails_WaitsForAsyncDisposal()
+    {
+        var tracker = new ServiceProviderTests.ControlledDisposalTracker();
+        var builder = Application.Configure([]).WithRoutes<FailingRoutes>();
+        builder.NativeBuilder.Services.AddSingleton<DisposalTracker>(_ => tracker);
+
+        var build = builder.BuildAsync();
+        try
+        {
+            await tracker.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.False(build.IsCompleted);
+        }
+        finally
+        {
+            tracker.Release.TrySetResult();
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => build);
+        Assert.Same(FailingRoutes.Error, error);
+        Assert.True(tracker.Disposed);
+    }
+
+    [Fact]
+    public async Task Build_LaterDefinitionResolutionFails_DisposesHost()
     {
         var tracker = new DisposalTracker();
         var builder = Application.Configure([]).WithRoutes<FailingRoutes>().WithRoutes<UnresolvableRoutes>();
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
         builder.NativeBuilder.Services.AddSingleton<MessageDependency>(_ => throw new InvalidOperationException("dependency failed"));
 
-        var error = Assert.Throws<InvalidOperationException>(() => builder.Build());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Equal("dependency failed", error.Message);
         Assert.True(tracker.Disposed);
@@ -140,17 +160,25 @@ public class ApplicationTests
         public void Map(Router routes) => _ = dependency;
     }
 
-    public class DisposalTracker : IDisposable
+    public class DisposalTracker : IAsyncDisposable
     {
         public bool Disposed { get; private set; }
 
-        public virtual void Dispose() => Disposed = true;
+        public virtual async ValueTask DisposeAsync()
+        {
+            await Task.Yield();
+            Disposed = true;
+        }
     }
 
     public sealed class ThrowingDisposalTracker : DisposalTracker
     {
         public static InvalidOperationException Error { get; } = new("disposal failed");
 
-        public override void Dispose() => throw Error;
+        public override async ValueTask DisposeAsync()
+        {
+            await Task.Yield();
+            throw Error;
+        }
     }
 }

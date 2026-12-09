@@ -1,4 +1,6 @@
-namespace Laravel.ExampleApp.Controllers;
+using Laravel.Http;
+
+namespace Laravel.ExampleApp.Http.Controllers;
 
 [Controller]
 public sealed class UsersController

@@ -23,6 +23,8 @@ database integration, or a CLI.
 ## Getting started
 
 Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources.
+Application and package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic
+provider discovery is not implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
 
 Run the example application from the repository root:
 
@@ -48,7 +50,7 @@ var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<ApiRoutes>(prefix: "/api");
 builder.NativeBuilder.Services.AddScoped<UsersService>();
-var app = builder.Build();
+var app = await builder.BuildAsync();
 
 await app.RunAsync();
 
@@ -80,10 +82,15 @@ Route definitions are mapped in registration order when the application builds. 
 configure authentication or middleware. Use `builder.NativeBuilder` to configure the host before building and `app.NativeApp` to access the native application.
 ASP.NET Core owns route matching, binding, authorization, and request processing.
 
+`BuildAsync()` and asynchronous disposal replace the former `Build()` and `Dispose()` wrapper APIs. When not calling `RunAsync()`, own the
+wrapper with `await using var app = await builder.BuildAsync();`. The native run loop disposes the host once entered, including on startup
+failure. If URL setup throws synchronously before the run loop starts, the caller must dispose the wrapper with `await app.DisposeAsync()`.
+
 ## Documentation
 
 - [Framework library](Laravel/README.md): application setup, routes, middleware, and generated registrations.
 - [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
+- [Example package](Laravel.ExamplePackage/README.md): a provider that registers package services and routes.
 - [Source generator](Laravel.Generators/README.md): generated service registrations.
 - [Technology stack](docs/standards/technology-stack.md): framework targets and tooling.
 - [Glossary](docs/standards/glossary.md): project terminology.
