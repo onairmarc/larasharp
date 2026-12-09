@@ -6,7 +6,9 @@ The library provides Laravel-inspired application setup while retaining native A
 
 | Component           | Source                        | Role                                                      |
 |---------------------|-------------------------------|-----------------------------------------------------------|
-| Application builder | `Application.cs`              | Configures and wraps the native host and registers routes |
+| Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
+| Application         | `Application.cs`              | Wraps the native host                                     |
+| Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
 | Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference  |
@@ -16,7 +18,7 @@ The library provides Laravel-inspired application setup while retaining native A
 ### Service providers
 
 Explicitly select application and package providers with `builder.WithProvider<TProvider>()`. Installing a package alone does not register it; automatic
-discovery is not implemented. A provider derives from `Laravel.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
+discovery is not implemented. A provider derives from `Laravel.Foundation.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
 `Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another container.
 Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for enumeration.
 Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.

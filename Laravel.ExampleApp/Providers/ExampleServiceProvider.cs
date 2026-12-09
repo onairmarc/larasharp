@@ -1,3 +1,4 @@
+using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
 using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
 namespace Laravel.ExampleApp.Providers;

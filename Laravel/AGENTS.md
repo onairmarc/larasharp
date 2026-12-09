@@ -9,9 +9,11 @@ This project provides Laravel-inspired application setup and route definitions o
 ## Key files
 
 - `Laravel.csproj` — framework target and ASP.NET Core framework reference.
-- `Application.cs` — application builder, route registration, and native host construction.
-- `ServiceProvider.cs` — explicit provider registration and boot contract.
+- `Application.cs` and `Foundation/ApplicationBuilder.cs` — native host wrapper, route registration, and host construction.
+- `Foundation/ServiceProvider.cs` — explicit provider registration and boot contract.
+- `Foundation/GeneratedServiceRegistryAttribute.cs` — generated service registry contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
+- `Routing/PendingRouteGroup.cs` — prefix and middleware configuration for route groups.
 
 ## Invariants
 

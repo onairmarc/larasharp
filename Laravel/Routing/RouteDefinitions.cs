@@ -10,7 +10,8 @@ public interface IRouteDefinition
 
 internal static class RouteDefinitionExtensions
 {
-    internal static IServiceCollection AddRouteDefinition<T>(this IServiceCollection services) where T : class, IRouteDefinition
+    internal static void AddRouteDefinition<T>(
+        this IServiceCollection services, IDictionary<ServiceDescriptor, string> prefixes, string prefix) where T : class, IRouteDefinition
     {
         if (services.Any(descriptor =>
                 descriptor.ServiceType == typeof(IRouteDefinition) && descriptor.ImplementationType == typeof(T)))
@@ -18,9 +19,9 @@ internal static class RouteDefinitionExtensions
             throw new InvalidOperationException($"Route definition {typeof(T).FullName} is already registered.");
         }
 
-        services.AddSingleton<IRouteDefinition, T>();
-
-        return services;
+        var descriptor = ServiceDescriptor.Singleton<IRouteDefinition, T>();
+        services.Add(descriptor);
+        prefixes.Add(descriptor, prefix);
     }
 
     internal static void MapRouteDefinitions(
