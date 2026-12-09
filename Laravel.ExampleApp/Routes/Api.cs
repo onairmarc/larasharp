@@ -14,7 +14,7 @@ public sealed class ApiRoutes : IRouteDefinition
             .WithMiddleware<ExampleMiddleware4>()
             .Group(api =>
             {
-                api.Get("/hello", () => Results.Ok(new { message = "Hello from Laravel for C#!" }))
+                api.Get("/hello", (ExampleGreeting greeting) => Results.Ok(new { message = greeting.Message }))
                     .WithName("hello");
 
                 api.Get("/users/{id:int}", (int id, UsersController controller) => controller.Show(id))

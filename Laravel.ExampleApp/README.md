@@ -1,6 +1,8 @@
 # Example app
 
 This small ASP.NET Core application exercises the application builder, native route groups, and generated service registrations.
+`Program.cs` explicitly selects `ExampleServiceProvider`, which registers the greeting used by `/api/hello`. Installing a package alone does not register
+its provider, and automatic provider discovery is not implemented. See the [library guide](../Laravel/README.md) for lifecycle and ordering rules.
 
 From the repository root, run:
 

@@ -10,11 +10,13 @@ This project provides Laravel-inspired application setup and route definitions o
 
 - `Laravel.csproj` — framework target and ASP.NET Core framework reference.
 - `Application.cs` — application builder, route registration, and native host construction.
+- `ServiceProvider.cs` — explicit provider registration and boot contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
 
 ## Invariants
 
 - Route definitions are registered as singletons and mapped in registration order during `Build()`.
+- Explicit providers register immediately and boot in selection order before route mapping; automatic discovery is not implemented.
 - Registering the same route-definition type twice fails.
 - `Build()` returns a `Laravel.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
 - A mapping failure disposes the application; disposal failure is preserved with the mapping failure.

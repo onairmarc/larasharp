@@ -27,8 +27,75 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 {
     private readonly List<Assembly> _routeAssemblies = [];
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
+    private readonly HashSet<Type> _providerTypes = [];
+    private readonly List<ServiceProvider?> _providers = [];
+    private Exception? _providerFailure;
+    private int _registeringProviders;
+    private bool _buildStarted;
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
+
+    public ApplicationBuilder WithProvider<TProvider>() where TProvider : ServiceProvider, new()
+    {
+        ThrowIfUnavailable();
+        var type = typeof(TProvider);
+        if (_providerTypes.Contains(type))
+            throw new InvalidOperationException($"Provider {type.FullName} is already registered.");
+        if (typeof(IDisposable).IsAssignableFrom(type) || typeof(IAsyncDisposable).IsAssignableFrom(type))
+            throw new InvalidOperationException($"Provider {type.FullName} cannot be disposable.");
+
+        _providerTypes.Add(type);
+        var index = _providers.Count;
+        _providers.Add(null);
+        _registeringProviders++;
+        try
+        {
+            TProvider provider;
+            try
+            {
+                provider = new TProvider();
+            }
+            catch (Exception error)
+            {
+                throw FailProvider(type, "construction", error is TargetInvocationException invocation && invocation.InnerException is Exception inner
+                    ? inner : error);
+            }
+
+            try
+            {
+                provider.Register(this);
+            }
+            catch (Exception error)
+            {
+                throw FailProvider(type, "registration", error);
+            }
+
+            if (_providerFailure is not null)
+                throw new InvalidOperationException($"Provider {type.FullName} registration failed.", _providerFailure);
+
+            _providers[index] = provider;
+            return this;
+        }
+        finally
+        {
+            _registeringProviders--;
+        }
+    }
+
+    private Exception FailProvider(Type type, string phase, Exception error)
+    {
+        var failure = new InvalidOperationException($"Provider {type.FullName} {phase} failed.", error);
+        _providerFailure ??= failure;
+        return failure;
+    }
+
+    private void ThrowIfUnavailable()
+    {
+        if (_providerFailure is not null)
+            throw new InvalidOperationException("The application builder has failed provider registration.", _providerFailure);
+        if (_buildStarted)
+            throw new InvalidOperationException("The application builder has already started building.");
+    }
 
     public ApplicationBuilder WithRoutes<T>(string prefix = "") where T : class, IRouteDefinition
     {
@@ -46,6 +113,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     public Application Build()
     {
+        ThrowIfUnavailable();
+        if (_registeringProviders > 0)
+            throw new InvalidOperationException("Cannot build while a provider is registering.");
+        _buildStarted = true;
         foreach (var assembly in _routeAssemblies)
             assembly.GetCustomAttribute<GeneratedServiceRegistryAttribute>()?.Register(NativeBuilder.Services);
 
@@ -54,6 +125,17 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         try
         {
+            foreach (var provider in _providers)
+            {
+                try
+                {
+                    provider!.Boot(application);
+                }
+                catch (Exception error)
+                {
+                    throw new InvalidOperationException($"Provider {provider!.GetType().FullName} boot failed.", error);
+                }
+            }
             app.MapRouteDefinitions(application.Routes, NativeBuilder.Services, _routePrefixes);
         }
         catch (Exception mappingError)

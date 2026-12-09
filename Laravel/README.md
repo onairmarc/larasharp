@@ -13,6 +13,20 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Running and testing
 
+### Service providers
+
+Explicitly select application and package providers with `builder.WithProvider<TProvider>()`. Installing a package alone does not register it; automatic
+discovery is not implemented. A provider derives from `Laravel.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
+`Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another container.
+Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for enumeration.
+
+After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains call-entry
+order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their external effects.
+The builder owns provider instances but rejects disposable providers; native DI owns disposable services. Each builder is independent and must be used sequentially.
+Duplicate provider selection and disposable provider types are rejected before construction. A constructor or registration failure poisons the builder; discard it
+and retry with a fresh builder. Earlier side effects are not rolled back. Boot or route mapping failure disposes the host, preserving both failures if disposal fails.
+Once build starts, the builder cannot build or select another provider.
+
 Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods
 return `RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint
 filters on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.

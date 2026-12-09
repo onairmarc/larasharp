@@ -23,6 +23,8 @@ database integration, or a CLI.
 ## Getting started
 
 Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources.
+Application and package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic
+provider discovery is not implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
 
 Run the example application from the repository root:
 

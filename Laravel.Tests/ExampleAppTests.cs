@@ -1,4 +1,5 @@
 using System.Net;
+using Laravel.ExampleApp;
 using Laravel.ExampleApp.Routes;
 using Microsoft.AspNetCore.TestHost;
 using Xunit;
@@ -10,7 +11,7 @@ public class ExampleAppTests
     [Fact]
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
-        var builder = Application.Configure([]).WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
+        var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
         await using var app = builder.Build();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
