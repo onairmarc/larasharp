@@ -17,11 +17,12 @@ This project provides Laravel-inspired application setup and route definitions o
 
 ## Invariants
 
-- Route definitions are registered as singletons and mapped in registration order during `Build()`.
+- Route definitions are registered as singletons and mapped in registration order during `BuildAsync()`.
 - Explicit providers register immediately and boot in selection order before route mapping; automatic discovery is not implemented.
 - Registering the same route-definition type twice fails.
-- `Build()` returns a `Laravel.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
-- A mapping failure disposes the application; disposal failure is preserved with the mapping failure.
+- `BuildAsync()` returns a `Laravel.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
+- A boot or mapping failure awaits host disposal; disposal failure is preserved with the operation failure.
+- The wrapper supports asynchronous disposal only. The native run loop owns disposal once entered; synchronous URL setup failure leaves it to the caller.
 - Definitions receive a per-host `Router` that forwards directly to native endpoint builders.
 - `WithRoutes<T>(prefix: "/api")` mounts only that registration under a native group; the default and direct DI registrations use the root router.
   The prefix is startup-only and does not imply API middleware, statelessness, or authentication.

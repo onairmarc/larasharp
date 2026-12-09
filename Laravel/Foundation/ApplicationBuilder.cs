@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
@@ -70,6 +71,31 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         }
     }
 
+    public ApplicationBuilder AddSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
+    where TService : class
+    where TImplementation : class, TService
+    {
+        NativeBuilder.Services.AddSingleton<TService, TImplementation>();
+
+        return this;
+    }
+
+    public ApplicationBuilder AddScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
+    where TService : class
+    where TImplementation : class, TService
+    {
+        NativeBuilder.Services.AddScoped<TService, TImplementation>();
+        return this;
+    }
+
+    public ApplicationBuilder AddTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
+    where TService : class
+    where TImplementation : class, TService
+    {
+        NativeBuilder.Services.AddTransient<TService, TImplementation>();
+        return this;
+    }
+
     private InvalidOperationException FailProvider(Type type, string phase, Exception error)
     {
         var failure = new InvalidOperationException($"Provider {type.FullName} {phase} failed.", error);
@@ -101,7 +127,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         return this;
     }
 
-    public Application Build()
+    public Task<Application> BuildAsync()
     {
         ThrowIfUnavailable();
         if (_registeringProviders > 0)
@@ -109,6 +135,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         _buildStarted = true;
 
+        return BuildCoreAsync();
+    }
+
+    private async Task<Application> BuildCoreAsync()
+    {
         foreach (var assembly in _routeAssemblies)
             assembly.GetCustomAttribute<GeneratedServiceRegistryAttribute>()?.Register(NativeBuilder.Services);
 
@@ -135,7 +166,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             try
             {
-                ((IDisposable)app).Dispose();
+                await app.DisposeAsync();
             }
             catch (Exception disposalError)
             {

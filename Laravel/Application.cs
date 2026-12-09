@@ -4,7 +4,7 @@ using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
 
 namespace Laravel;
 
-public sealed class Application : IDisposable, IAsyncDisposable
+public sealed class Application : IAsyncDisposable
 {
     internal Application(WebApplication nativeApp)
     {
@@ -15,7 +15,6 @@ public sealed class Application : IDisposable, IAsyncDisposable
     public WebApplication NativeApp { get; }
     public Router Routes { get; }
     public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
-    public void Dispose() => ((IDisposable)NativeApp).Dispose();
     public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
 
     public Task RunAsync(string? url = null) => NativeApp.RunAsync(url);
