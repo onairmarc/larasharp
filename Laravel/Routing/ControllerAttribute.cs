@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Laravel;
+namespace Laravel.Routing;
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ControllerAttribute : Attribute;

@@ -1,3 +1,5 @@
+using Laravel.Routing;
+
 namespace Laravel.ExampleApp.Controllers;
 
 [Controller]
