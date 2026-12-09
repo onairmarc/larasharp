@@ -23,24 +23,37 @@ public class MvcRouteTests
     public async Task TypedRoute_BindsValuesAndHidesUnregisteredActions()
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
+
         builder.NativeBuilder.Services.AddControllers();
         builder.NativeBuilder.WebHost.UseTestServer();
+
         await using var app = builder.Build().NativeApp;
+
         app.MapControllers();
+
         await app.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.GetTestClient();
+
         var endpoint = Assert.Single(((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints),
             candidate => candidate.DisplayName?.Contains("/typed/{id}", StringComparison.Ordinal) == true);
-        Assert.NotNull(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>());
 
+        Assert.NotNull(endpoint.Metadata.GetMetadata<IHttpMethodMetadata>());
         Assert.Equal("42", await client.GetStringAsync("/typed/42", TestContext.Current.CancellationToken));
+
         using var head = new HttpRequestMessage(HttpMethod.Head, "/typed/42");
+
         using var headResponse = await client.SendAsync(head, TestContext.Current.CancellationToken);
+
         Assert.Equal(HttpStatusCode.MethodNotAllowed, headResponse.StatusCode);
         Assert.False(headResponse.Headers.Contains("X-Filtered"));
+
         using var wrongMethod = await client.PostAsync("/typed/42", null, TestContext.Current.CancellationToken);
+
         Assert.Equal(HttpStatusCode.MethodNotAllowed, wrongMethod.StatusCode);
+
         using var native = await client.GetAsync("/native", TestContext.Current.CancellationToken);
+
         Assert.Equal(HttpStatusCode.OK, native.StatusCode);
         Assert.Equal("yes", Assert.Single(native.Headers.GetValues("X-Filtered")));
     }

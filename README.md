@@ -15,10 +15,14 @@ Today, the framework includes:
 - Application bootstrapping around the native ASP.NET Core host.
 - Explicit route definitions with route groups and endpoint middleware.
 - Generated scoped registrations for eligible middleware and marked controllers.
+- Native EF Core context registration with SQLite as the default provider.
+- FluentMigrator C# migrations with numeric versions, migration commands, and single-step rollback.
+- Optional migration before command-aware web startup; see the library guide for deployment and recovery requirements.
+- Optional application-supplied migration locks coordinate command, startup, and explicit coordinator runs; the default is single-runner only.
 - Access to native dependency injection, routing, authorization, and middleware.
 
-This is an independent, early-stage project. Its name is provisional and does not imply endorsement by Laravel. It does not yet provide Laravel feature parity,
-database integration, or a CLI.
+This is an independent, early-stage project. Its name is provisional and does not imply endorsement by Laravel. It does not yet provide Laravel feature parity
+or a general-purpose CLI.
 
 ## Getting started
 
@@ -82,7 +86,7 @@ ASP.NET Core owns route matching, binding, authorization, and request processing
 
 ## Documentation
 
-- [Framework library](Laravel/README.md): application setup, routes, middleware, and generated registrations.
+- [Framework library](Laravel/README.md): application setup, database migrations, routes, middleware, and generated registrations.
 - [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
 - [Source generator](Laravel.Generators/README.md): generated service registrations.
 - [Technology stack](docs/standards/technology-stack.md): framework targets and tooling.

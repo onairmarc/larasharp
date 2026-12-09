@@ -5,6 +5,9 @@
 - **Laravel for C#** — a C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the wrapper returned by `Build()`, exposing its root router and the native host.
+- **Default connection** — the startup-only `ConnectionStrings:DefaultConnection` value used by the default SQLite context registration.
+- **Migration history** — FluentMigrator's `VersionInfo` table of numeric migration versions. It is not Laravel PHP migration history.
+- **Migration lease** — An application-provided cross-process lock held by the migration coordinator through native runner and scope cleanup.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,
   and implies no API middleware, statelessness, or authentication.
