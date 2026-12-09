@@ -19,7 +19,7 @@ commits are dated December 8 UTC; they may be later than a reader's local Decemb
 
 Apply the mandatory [port guidance](standards/policies/port-guidance.md): upstream features are ideas to evaluate, not a parity checklist. The current
 `Laravel/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `Laravel/Routing/RouteDefinitions.cs` maps registered route
-definitions during startup. `Build()` returns a Laravel application wrapper with access to the native `WebApplication`.
+definitions during startup. `BuildAsync()` returns a Laravel application wrapper with access to the native `WebApplication`.
 
 | Capability                      | Assessment                                                                                                                                                                                                                                                                                                                   |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

@@ -50,7 +50,7 @@ var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<ApiRoutes>(prefix: "/api");
 builder.NativeBuilder.Services.AddScoped<UsersService>();
-var app = builder.Build();
+var app = await builder.BuildAsync();
 
 await app.RunAsync();
 
@@ -81,6 +81,10 @@ public sealed class UsersService
 Route definitions are mapped in registration order when the application builds. The `/api` prefix mounts `ApiRoutes` under a native route group; it does not
 configure authentication or middleware. Use `builder.NativeBuilder` to configure the host before building and `app.NativeApp` to access the native application.
 ASP.NET Core owns route matching, binding, authorization, and request processing.
+
+`BuildAsync()` and asynchronous disposal replace the former `Build()` and `Dispose()` wrapper APIs. When not calling `RunAsync()`, own the
+wrapper with `await using var app = await builder.BuildAsync();`. The native run loop disposes the host once entered, including on startup
+failure. If URL setup throws synchronously before the run loop starts, the caller must dispose the wrapper with `await app.DisposeAsync()`.
 
 ## Documentation
 

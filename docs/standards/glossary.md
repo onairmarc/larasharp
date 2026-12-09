@@ -4,7 +4,7 @@
 
 - **Laravel for C#** — a C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
-- **Application** — the wrapper returned by `Build()`, exposing its root router and the native host.
+- **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,

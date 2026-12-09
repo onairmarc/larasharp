@@ -10,6 +10,6 @@ var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<ApiRoutes>(prefix: "/api");
 
-var app = builder.Build();
+var app = await builder.BuildAsync();
 
 await app.RunAsync();
