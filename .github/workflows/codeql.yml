@@ -18,7 +18,7 @@ on:
     branches: [ "main" ]
   schedule:
     - cron: '0 8 * * *'
-      timezone: 'Ameica/Chicago'
+      timezone: 'America/Chicago'
 
 jobs:
   analyze:
