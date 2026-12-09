@@ -32,7 +32,7 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
     private static void Emit(SourceProductionContext context, Compilation compilation, ImmutableArray<INamedTypeSymbol?> classes)
     {
         var middleware = compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IMiddleware");
-        var controller = compilation.GetTypeByMetadataName("Laravel.ControllerAttribute");
+        var controller = compilation.GetTypeByMetadataName("Laravel.Http.ControllerAttribute");
         var registry = compilation.GetTypeByMetadataName("Laravel.GeneratedServiceRegistryAttribute");
         if (registry is null)
             return;

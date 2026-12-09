@@ -9,7 +9,7 @@
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,
   and implies no API middleware, statelessness, or authentication.
-- **Controller marker** — `Laravel.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC mapping.
+- **Controller marker** — `Laravel.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC mapping.
 - **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that assembly.
 - **Router** — a per-host wrapper that forwards route mapping to an ASP.NET Core endpoint builder.
 - **Route group** — a native ASP.NET Core group sharing a path prefix and endpoint conventions with its member endpoints and nested groups. Laravel callback

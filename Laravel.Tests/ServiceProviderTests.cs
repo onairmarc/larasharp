@@ -1,4 +1,5 @@
 using Laravel.ExampleApp;
+using Laravel.ExampleApp.Providers;
 using Laravel.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

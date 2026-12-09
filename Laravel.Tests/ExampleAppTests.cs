@@ -1,6 +1,8 @@
 using System.Net;
 using Laravel.ExampleApp;
+using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
+using Laravel.ExamplePackage;
 using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
@@ -11,7 +13,8 @@ public class ExampleAppTests
     [Fact]
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
-        var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
+        var builder = Application.Configure([]).WithProvider<ExamplePackageServiceProvider>()
+            .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
         await using var app = builder.Build();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
@@ -40,5 +43,21 @@ public class ExampleAppTests
 
         using var sibling = await client.GetAsync("/apiculture", TestContext.Current.CancellationToken);
         Assert.False(sibling.Headers.Contains("X-Example"));
+
+        using var package = await client.GetAsync("/example-package/hello", TestContext.Current.CancellationToken);
+        package.EnsureSuccessStatusCode();
+        Assert.Equal("Hello from the example package!", await package.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Routes_PackageProviderNotSelected_DoesNotRegisterPackageRoute()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.WebHost.UseTestServer();
+        await using var app = builder.Build();
+        await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+        using var client = app.NativeApp.GetTestClient();
+        using var response = await client.GetAsync("/example-package/hello", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }

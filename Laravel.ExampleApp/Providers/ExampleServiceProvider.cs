@@ -1,4 +1,4 @@
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Providers;
 
 public sealed class ExampleServiceProvider : ServiceProvider
 {

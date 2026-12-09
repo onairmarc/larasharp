@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using Laravel.Generators;
+using Laravel.Http;
 using Microsoft.AspNetCore.Http;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

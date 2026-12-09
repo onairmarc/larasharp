@@ -3,7 +3,7 @@
 This incremental generator emits an assembly-level registry for eligible middleware and marked controllers in the consuming compilation. The Laravel package
 ships the generator under `analyzers/dotnet/cs`; it is not a runtime dependency. The example project references it as an analyzer during local builds.
 
-The generator uses semantic symbols to find concrete `IMiddleware` implementations and classes marked `[Laravel.Controller]`. It supports accessible internal
+The generator uses semantic symbols to find concrete `IMiddleware` implementations and classes marked `[Laravel.Http.Controller]`. It supports accessible internal
 and nested types, deduplicates partial declarations, and emits fully qualified names in ordinal order. Abstract and static types are ignored. Concrete open generic
 or inaccessible candidates produce `LARAVEL001` errors. It emits an empty registry when no classes qualify.
 

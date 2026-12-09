@@ -1,5 +1,6 @@
 using Laravel.ExampleApp;
-using Laravel.ExampleApp.Controllers;
+using Laravel.ExampleApp.Http.Controllers;
+using Laravel.ExampleApp.Http.Middleware;
 using Laravel.ExampleApp.Routes;
 using Laravel.Routing;
 using Laravel.Tests;
@@ -158,7 +159,7 @@ public class GeneratedServiceRegistrationTests
                               using Laravel.Routing;
                               using Microsoft.AspNetCore.Http;
                               using Microsoft.Extensions.DependencyInjection;
-                              [Laravel.Controller]
+                              [Laravel.Http.Controller]
                               public sealed class ScopeController
                               {
                                   public System.Guid Id { get; } = System.Guid.NewGuid();

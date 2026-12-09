@@ -1,4 +1,4 @@
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Http.Middleware;
 
 public sealed class ExampleMiddleware : IMiddleware
 {

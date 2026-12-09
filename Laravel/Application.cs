@@ -82,7 +82,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         }
     }
 
-    private Exception FailProvider(Type type, string phase, Exception error)
+    private InvalidOperationException FailProvider(Type type, string phase, Exception error)
     {
         var failure = new InvalidOperationException($"Provider {type.FullName} {phase} failed.", error);
         _providerFailure ??= failure;
@@ -154,4 +154,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         return application;
     }
+}
+
+[AttributeUsage(AttributeTargets.Assembly)]
+public abstract class GeneratedServiceRegistryAttribute : Attribute
+{
+    public abstract void Register(IServiceCollection services);
 }

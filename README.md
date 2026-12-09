@@ -86,6 +86,7 @@ ASP.NET Core owns route matching, binding, authorization, and request processing
 
 - [Framework library](Laravel/README.md): application setup, routes, middleware, and generated registrations.
 - [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
+- [Example package](Laravel.ExamplePackage/README.md): a provider that registers package services and routes.
 - [Source generator](Laravel.Generators/README.md): generated service registrations.
 - [Technology stack](docs/standards/technology-stack.md): framework targets and tooling.
 - [Glossary](docs/standards/glossary.md): project terminology.

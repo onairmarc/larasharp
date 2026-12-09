@@ -19,6 +19,7 @@ Explicitly select application and package providers with `builder.WithProvider<T
 discovery is not implemented. A provider derives from `Laravel.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
 `Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another container.
 Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for enumeration.
+Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.
 
 After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains call-entry
 order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their external effects.
@@ -48,7 +49,7 @@ the library does not alter its application model. Native endpoints, host constra
 fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
 
 The framework package delivers a C# source generator as an analyzer. It emits an assembly registry for accessible concrete `IMiddleware` implementations and
-classes marked `[Laravel.Controller]`; both receive scoped concrete registrations. `Build()` invokes the registry once for each distinct assembly containing a
+classes marked `[Laravel.Http.Controller]`; both receive scoped concrete registrations. `Build()` invokes the registry once for each distinct assembly containing a
 `WithRoutes<T>()` definition, before building the native host. This explicit assembly boundary avoids assembly graph scanning and process-wide state. An assembly
 without a registry contributes nothing. An assembly without a selected route definition needs explicit registrations, as do conventional middleware and arbitrary
 services. The marker supports minimal-API service binding; it does not configure MVC or prevent native MVC controller discovery.

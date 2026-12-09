@@ -1,4 +1,6 @@
-using Laravel.ExampleApp.Controllers;
+using Laravel.ExampleApp.Http.Controllers;
+using Laravel.ExampleApp.Http.Middleware;
+using Laravel.ExampleApp.Providers;
 using Laravel.Routing;
 
 namespace Laravel.ExampleApp.Routes;
