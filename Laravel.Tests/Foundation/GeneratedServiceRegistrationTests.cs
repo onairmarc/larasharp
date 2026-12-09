@@ -51,7 +51,9 @@ public class GeneratedServiceRegistrationTests
         var probe = new RegistryProbe();
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton(probe);
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
+
         Assert.Equal(0, probe.Calls);
         Assert.DoesNotContain(builder.NativeBuilder.Services, descriptor => descriptor.ServiceType == typeof(RegistryService));
     }
@@ -64,7 +66,7 @@ public class GeneratedServiceRegistrationTests
 
         builder.NativeBuilder.Services.AddSingleton(probe);
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
 
         Assert.Equal(1, probe.Calls);
         Assert.True(probe.Mapped);
@@ -72,14 +74,14 @@ public class GeneratedServiceRegistrationTests
     }
 
     [Fact]
-    public void Build_RegistryThrows_DoesNotBuildOrMap()
+    public async Task Build_RegistryThrows_DoesNotBuildOrMap()
     {
         var probe = new RegistryProbe { Throw = true };
         var builder = Application.Configure([]).WithRoutes<FirstRoutes>();
 
         builder.NativeBuilder.Services.AddSingleton(probe);
 
-        var error = Assert.Throws<InvalidOperationException>(builder.Build);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
 
         Assert.Equal("registry failure", error.Message);
         Assert.Equal(1, probe.Calls);
@@ -101,7 +103,7 @@ public class GeneratedServiceRegistrationTests
         builder.NativeBuilder.Services.AddSingleton(probe);
         builder.NativeBuilder.Services.AddSingleton(_ => controller);
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
 
         Assert.Equal(1, probe.Calls);
         Assert.Same(middleware, app.NativeApp.Services.GetRequiredService<ExampleMiddleware>());
@@ -121,8 +123,8 @@ public class GeneratedServiceRegistrationTests
         first.NativeBuilder.Services.AddSingleton(firstProbe);
         second.NativeBuilder.Services.AddSingleton(secondProbe);
 
-        var hosts = await Task.WhenAll(Task.Run(first.Build, TestContext.Current.CancellationToken),
-            Task.Run(second.Build, TestContext.Current.CancellationToken));
+        var hosts = await Task.WhenAll(Task.Run(first.BuildAsync, TestContext.Current.CancellationToken),
+            Task.Run(second.BuildAsync, TestContext.Current.CancellationToken));
 
         await using var firstApp = hosts[0];
         await using var secondApp = hosts[1];
@@ -139,7 +141,7 @@ public class GeneratedServiceRegistrationTests
 
         builder.NativeBuilder.Services.AddKeyedSingleton("key", keyed);
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
 
         Assert.Same(keyed, app.NativeApp.Services.GetRequiredKeyedService<UsersController>("key"));
 
@@ -179,7 +181,7 @@ public class GeneratedServiceRegistrationTests
 
         builder.NativeBuilder.WebHost.UseTestServer();
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
 
         using var client = app.NativeApp.GetTestClient();
@@ -210,7 +212,7 @@ public class GeneratedServiceRegistrationTests
         typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!
             .MakeGenericMethod(assembly.GetType("ExternalRoutes")!).Invoke(builder, [""]);
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
 
         Assert.Single(builder.NativeBuilder.Services, descriptor => descriptor.ServiceType == typeof(RegistryService));
     }
@@ -242,7 +244,7 @@ public class GeneratedServiceRegistrationTests
 
         builder.NativeBuilder.WebHost.UseTestServer();
 
-        await using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
 
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
 

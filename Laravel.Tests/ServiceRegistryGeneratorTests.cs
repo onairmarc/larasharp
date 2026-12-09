@@ -79,6 +79,7 @@ public class ServiceRegistryGeneratorTests
     public void Generator_UnsupportedType_ReportsError(string source, string name, string reason)
     {
         var result = ServiceRegistryCompilation.Generate(source);
+
         var error = Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Id == "LARAVEL001"));
 
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);

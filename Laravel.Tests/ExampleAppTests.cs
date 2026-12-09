@@ -16,8 +16,10 @@ public class ExampleAppTests
         var builder = Application.Configure([]).WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.NativeApp.GetTestClient();
 
         using var home = await client.GetAsync("/", TestContext.Current.CancellationToken);
@@ -54,9 +56,12 @@ public class ExampleAppTests
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.WebHost.UseTestServer();
-        await using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
         using var client = app.NativeApp.GetTestClient();
+
         using var response = await client.GetAsync("/example-package/hello", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

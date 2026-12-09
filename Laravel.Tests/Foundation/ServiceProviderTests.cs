@@ -11,69 +11,78 @@ namespace Laravel.Tests;
 public class ServiceProviderTests
 {
     [Fact]
-    public void WithProvider_PackageAndApplication_PreserveNativeOverrideAndOrder()
+    public async Task WithProvider_PackageAndApplication_PreserveNativeOverrideAndOrder()
     {
         var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>().WithProvider<OverrideProvider>();
-        using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
+
         var greetings = app.NativeApp.Services.GetServices<ExampleGreeting>().ToArray();
         Assert.Equal(2, greetings.Length);
         Assert.Same(greetings[1], app.NativeApp.Services.GetRequiredService<ExampleGreeting>());
     }
 
     [Fact]
-    public void Build_IndependentBuilders_OnlySelectExplicitProviders()
+    public async Task Build_IndependentBuilders_OnlySelectExplicitProviders()
     {
         var selected = Application.Configure([]).WithProvider<ExampleServiceProvider>();
         var unselected = Application.Configure([]);
-        using var first = selected.Build();
-        using var second = unselected.Build();
+
+        await using var first = await selected.BuildAsync();
+        await using var second = await unselected.BuildAsync();
+
         Assert.NotNull(first.NativeApp.Services.GetService<ExampleGreeting>());
         Assert.Null(second.NativeApp.Services.GetService<ExampleGreeting>());
-        using var third = Application.Configure([]).WithProvider<ExampleServiceProvider>().Build();
+
+        await using var third = await Application.Configure([]).WithProvider<ExampleServiceProvider>().BuildAsync();
         Assert.NotSame(first.NativeApp.Services.GetRequiredService<ExampleGreeting>(), third.NativeApp.Services.GetRequiredService<ExampleGreeting>());
     }
 
     [Fact]
-    public void WithProvider_DuplicateAndDisposable_RejectWithoutChangingServices()
+    public async Task WithProvider_DuplicateAndDisposable_RejectWithoutChangingServices()
     {
         var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>();
         var count = builder.NativeBuilder.Services.Count;
+
         Assert.Throws<InvalidOperationException>(() => builder.WithProvider<ExampleServiceProvider>());
         Assert.Contains("disposable", Assert.Throws<InvalidOperationException>(() => builder.WithProvider<DisposableProvider>()).Message);
         Assert.Contains("disposable", Assert.Throws<InvalidOperationException>(() => builder.WithProvider<AsyncDisposableProvider>()).Message);
         Assert.Equal(count, builder.NativeBuilder.Services.Count);
-        using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
         Assert.NotNull(app.NativeApp.Services.GetRequiredService<ExampleGreeting>());
     }
 
     [Fact]
-    public void Build_NestedProviders_BootInCallEntryOrderBeforeMapping()
+    public async Task Build_NestedProviders_BootInCallEntryOrderBeforeMapping()
     {
         var calls = new List<string>();
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton(calls);
         builder.WithProvider<OuterProvider>().WithRoutes<RecordingRoutes>();
-        using var app = builder.Build();
+
+        await using var app = await builder.BuildAsync();
+
         Assert.Equal(["outer register", "inner register", "outer boot", "inner boot", "map"], calls);
-        Assert.Throws<InvalidOperationException>(() => builder.Build());
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
         Assert.Throws<InvalidOperationException>(() => builder.WithProvider<ExampleServiceProvider>());
     }
 
     [Fact]
-    public void WithProvider_RecursiveDuplicateCaught_BuilderRemainsUsable()
+    public async Task WithProvider_RecursiveDuplicateCaught_BuilderRemainsUsable()
     {
         var builder = Application.Configure([]).WithProvider<CaughtDuplicateProvider>();
-        using var app = builder.Build();
+        await using var app = await builder.BuildAsync();
     }
 
     [Fact]
     public void WithProvider_RecursiveDuplicateEscapes_PoisonsBuilder()
     {
         var builder = Application.Configure([]);
+
         var error = Assert.Throws<InvalidOperationException>(() => builder.WithProvider<RecursiveProvider>());
         Assert.Contains(nameof(RecursiveProvider), error.Message);
         Assert.IsType<InvalidOperationException>(error.InnerException);
-        Assert.Throws<InvalidOperationException>(builder.Build);
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
         Assert.Throws<InvalidOperationException>(() => builder.WithProvider<ExampleServiceProvider>());
     }
 
@@ -81,44 +90,49 @@ public class ServiceProviderTests
     public void WithProvider_CaughtNestedFailure_StillPoisonsOuterRegistration()
     {
         var builder = Application.Configure([]);
+
         var error = Assert.Throws<InvalidOperationException>(() => builder.WithProvider<CaughtFailureProvider>());
         Assert.NotNull(error.InnerException);
-        Assert.Throws<InvalidOperationException>(builder.Build);
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
     }
 
     [Fact]
     public void WithProvider_CaughtNestedRegistrationFailure_PreservesCause()
     {
         var builder = Application.Configure([]);
+
         var error = Assert.Throws<InvalidOperationException>(() => builder.WithProvider<CaughtRegistrationFailureProvider>());
         Assert.Same(FailingRegistrationProvider.Error, error.InnerException?.InnerException);
-        Assert.Throws<InvalidOperationException>(builder.Build);
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
     }
 
     [Fact]
     public void WithProvider_ConstructorFails_PreservesFailureAndPoisonsBuilder()
     {
         var builder = Application.Configure([]);
+
         var error = Assert.Throws<InvalidOperationException>(() => builder.WithProvider<FailingConstructorProvider>());
         Assert.Contains("construction", error.Message);
         Assert.Same(FailingConstructorProvider.Error, error.InnerException);
-        Assert.Throws<InvalidOperationException>(builder.Build);
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
     }
 
     [Fact]
-    public void WithProvider_RegistrationFails_RetryWithFreshBuilderSucceeds()
+    public async Task WithProvider_RegistrationFails_RetryWithFreshBuilderSucceeds()
     {
         var builder = Application.Configure([]);
+
         var error = Assert.Throws<InvalidOperationException>(() => builder.WithProvider<FailingRegistrationProvider>());
         Assert.Contains("registration", error.Message);
         Assert.Same(FailingRegistrationProvider.Error, error.InnerException);
-        Assert.Throws<InvalidOperationException>(builder.Build);
-        using var retry = Application.Configure([]).WithProvider<ExampleServiceProvider>().Build();
+        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
+
+        await using var retry = await Application.Configure([]).WithProvider<ExampleServiceProvider>().BuildAsync();
         Assert.NotNull(retry.NativeApp.Services.GetService<ExampleGreeting>());
     }
 
     [Fact]
-    public void Build_BootFails_DisposesHostAndDoesNotMap()
+    public async Task Build_BootFails_DisposesHostAndDoesNotMap()
     {
         var tracker = new ApplicationTests.DisposalTracker();
         var calls = new List<string>();
@@ -126,7 +140,8 @@ public class ServiceProviderTests
         builder.NativeBuilder.Services.AddSingleton(_ => tracker);
         builder.NativeBuilder.Services.AddSingleton(calls);
         builder.WithProvider<FailingBootProvider>().WithProvider<InnerProvider>().WithRoutes<RecordingRoutes>();
-        var error = Assert.Throws<InvalidOperationException>(builder.Build);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
         Assert.Contains("boot", error.Message);
         Assert.Same(FailingBootProvider.Error, error.InnerException);
         Assert.True(tracker.Disposed);
@@ -134,14 +149,54 @@ public class ServiceProviderTests
     }
 
     [Fact]
-    public void Build_BootAndDisposalFail_ReportsBoth()
+    public async Task Build_BootAndDisposalFail_ReportsBoth()
     {
         var builder = Application.Configure([]);
         builder.NativeBuilder.Services.AddSingleton<ApplicationTests.DisposalTracker>(_ => new ApplicationTests.ThrowingDisposalTracker());
         builder.WithProvider<FailingBootProvider>();
-        var error = Assert.Throws<AggregateException>(builder.Build);
+
+        var error = await Assert.ThrowsAsync<AggregateException>(builder.BuildAsync);
         Assert.Same(FailingBootProvider.Error, error.InnerExceptions[0].InnerException);
         Assert.Same(ApplicationTests.ThrowingDisposalTracker.Error, error.InnerExceptions[1]);
+    }
+
+    [Fact]
+    public async Task Build_CleanupPending_RejectsFurtherBuildAndProviderRegistration()
+    {
+        var tracker = new ControlledDisposalTracker();
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Services.AddSingleton<ApplicationTests.DisposalTracker>(_ => tracker);
+        builder.WithProvider<FailingBootProvider>();
+
+        var build = builder.BuildAsync();
+        try
+        {
+            await tracker.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.False(build.IsCompleted);
+            Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
+            Assert.Throws<InvalidOperationException>(() => builder.WithProvider<ExampleServiceProvider>());
+        }
+        finally
+        {
+            tracker.Release.TrySetResult();
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => build);
+        Assert.Same(FailingBootProvider.Error, error.InnerException);
+        Assert.True(tracker.Disposed);
+    }
+
+    public sealed class ControlledDisposalTracker : ApplicationTests.DisposalTracker
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask DisposeAsync()
+        {
+            Started.TrySetResult();
+            await Release.Task;
+            await base.DisposeAsync();
+        }
     }
 
     public sealed class DisposableProvider : ServiceProvider, IDisposable
@@ -173,7 +228,7 @@ public class ServiceProviderTests
         {
             ((List<string>)builder.NativeBuilder.Services.First(x => x.ServiceType == typeof(List<string>)).ImplementationInstance!).Add("outer register");
             builder.WithProvider<InnerProvider>();
-            Assert.Throws<InvalidOperationException>(builder.Build);
+            Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
         }
 
         public override void Boot(Application app) => app.NativeApp.Services.GetRequiredService<List<string>>().Add("outer boot");
