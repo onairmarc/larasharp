@@ -16,12 +16,15 @@ internal sealed class FaultingMigrationOutputStream(Stream inner, MigrationOutpu
     public override long Length => inner.Length;
     public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
 
-    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         if (failure is MigrationOutputFailure.Write or MigrationOutputFailure.WriteAndDispose)
-            return ValueTask.FromException(operationError);
+        {
+            await inner.WriteAsync(buffer[..Math.Min(1, buffer.Length)], cancellationToken);
+            throw operationError;
+        }
 
-        return inner.WriteAsync(buffer, cancellationToken);
+        await inner.WriteAsync(buffer, cancellationToken);
     }
 
     public override Task FlushAsync(CancellationToken cancellationToken)

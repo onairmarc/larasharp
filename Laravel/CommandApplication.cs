@@ -13,11 +13,14 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
 {
     private int _started;
     private readonly Func<string, Stream>? _createPublicationFile;
+    private readonly TextWriter? _publicationError;
     public Exception? Error { get; private set; }
 
-    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile) : this(args, configure)
+    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile,
+        TextWriter? publicationError = null) : this(args, configure)
     {
         _createPublicationFile = createPublicationFile;
+        _publicationError = publicationError;
     }
 
     public async Task<int> RunAsync()
@@ -61,7 +64,8 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
                 catch (Exception error)
                 {
                     Error = error;
-                    Console.Error.WriteLine("Migration publication failed.");
+                    (_publicationError ?? Console.Error).WriteLine(
+                        "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying.");
                     return 1;
                 }
             });

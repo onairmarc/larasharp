@@ -17,8 +17,9 @@ local pending callback-group builder or route variable. The warning appears in t
 flow or method boundaries.
 The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
-`LARAVEL003` reports malformed migration IDs and invalid published migration attributes. `LARAVEL004` reports duplicate published identities in the current
-compilation. Runtime registration and reservation checks remain authoritative across assemblies and packages; the analyzer does not discover packages.
+`LARAVEL003` reports malformed migration IDs on the built-in version attributes and invalid published migration attributes. `LARAVEL004` reports duplicate published
+identities using those built-in attributes in the current compilation. Custom version-attribute subclasses are checked at runtime because their constructor arguments
+may not reveal the migration ID. Runtime registration and reservation checks remain authoritative across assemblies and packages; the analyzer does not discover packages.
 
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.
 To check compiler rejection, run `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`.

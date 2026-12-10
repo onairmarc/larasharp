@@ -130,8 +130,9 @@ public class MigrationPublicationFailureTests
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
         {
-            var writeError = new IOException("write failed");
+            var writeError = new IOException("private-write-error");
             var disposeError = new IOException("dispose failed");
+            using var outputError = new StringWriter();
             var command = new CommandApplication(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
@@ -139,7 +140,7 @@ public class MigrationPublicationFailureTests
                     new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
                         "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
             }, path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew),
-                MigrationOutputFailure.WriteAndDispose, writeError, disposeError));
+                MigrationOutputFailure.WriteAndDispose, writeError, disposeError), outputError);
 
             Assert.NotEqual(0, await command.RunAsync());
             var failure = Assert.IsType<InvalidOperationException>(command.Error);
@@ -148,6 +149,9 @@ public class MigrationPublicationFailureTests
             var output = Path.Combine(project, "Migrations", "Packages", "example-package", "20261211001_published-items.cs");
             Assert.Contains(output, failure.Message);
             Assert.True(File.Exists(output));
+            Assert.Equal(1, new FileInfo(output).Length);
+            Assert.Contains("inspect the reported paths for incomplete files before retrying", outputError.ToString());
+            Assert.DoesNotContain("private-write-error", outputError.ToString());
         }
         finally
         {

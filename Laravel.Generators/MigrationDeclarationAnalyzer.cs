@@ -43,9 +43,11 @@ public sealed class MigrationDeclarationAnalyzer : DiagnosticAnalyzer
         var version = attributes.FirstOrDefault(attribute => IsVersion(attribute.AttributeClass));
         var publication = attributes.FirstOrDefault(attribute =>
             attribute.AttributeClass?.ToDisplayString() == "Laravel.Database.PublishedMigrationAttribute");
-        var id = version?.ConstructorArguments.LastOrDefault().Value as string;
+        var versionType = version?.AttributeClass?.ToDisplayString();
+        var knownVersion = versionType is "Laravel.Database.MigrationVersionAttribute" or "Laravel.Database.TimestampedMigrationAttribute";
+        var id = knownVersion ? version!.ConstructorArguments.LastOrDefault().Value as string : null;
         var origin = publication?.ConstructorArguments.FirstOrDefault().Value as string;
-        if (version is not null && !ValidId(id))
+        if (knownVersion && !ValidId(id))
             context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "migration ID"));
         if (publication is null)
             return;
