@@ -32,7 +32,10 @@ This project provides Laravel-inspired application setup and route definitions o
 - Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
 - The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.
 - `WithDatabase<TContext>()` registers one scoped native EF Core context. SQLite requires `ConnectionStrings:DefaultConnection` unless a provider callback is supplied.
-- FluentMigrator's native scoped runner orders migrations by numeric version and manages its own history. See the library README for configuration and recovery.
+- Configure migrations with Laravel-owned options in a selected provider's `Register`; provider `Boot` precedes command and startup execution.
+- FluentMigrator's native scoped runner orders migrations by numeric version and manages `migrations` history, not Laravel PHP history or old `VersionInfo` data.
+- External migration adapters own provider registration, parameter syntax, database integration, and transaction guarantees. Only SQLite is live-tested here.
+- Retained `migration_identities` reservations protect stable origins and IDs. See the library README for conversion and recovery.
 - `MigrationCoordinator` holds an optional application-provided lease through native runner and scope cleanup. Direct native runner calls bypass coordination.
 - `Application.ConfigureCommands` selects command or web mode before creating the native host; command-mode native arguments follow the application-level `--`.
 - `WithDatabase(..., migrateOnStartup: true)` opts the command-aware web host into migrations before startup; direct `RunAsync()` remains unchanged.

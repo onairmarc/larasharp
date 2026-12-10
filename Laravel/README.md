@@ -4,16 +4,183 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Structure
 
-| Component           | Source                        | Role                                                      |
-|---------------------|-------------------------------|-----------------------------------------------------------|
-| Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
-| Application         | `Application.cs`              | Wraps the native host                                     |
-| Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
-| Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
-| Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
-| Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference  |
+| Component           | Source                             | Role                                                     |
+|---------------------|------------------------------------|----------------------------------------------------------|
+| Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes          |
+| Application         | `Application.cs`                   | Wraps the native host                                    |
+| Service provider    | `Foundation/ServiceProvider.cs`    | Defines the explicit registration and boot contract      |
+| Route definitions   | `Routing/RouteDefinitions.cs`      | Defines and registers route classes                      |
+| Router              | `Routing/Router.cs`                | Forwards route mapping to the native endpoint builder    |
+| Project             | `Laravel.csproj`                   | Declares the target framework and ASP.NET Core reference |
 
 ## Running and testing
+
+### Database provider
+
+`WithDatabase<TContext>` accepts a Laravel-owned migration configuration callback. The default SQLite setup reads
+`ConnectionStrings:DefaultConnection`. To configure a separate SQLite migration connection, select the provider explicitly:
+
+```csharp
+builder.WithDatabase<AppContext>(
+    options => options.UseSqlite(connectionString),
+    configureMigrations: migrations =>
+    {
+        migrations.UseProvider(new SqliteMigrationProvider(), connectionString);
+        migrations.AddMigration<CreateItems>();
+    });
+```
+
+Import `Laravel.Database` and `Microsoft.EntityFrameworkCore`. Migration options are frozen after the callback. Automatic migration discovery is not implemented.
+An EF provider callback without a migration provider does not register a migration runner.
+The configured runner stores numeric FluentMigrator history in the `migrations` table. It does not adopt or backfill an existing `VersionInfo` table.
+Register migrations from a selected service provider's `Register` method. Use `ScanAssemblyContaining<CreateItems>()` to select an assembly, or `AddMigration<T>()`
+to select individual declarations. Numeric versions and lowercase migration IDs must remain unchanged after release. Package migration registrations do not run
+as application migrations. Run changes through `MigrationCoordinator`; resolving and calling the native runner directly bypasses its lease and identity checks.
+Custom migration providers whose database driver does not expose SQLSTATE `23505` can register `IMigrationUniqueViolationDetector` to recognize their driver's
+unique-constraint errors. Other database errors remain failures; a recognized conflict is accepted only when the stored identity matches.
+Each migration provider must register an `IMigrationParameterSyntax` describing its driver's parameter names and SQL placeholders. The coordinator uses these
+markers with bound parameters when reserving identities.
+
+To convert an existing FluentMigrator setup, replace the native runner callback with `configureMigrations`, derive declarations from
+`Laravel.Database.Migration`, give each a stable numeric version and migration ID, and use `MigrationOperations` in `Up` and `Down`. Select each declaration or its
+assembly explicitly. The callback no longer accepts an `IMigrationRunnerBuilder`. FluentMigrator still executes migrations and manages numeric history; this is not
+Laravel PHP migration history, and an existing `VersionInfo` table is not migrated.
+
+An external adapter can implement the Laravel-owned `IMigrationProvider` contract while using native packages internally. This example uses SQLite to show the
+registration shape; applications can use the built-in `SqliteMigrationProvider` instead:
+
+```csharp
+using FluentMigrator.Runner;
+using Laravel.Database;
+using Microsoft.Extensions.DependencyInjection;
+
+public sealed class ExampleSqliteAdapter : IMigrationProvider
+{
+    public void Configure(IServiceCollection services, string connectionString)
+    {
+        services.AddFluentMigratorCore().ConfigureRunner(runner =>
+            runner.AddSQLite().WithGlobalConnectionString(connectionString));
+        services.AddSingleton<IMigrationParameterSyntax, SqliteParameters>();
+    }
+}
+
+public sealed class SqliteParameters : IMigrationParameterSyntax
+{
+    public string ParameterName(int index) => $"p{index}";
+    public string Placeholder(int index) => $"@p{index}";
+}
+```
+
+An adapter must register exactly one matching native processor and generator, provide its database's parameter syntax, and handle unique violations when needed.
+Only SQLite is live-tested here. Each adapter owner must verify supported operations, transaction guarantees, and integration against its own database. A native
+runner resolved directly from DI bypasses coordinator safety.
+
+Packages register migration types and embedded source descriptors in their provider's `Register` method. The default package ID is the assembly simple name in
+lowercase; use the original explicit ID if the assembly is renamed. The application opts in with `WithProvider<T>()`. Publication calls `Register`, not `Boot`,
+and does not build or start the host. Run `migrate:publish --package <package-id> --project <project-directory>`, then rebuild with the published files included
+in the application migration assembly. Projects with default compile items disabled must include them explicitly.
+
+Publication skips existing files. If it fails, inspect every reported created path and remove unwanted partial output manually before retrying; the command never
+cleans up outputs. Review published `Down` methods against the deployed schema. Do not change the effects of an applied migration; add a new migration instead.
+
+Use `[TimestampedMigration(2026, 12, 10, 8, 30, "create-items")]` for a date-based version. An optional seconds argument comes before the migration ID.
+Derive from `AutoReversingMigration` to reverse the native expressions collected by `Up`. Not every expression supports reversal; an irreversible expression
+causes rollback to fail. Derive from `ForwardOnlyMigration` when rollback must fail. Plan and document application-specific recovery before using it.
+Add `[MigrationTags(MigrationTagBehavior.RequireAny, "blue", "green")]` to mark a migration, and call `migrations.SelectTags(true, "blue")`
+to select a tag and include untagged migrations. With no selected tags, tagged migrations are excluded. Use `[MigrationTrait("category", "example")]`
+to attach a named trait to native migration metadata.
+
+Derive from `AutoScriptMigration` and embed scripts in the migration's assembly with names ending in
+`Scripts.Up.{version}_{class}_{database}.sql` and `Scripts.Down.{version}_{class}_{database}.sql`. The runner tries the provider name and aliases, then `Generic`.
+Missing or ambiguous resources fail the migration. Configured native auto-name conventions receive the original migration type and select the script names.
+
+Register maintenance and profile classes with `AddMigration<T>()` or assembly scanning. Mark maintenance with
+`[MigrationMaintenance(MigrationStage.BeforeAll)]` and profiles with `[MigrationProfile("demo")]`; call `migrations.SelectProfile("demo")` to run that profile.
+Maintenance stages run through the native runner and do not add version history.
+
+For example, a forward-only migration can create an audit table:
+
+```csharp
+[TimestampedMigration(2026, 12, 10, 8, 30, "create-audit")]
+public sealed class CreateAudit : ForwardOnlyMigration
+{
+    public override void Up(MigrationOperations operations) =>
+        operations.Create.Table("audit").WithColumn("id").AsInt64().PrimaryKey();
+}
+```
+
+The coordinator retains identity reservations in `migration_identities`, including after rollback. On a conflict or interrupted migration, stop writers and runners,
+back up the database, and compare the applied versions and reservations with the deployed declarations. Restore missing declarations and use a verified,
+database-specific reconciliation procedure before retrying. Do not delete history or reservations to bypass a conflict.
+
+Owned migrations can rename a table or column through `operations.Rename`. For example,
+`operations.Rename.Table("old_items").To("items")` renames a table, and
+`operations.Rename.Column("old_name").OnTable("items").To("name")` renames a column. `InSchema` selects a schema when supported by the
+database provider. Provider support and errors come from FluentMigrator; SQLite and other databases do not necessarily support the same operations.
+Renaming retains the table's data, but dropping a table in a rollback destroys its data. Back up data before destructive migrations or rollbacks.
+
+Create a table with `operations.Create.Table("items").WithColumn("id").AsInt64().PrimaryKey().Identity()`. Chain `WithColumn` to add more
+columns, and use column options such as `NotNullable()` and `WithDefaultValue("unknown")` where supported by the provider.
+Add a column with `operations.Create.Column("name").OnTable("items").AsString(80).Nullable()`, or use
+`operations.Alter.Table("items").AddColumn("name").AsString(80).Nullable()`. Changing an existing column with
+`operations.Alter.Column("name").OnTable("items")` depends on provider support. Dropping a column in a rollback destroys its values.
+The SQLite FluentMigrator provider doesn't support altering an existing column or adding a foreign key to an existing table. Those operations fail rather than
+recording a successful migration.
+On providers that support it, `SetExistingRowsTo(value)` on a new column supplies a value for existing rows. It is available on
+`Create.Column` and `Alter.Table(...).AddColumn(...)` stages. FluentMigrator may emit an alter-column operation for this option, which SQLite does not support.
+After an alter-table column's options, chain `AddColumn` or `AlterColumn` to queue another column operation.
+
+Use `operations.Schema.Table("items").Exists()` and `operations.Schema.Table("items").Column("name").Exists()` to inspect the database.
+Inspection runs while migration expressions are collected, before statements queued by that migration execute. Schema, sequence, index, and constraint
+checks delegate to the configured provider and may not be supported by every database.
+
+Use `operations.Insert.IntoTable("items").Row(new { id = 1, name = "example" })` to insert data,
+`operations.Update.Table("items").Set(new { name = "new" }).Where(new { id = 1 })` to update it, and
+`operations.Delete.FromTable("items").Row(new { id = 1 })` to delete it. `IfDatabase` selects expressions using native database names, aliases, or a predicate
+while the migration collects expressions.
+
+`operations.Execute.Sql`, `Script`, and `EmbeddedScript` queue SQL for native synchronous execution. Embedded scripts are found in the migration's assembly;
+partial names must identify a single resource. The dictionary accepted by these methods replaces `$(name)` text in the script. This is text substitution,
+not database parameter binding; never put application values into SQL through it. Use a parameterized command in `WithConnection` instead:
+
+```csharp
+operations.Execute.WithConnection((connection, transaction) =>
+{
+    using var command = connection.CreateCommand();
+    command.Transaction = transaction;
+    command.CommandText = "UPDATE items SET name = @name WHERE id = @id";
+    var name = command.CreateParameter();
+    name.ParameterName = "@name";
+    name.Value = newName;
+    command.Parameters.Add(name);
+    var id = command.CreateParameter();
+    id.ParameterName = "@id";
+    id.Value = itemId;
+    command.Parameters.Add(id);
+    command.ExecuteNonQuery();
+});
+```
+
+The callback runs synchronously when the queued operation executes, inside the coordinator lease and the provider's transaction when one is active. The runner owns
+the connection and transaction; don't dispose or retain them after the callback. Parameter marker syntax depends on the database provider.
+
+Use `operations.Delete.Table("items").IfExists()` to drop a table only when it exists. This permanently removes its data; recreating the table in `Down`
+doesn't restore rows. Schema and sequence deletion depend on provider support.
+Use `operations.Delete.Index("items_name_index").OnTable("items")` to remove a named index, or
+`operations.Delete.Column("name").FromTable("items")` to remove a column. Removing a column destroys its stored values.
+Delete named keys and constraints through `operations.Delete.ForeignKey("fk_items").OnTable("items")` and
+`operations.Delete.UniqueConstraint("uq_items_name").FromTable("items")`. SQLite's FluentMigrator provider doesn't support deleting foreign keys or default
+constraints; check the selected provider's capabilities before using these operations.
+Create a named unique constraint with `operations.Create.UniqueConstraint("uq_items_name").OnTable("items").Column("name")`. SQLite's
+FluentMigrator provider implements this operation as a unique index.
+Create an index with `operations.Create.Index("items_name_index").OnTable("items").OnColumn("name").Ascending().WithOptions().Unique()`.
+Index options and schema support depend on the selected provider. Dropping an index removes the index, not its table's rows.
+For providers that support sequences, `operations.Create.Sequence("item_ids").StartWith(1).IncrementBy(1)` queues sequence creation. SQLite's
+FluentMigrator provider doesn't support sequences.
+`operations.Create.Schema("app")` creates a schema when supported by the migration provider. SQLite's FluentMigrator provider doesn't support schema creation.
+For a provider that supports adding foreign keys, use
+`operations.Create.ForeignKey("fk_items").FromTable("items").ForeignColumn("owner_id").ToTable("owners").PrimaryColumn("id")`.
+The SQLite FluentMigrator provider doesn't support adding foreign keys as a separate operation.
 
 ### Service providers
 

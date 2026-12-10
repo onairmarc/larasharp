@@ -5,9 +5,9 @@ This small ASP.NET Core application exercises the application builder, native ro
 its provider, and automatic provider discovery is not implemented. See the [library guide](../Laravel/README.md) for lifecycle and ordering rules.
 It also selects `ExamplePackageServiceProvider` from the separate [example package](../Laravel.ExamplePackage/README.md). That provider registers its
 own service and the `/example-package/hello` route; the app does not register the package's route directly.
-The bootstrap awaits `builder.BuildAsync()` and then calls `app.RunAsync()`. The native run loop disposes the host once entered, including on
-startup failure. A synchronous URL setup failure before the run loop starts leaves disposal to the caller. Code that builds without running
-the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
+The bootstrap uses `Application.ConfigureCommands` to select command or web mode before building the host. The application provider registers the SQLite context
+and selects the assembly containing the owned migration. Code that builds without running the app can use `await using var app = await builder.BuildAsync();`
+and access native APIs through `app.NativeApp`.
 
 From the repository root, run:
 
@@ -24,9 +24,20 @@ dotnet run --project Laravel.ExampleApp -- migrate
 dotnet run --project Laravel.ExampleApp -- migrate:rollback
 ```
 
+Publish the opted-in example package migration with
+`dotnet run --project Laravel.ExampleApp -- migrate:publish --package laravel.examplepackage --project Laravel.ExampleApp`. Rebuild before running `migrate`.
+Publication does not run the migration or call provider `Boot`. Inspect created paths after a failure and remove unwanted partial files manually before retrying.
+Do not alter applied migration effects; add a new migration and verify the published `Down` against the deployed schema before rollback.
+
 Pass native configuration after an application-level separator, for example
 `dotnet run --project Laravel.ExampleApp -- migrate -- --environment Development`. Override `ConnectionStrings:DefaultConnection` with native configuration.
-After a nontransactional failure or interruption, stop all runners and inspect the schema, `VersionInfo`, and migration before retrying.
+The coordinator stores numeric FluentMigrator history in `migrations` and retains identities in `migration_identities`, even after rollback. After a failure,
+stop writers and runners, back up the database, compare the applied versions and reservations with deployed declarations, and restore missing declarations.
+Use a verified SQLite-specific reconciliation procedure before retrying; don't delete history or reservations to bypass a conflict.
+This history is not Laravel PHP history, and existing `VersionInfo` data is not migrated. To convert native declarations, use Laravel-owned migration
+declarations and select them with `configureMigrations` as shown in the [library guide](../Laravel/README.md). The selected provider's `Register` runs immediately;
+`Boot` runs after host build and before migration commands or opted-in startup migrations. External database adapters must verify their own operations and transaction
+guarantees; only SQLite is live-tested here.
 The bootstrap mounts `ApiRoutes` with `WithRoutes<ApiRoutes>(prefix: "/api")`; its routes use relative paths. The prefix defaults to `""`, is explicit startup
 configuration, and is not hot-reloaded. It does not imply API middleware, statelessness, or authentication. Its callback group's explicitly configured middleware
 runs only on selected group members, not unrelated routes, 404s, or 405s.

@@ -5,3 +5,7 @@ This project demonstrates a separate package that contributes a service and rout
 dependency injection and registers `PackageRoutes` under `/example-package`. The `/example-package/hello` route resolves that service.
 
 Referencing the package alone does not register the provider or its route. See the [example app](../Laravel.ExampleApp/README.md) for a runnable host.
+
+The provider registers a package migration and its embedded `.cs.txt` source in `Register`. The resource uses a distinct application-side class and retains the
+package ID, version, and migration ID. `WithCulture="false"` and an explicit logical name keep the `.cs.txt` resource in the main assembly. Publish the source
+with `migrate:publish --package laravel.examplepackage --project <project-directory>`, rebuild, and select the application assembly for migrations.

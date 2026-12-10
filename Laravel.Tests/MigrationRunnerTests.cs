@@ -3,6 +3,7 @@ using FluentMigrator;
 using FluentMigrator.Runner;
 using FluentMigrator.Runner.Generators.SQLite;
 using FluentMigrator.Runner.Initialization;
+using Laravel.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,8 +21,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString));
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString);
         builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(
             new TestMigrationSource(typeof(SecondMigration), typeof(FirstMigration)));
         await using var app = await builder.BuildAsync();
@@ -49,8 +50,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString));
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString);
         builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(
             new TestMigrationSource(typeof(FirstMigration), typeof(DuplicateMigration)));
         await using var app = await builder.BuildAsync();
@@ -70,8 +71,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString));
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString);
         builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(new TestMigrationSource(typeof(PartialFailureMigration)));
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -91,9 +92,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(DatabaseRegistrationTests.NativeMigration));
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
@@ -119,8 +119,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString));
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString);
         builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(new TestMigrationSource(typeof(PartialDownFailureMigration)));
         await using var app = await builder.BuildAsync();
         await using (var scope = app.NativeApp.Services.CreateAsyncScope())
@@ -149,9 +149,8 @@ public class MigrationRunnerTests
         command.CommandText = "CREATE TABLE native_items (id INTEGER PRIMARY KEY)";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(DatabaseRegistrationTests.NativeMigration));
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
 
@@ -168,9 +167,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(DatabaseRegistrationTests.NativeMigration));
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runner = scope.ServiceProvider.GetRequiredService<IMigrationRunner>();
@@ -192,9 +190,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(DatabaseRegistrationTests.NativeMigration));
         builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<SQLiteGenerator, CustomGenerator>());
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -213,9 +210,8 @@ public class MigrationRunnerTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+            options => options.UseSqlite(connectionString));
+        NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(DatabaseRegistrationTests.NativeMigration));
         builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<SQLiteGenerator, FailingGenerator>());
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();

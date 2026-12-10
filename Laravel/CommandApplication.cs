@@ -1,4 +1,5 @@
 using Laravel.Database;
+using Laravel.Database.Internal;
 using Laravel.Foundation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,13 @@ namespace Laravel;
 public sealed class CommandApplication(string[] args, Action<ApplicationBuilder> configure)
 {
     private int _started;
+    private readonly Func<string, Stream>? _createPublicationFile;
     public Exception? Error { get; private set; }
+
+    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile) : this(args, configure)
+    {
+        _createPublicationFile = createPublicationFile;
+    }
 
     public async Task<int> RunAsync()
     {
@@ -22,43 +29,7 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
         ArgumentNullException.ThrowIfNull(configure);
 
         if (args.Length == 0 || args[0].StartsWith('-') || args[0].StartsWith('/') || args[0].Contains('='))
-        {
-            var builder = Application.Configure(args);
-            configure(builder);
-            if (builder.MigrateOnStartup)
-            {
-                builder.NativeBuilder.Logging.AddFilter("FluentMigrator", LogLevel.None);
-                builder.NativeBuilder.Services.AddSingleton<StartupMigration>();
-            }
-
-            var app = await builder.BuildAsync();
-
-            try
-            {
-                if (builder.MigrateOnStartup)
-                    await app
-                        .NativeApp
-                        .Services
-                        .GetRequiredService<StartupMigration>()
-                        .StartAsync(app.NativeApp.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
-
-                await app.RunAsync();
-            }
-            catch (Exception runError)
-            {
-                try
-                {
-                    await app.DisposeAsync();
-                }
-                catch (Exception cleanupError)
-                {
-                    throw new AggregateException(runError, cleanupError);
-                }
-                throw;
-            }
-            await app.DisposeAsync();
-            return 0;
-        }
+            return await RunWebAsync();
 
         var separator = Array.IndexOf(args, "--");
         var commandArgs = separator < 0 ? args : args[..separator];
@@ -70,9 +41,83 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
             config.UseStrictParsing();
             config.AddAsyncDelegate("migrate", (_, _) => executor.RunAsync(false));
             config.AddAsyncDelegate("migrate:rollback", (_, _) => executor.RunAsync(true));
+            config.AddAsyncDelegate<PublishMigrationSettings>("migrate:publish", async (_, settings, _) =>
+            {
+                try
+                {
+                    if (!HasSingleOption(commandArgs, "--package") ||
+                        !HasSingleOption(commandArgs, "--project") ||
+                        string.IsNullOrWhiteSpace(settings.Package) || string.IsNullOrWhiteSpace(settings.Project))
+                        throw new ArgumentException("Specify one nonempty package and project.");
+
+                    var builder = Application.Configure(hostArgs);
+                    configure(builder);
+                    if (_createPublicationFile is null)
+                        await MigrationPublisher.PublishAsync(builder.NativeBuilder.Services, settings.Package, settings.Project);
+                    else
+                        await MigrationPublisher.PublishAsync(builder.NativeBuilder.Services, settings.Package, settings.Project, _createPublicationFile);
+                    return 0;
+                }
+                catch (Exception error)
+                {
+                    Error = error;
+                    Console.Error.WriteLine("Migration publication failed.");
+                    return 1;
+                }
+            });
         });
         return await commands.RunAsync(commandArgs);
     }
+
+    private static bool HasSingleOption(string[] arguments, string option)
+        => arguments.Count(value => value == option || value.StartsWith(option + "=", StringComparison.Ordinal)) == 1;
+
+    private async Task<int> RunWebAsync()
+    {
+        var builder = Application.Configure(args);
+        configure(builder);
+        if (builder.MigrateOnStartup)
+        {
+            builder.NativeBuilder.Logging.AddFilter("FluentMigrator", LogLevel.None);
+            builder.NativeBuilder.Services.AddSingleton<StartupMigration>();
+        }
+
+        var app = await builder.BuildAsync();
+        try
+        {
+            if (builder.MigrateOnStartup)
+                await app
+                    .NativeApp
+                    .Services
+                    .GetRequiredService<StartupMigration>()
+                    .StartAsync(app.NativeApp.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping);
+
+            await app.RunAsync();
+        }
+        catch (Exception runError)
+        {
+            try
+            {
+                await app.DisposeAsync();
+            }
+            catch (Exception cleanupError)
+            {
+                throw new AggregateException(runError, cleanupError);
+            }
+            throw;
+        }
+        await app.DisposeAsync();
+        return 0;
+    }
+}
+
+public sealed class PublishMigrationSettings : CommandSettings
+{
+    [CommandOption("--package <PACKAGE>", true)]
+    public string Package { get; init; } = "";
+
+    [CommandOption("--project <PROJECT>", true)]
+    public string Project { get; init; } = "";
 }
 
 internal sealed class StartupMigration(MigrationCoordinator coordinator, ILogger<StartupMigration> logger)
@@ -91,7 +136,9 @@ internal sealed class StartupMigration(MigrationCoordinator coordinator, ILogger
 
         if (failure is not null)
         {
-            logger.LogError("[Laravel] Startup migration failed: {Direction}; error type: {ErrorType}", "up", failure.GetType().Name);
+            var context = MigrationFailureContext.Find(failure);
+            logger.LogError("[Laravel] Startup migration failed: {Direction}; error type: {ErrorType}; version: {Version}; origin: {Origin}; migration ID: {MigrationId}",
+                "up", failure.GetType().Name, context?.Version, context?.Origin, context?.MigrationId);
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
@@ -137,8 +184,9 @@ internal sealed class MigrationCommandExecutor(string[] hostArgs, Action<Applica
         if (failure is not null)
         {
             recordError(failure);
-            logger.LogError("[Laravel] Migration command failed: {Direction}; error type: {ErrorType}",
-                rollback ? "down" : "up", failure.GetType().Name);
+            var context = MigrationFailureContext.Find(failure);
+            logger.LogError("[Laravel] Migration command failed: {Direction}; error type: {ErrorType}; version: {Version}; origin: {Origin}; migration ID: {MigrationId}",
+                rollback ? "down" : "up", failure.GetType().Name, context?.Version, context?.Origin, context?.MigrationId);
         }
 
         try

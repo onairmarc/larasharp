@@ -4,6 +4,8 @@ using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
 using Laravel.ExamplePackage;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -11,9 +13,42 @@ namespace Laravel.Tests;
 public class ExampleAppTests
 {
     [Fact]
+    public async Task Commands_ExampleProvider_AppliesRollsBackAndReapplies()
+    {
+        var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+        await using var anchor = new SqliteConnection(connectionString);
+        await anchor.OpenAsync(TestContext.Current.CancellationToken);
+
+        async Task<int> Run(string name) => await Application.ConfigureCommands([name], builder =>
+        {
+            builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:DefaultConnection"] = connectionString
+            });
+            builder.WithProvider<ExampleServiceProvider>();
+        }).RunAsync();
+
+        Assert.Equal(0, await Run("migrate"));
+        Assert.Equal(0, await Run("migrate"));
+        await using var command = anchor.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
+        Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await Run("migrate:rollback"));
+        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'items'";
+        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, await Run("migrate"));
+        Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
-        var builder = Application.Configure([]).WithProvider<ExamplePackageServiceProvider>()
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Data Source=:memory:"
+        });
+        builder.WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
 

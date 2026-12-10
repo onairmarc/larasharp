@@ -6,6 +6,10 @@
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
+- **Migration provider adapter** — an `IMigrationProvider` implementation that registers a matching native database processor and generator and parameter syntax.
+- **Migration identity** — the stable origin and migration ID reserved for a numeric migration version, retained even after rollback.
+- **Published migration** — package migration source copied into an application and selected after rebuild; the package declaration itself does not execute.
+- **Migration history** — FluentMigrator's numeric version record in `migrations`, separate from Laravel PHP history and old `VersionInfo` tables.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,
   and implies no API middleware, statelessness, or authentication.

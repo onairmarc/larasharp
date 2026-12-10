@@ -1,6 +1,6 @@
-using FluentMigrator.Runner;
-using FluentMigrator.Runner.Initialization;
+using Laravel.Database;
 using Laravel.Foundation;
+using Laravel.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +14,20 @@ namespace Laravel.Tests;
 
 public class DatabaseCommandTests
 {
+    private static void ConfigureMigration(
+        ApplicationBuilder builder, string connectionString, bool startup = false, Action? onUp = null, Action? onDispose = null)
+    {
+        builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
+            options => options.UseSqlite(connectionString),
+            options =>
+            {
+                options.UseProvider(new SqliteMigrationProvider(), connectionString);
+                options.AddMigration<CommandOwnedMigration>();
+            },
+            migrateOnStartup: startup);
+        builder.NativeBuilder.Services.AddSingleton(new CommandMigrationCallbacks(onUp ?? (() => { }), onDispose ?? (() => { })));
+    }
+
     [Fact]
     public async Task Commands_MigrateAndRollback_UseNativeHistory()
     {
@@ -21,14 +35,14 @@ public class DatabaseCommandTests
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
 
-        void Configure(ApplicationBuilder builder) => builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-            options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
+        void Configure(ApplicationBuilder builder)
+        {
+            ConfigureMigration(builder, connectionString);
+        }
 
         Assert.Equal(0, await Application.ConfigureCommands(["migrate"], Configure).RunAsync());
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261208001";
+        command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], Configure).RunAsync());
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'native_items'";
@@ -84,18 +98,14 @@ public class DatabaseCommandTests
 
         var exitCode = await Application.ConfigureCommands(["migrate"], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                    .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
-            builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(_ => probe);
+            ConfigureMigration(builder, connectionString, onDispose: probe.MarkDisposed);
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(probe);
         }).RunAsync();
 
         Assert.NotEqual(0, exitCode);
         Assert.False(probe.Started);
         Assert.True(probe.Disposed);
-        sql.CommandText = "SELECT COUNT(*) FROM VersionInfo";
+        sql.CommandText = "SELECT COUNT(*) FROM migrations";
         Assert.Equal(0L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
@@ -127,11 +137,7 @@ public class DatabaseCommandTests
         var sawTableAtStartup = false;
         void Configure(ApplicationBuilder builder)
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                    .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations(),
-                migrateOnStartup: enabled);
+            ConfigureMigration(builder, connectionString, enabled);
             builder.NativeBuilder.WebHost.UseTestServer();
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () =>
@@ -147,14 +153,14 @@ public class DatabaseCommandTests
         await using var command = connection.CreateCommand();
         if (enabled)
         {
-            command.CommandText = "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261208001";
+            command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
             Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
             Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], Configure).RunAsync());
             command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'native_items'";
             Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         }
         Assert.Equal(0, await Application.ConfigureCommands(["migrate"], Configure).RunAsync());
-        command.CommandText = "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261208001";
+        command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
@@ -170,13 +176,8 @@ public class DatabaseCommandTests
         var started = false;
         var app = Application.ConfigureCommands([], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                    .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations(),
-                migrateOnStartup: true);
+            ConfigureMigration(builder, connectionString, startup: true, onDispose: () => throw new InvalidOperationException("Cleanup failed."));
             builder.NativeBuilder.WebHost.UseTestServer();
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem, FailingCleanup>();
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
@@ -194,12 +195,9 @@ public class DatabaseCommandTests
         var started = false;
         var app = Application.ConfigureCommands([], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite("Data Source=:memory:"),
-                runner => runner.AddSQLite().WithGlobalConnectionString("Data Source=:memory:"),
-                migrateOnStartup: true);
+            ConfigureMigration(builder, "Data Source=:memory:", startup: true,
+                onUp: () => throw new OperationCanceledException(), onDispose: () => disposed = true);
             builder.NativeBuilder.WebHost.UseTestServer();
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem>(_ => new CancelledSource(() => disposed = true));
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
@@ -215,17 +213,14 @@ public class DatabaseCommandTests
         var started = false;
         var app = Application.ConfigureCommands([], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite("Data Source=:memory:"),
-                runner => runner.AddSQLite().WithGlobalConnectionString("Data Source=:memory:"),
-                migrateOnStartup: true);
+            ConfigureMigration(builder, "Data Source=:memory:", startup: true);
             builder.NativeBuilder.WebHost.UseTestServer();
             builder.NativeBuilder.Services.AddSingleton<IRouteDefinition>(provider =>
                 new CancelBeforeStartup(provider.GetRequiredService<IHostApplicationLifetime>()));
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem>(_ =>
+            builder.NativeBuilder.Services.AddScoped<CommandOwnedMigration>(provider =>
             {
                 resolved = true;
-                return new CancelledSource(() => { });
+                return new CommandOwnedMigration(provider.GetRequiredService<CommandMigrationCallbacks>());
             });
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
@@ -247,11 +242,14 @@ public class DatabaseCommandTests
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
                 options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString),
+                configureMigrations: options =>
+                {
+                    options.UseProvider(new Laravel.Database.SqliteMigrationProvider(), connectionString);
+                    options.AddMigration<CancelDuringOwnedMigration>();
+                },
                 migrateOnStartup: true);
             builder.NativeBuilder.WebHost.UseTestServer();
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem>(provider =>
-                new CancelDuringMigration(provider.GetRequiredService<IHostApplicationLifetime>(), () => disposed = true));
+            builder.NativeBuilder.Services.AddSingleton<Action>(() => disposed = true);
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
@@ -259,7 +257,7 @@ public class DatabaseCommandTests
         Assert.True(disposed);
         Assert.False(started);
         await using var sql = connection.CreateCommand();
-        sql.CommandText = "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261208001";
+        sql.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
@@ -273,13 +271,17 @@ public class DatabaseCommandTests
         var started = false;
         var app = Application.ConfigureCommands([], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString),
-                migrateOnStartup: true);
+            ConfigureMigration(builder, connectionString, startup: true);
             builder.NativeBuilder.WebHost.UseTestServer();
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem>(provider =>
-                new CancelOnCleanup(provider.GetRequiredService<IHostApplicationLifetime>(), () => disposed = true));
+            builder.NativeBuilder.Services.AddScoped<CommandOwnedMigration>(provider =>
+            {
+                var lifetime = provider.GetRequiredService<IHostApplicationLifetime>();
+                return new CommandOwnedMigration(new CommandMigrationCallbacks(() => { }, () =>
+                {
+                    disposed = true;
+                    lifetime.StopApplication();
+                }));
+            });
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
@@ -287,43 +289,14 @@ public class DatabaseCommandTests
         Assert.True(disposed);
         Assert.False(started);
         await using var sql = connection.CreateCommand();
-        sql.CommandText = "SELECT COUNT(*) FROM VersionInfo WHERE Version = 20261208001";
+        sql.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-    }
-
-    private sealed class CancelOnCleanup(IHostApplicationLifetime lifetime, Action onDispose) : IMigrationSourceItem, IDisposable
-    {
-        public IEnumerable<Type> MigrationTypeCandidates => [typeof(DatabaseRegistrationTests.NativeMigration)];
-        public void Dispose()
-        {
-            onDispose();
-            lifetime.StopApplication();
-        }
     }
 
     private sealed class CancelBeforeStartup : IRouteDefinition
     {
         public CancelBeforeStartup(IHostApplicationLifetime lifetime) => lifetime.StopApplication();
         public void Map(Router routes) { }
-    }
-
-    private sealed class CancelDuringMigration(IHostApplicationLifetime lifetime, Action onDispose) : IMigrationSourceItem, IDisposable
-    {
-        public IEnumerable<Type> MigrationTypeCandidates
-        {
-            get
-            {
-                lifetime.StopApplication();
-                return [typeof(DatabaseRegistrationTests.NativeMigration)];
-            }
-        }
-        public void Dispose() => onDispose();
-    }
-
-    private sealed class CancelledSource(Action onDispose) : IMigrationSourceItem, IDisposable
-    {
-        public IEnumerable<Type> MigrationTypeCandidates => throw new OperationCanceledException();
-        public void Dispose() => onDispose();
     }
 
     private sealed class CheckOnStart(IHostApplicationLifetime lifetime, Action check) : IHostedService
@@ -348,23 +321,13 @@ public class DatabaseCommandTests
         await sql.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var command = Application.ConfigureCommands(["migrate"], builder =>
         {
-            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
-                options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString)
-                    .ScanIn(typeof(DatabaseRegistrationTests.NativeMigration).Assembly).For.Migrations());
-            builder.NativeBuilder.Services.AddScoped<IMigrationSourceItem, FailingCleanup>();
+            ConfigureMigration(builder, connectionString, onDispose: () => throw new InvalidOperationException("Cleanup failed."));
         });
 
         Assert.NotEqual(0, await command.RunAsync());
         var errors = Assert.IsType<AggregateException>(command.Error);
         Assert.Equal(2, errors.InnerExceptions.Count);
         Assert.IsType<InvalidOperationException>(errors.InnerExceptions[1]);
-    }
-
-    private sealed class FailingCleanup : IMigrationSourceItem, IDisposable
-    {
-        public IEnumerable<Type> MigrationTypeCandidates => [];
-        public void Dispose() => throw new InvalidOperationException("Cleanup failed.");
     }
 
     private sealed class StopOnStart(IHostApplicationLifetime lifetime) : IHostedService
@@ -377,11 +340,11 @@ public class DatabaseCommandTests
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class LifetimeProbe : IMigrationSourceItem, IHostedService, IDisposable
+    private sealed class LifetimeProbe : IHostedService, IDisposable
     {
         public bool Started { get; private set; }
         public bool Disposed { get; private set; }
-        public IEnumerable<Type> MigrationTypeCandidates => [];
+        public void MarkDisposed() => Disposed = true;
         public Task StartAsync(CancellationToken cancellationToken)
         {
             Started = true;

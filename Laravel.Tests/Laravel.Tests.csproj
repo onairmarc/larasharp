@@ -21,6 +21,14 @@
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj"/>
     </ItemGroup>
     <ItemGroup>
+        <EmbeddedResource Include="TestSupport/data-operations.sql"/>
+        <EmbeddedResource Include="TestSupport/embedded-parameters.sql"/>
+        <EmbeddedResource Include="TestSupport/Resources/First/duplicate.sql"/>
+        <EmbeddedResource Include="TestSupport/Resources/Second/duplicate.sql"/>
+        <EmbeddedResource Include="TestSupport/Scripts/Up/20261210005_AutomaticOwnedScript_Generic.sql"/>
+        <EmbeddedResource Include="TestSupport/Scripts/Down/20261210005_AutomaticOwnedScript_Generic.sql"/>
+        <None Update="TestSupport/script-operations.sql" CopyToOutputDirectory="PreserveNewest"/>
+        <None Update="TestSupport/plain-script.sql" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Remove="DomainRouteTests.cs"/>
         <Compile Remove="DomainSelectorFrameworkTests.cs"/>
     </ItemGroup>

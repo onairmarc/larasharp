@@ -16,7 +16,7 @@ Today, the framework includes:
 - Explicit route definitions with route groups and endpoint middleware.
 - Generated scoped registrations for eligible middleware and marked controllers.
 - Native EF Core context registration with SQLite as the default provider.
-- FluentMigrator C# migrations with numeric versions, migration commands, and single-step rollback.
+- Laravel-owned C# migration declarations executed by FluentMigrator, with numeric versions, migration commands, and single-step rollback.
 - Optional migration before command-aware web startup; see the library guide for deployment and recovery requirements.
 - Optional application-supplied migration locks coordinate command, startup, and explicit coordinator runs; the default is single-runner only.
 - Access to native dependency injection, routing, authorization, and middleware.
@@ -29,6 +29,10 @@ or a general-purpose CLI.
 Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources.
 Application and package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic
 provider discovery is not implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
+Providers register migrations in `Register`; `Boot` runs after host build and before command or opted-in startup migrations. The
+[migration guide](Laravel/README.md#database-provider) explains how to convert native declarations, write a provider adapter, and recover identity conflicts.
+FluentMigrator's numeric `migrations` history is not Laravel PHP history and does not migrate old `VersionInfo` data. Only SQLite is live-tested; other adapter
+owners must verify their database operations and transaction guarantees.
 
 Run the example application from the repository root:
 

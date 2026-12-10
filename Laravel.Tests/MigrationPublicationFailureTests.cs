@@ -1,0 +1,157 @@
+using Laravel.Database;
+using Laravel.Database.Internal;
+using Laravel.ExamplePackage;
+using Laravel.Tests.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Laravel.Tests;
+
+public class MigrationPublicationFailureTests
+{
+    [Theory]
+    [InlineData(MigrationOutputFailure.Write)]
+    [InlineData(MigrationOutputFailure.Flush)]
+    [InlineData(MigrationOutputFailure.Dispose)]
+    [InlineData(MigrationOutputFailure.WriteAndDispose)]
+    public async Task Publish_OutputFailure_PreservesFileAndReportsCreatedPaths(MigrationOutputFailure failure)
+    {
+        var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(project);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
+            services.AddPackageMigrationSources("example-package",
+                new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
+                    "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
+            var operationError = new IOException("operation failed");
+            var disposeError = new IOException("disposal failed");
+            var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
+            var output = Path.Combine(directory, "20261211001_published-items.cs");
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(services, "example-package", project,
+                path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew), failure, operationError, disposeError)));
+
+            Assert.Contains(Path.Combine(project, "Migrations"), error.Message);
+            Assert.Contains(Path.Combine(project, "Migrations", "Packages"), error.Message);
+            Assert.Contains(directory, error.Message);
+            Assert.Contains(output, error.Message);
+            Assert.True(File.Exists(output));
+            if (failure == MigrationOutputFailure.WriteAndDispose)
+            {
+                var combined = Assert.IsType<AggregateException>(error.InnerException);
+                Assert.Equal([operationError, disposeError], combined.InnerExceptions);
+            }
+            else
+                Assert.Same(failure == MigrationOutputFailure.Dispose ? disposeError : operationError, error.InnerException);
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
+    }
+
+    [Fact]
+    public async Task Publish_CreateNewRace_DoesNotOverwriteOrDeleteOtherFile()
+    {
+        var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(project);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
+            services.AddPackageMigrationSources("example-package",
+                new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
+                    "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
+            var output = Path.Combine(project, "Migrations", "Packages", "example-package", "20261211001_published-items.cs");
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(services, "example-package", project, path =>
+            {
+                File.WriteAllText(path, "other process");
+                return new FileStream(path, FileMode.CreateNew);
+            }));
+
+            Assert.IsType<IOException>(error.InnerException);
+            Assert.Contains(Path.GetDirectoryName(output)!, error.Message);
+            Assert.DoesNotContain(output, error.Message);
+            Assert.Equal("other process", await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
+    }
+
+    [Fact]
+    public async Task Publish_SecondWriteFails_ReportsAndPreservesBothFiles()
+    {
+        var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(project);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        try
+        {
+            var services = new ServiceCollection();
+            var assembly = new MultipleMigrationResourceAssembly();
+            services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
+            services.AddPackageMigrationSources("example-package",
+                new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
+                new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
+            var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
+            var first = Path.Combine(directory, "20261211001_published-items.cs");
+            var second = Path.Combine(directory, "20261211003_published-other.cs");
+            var error = new IOException("second write failed");
+
+            var result = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
+                services, "example-package", project, path => path == first
+                    ? new FileStream(path, FileMode.CreateNew)
+                    : new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew),
+                        MigrationOutputFailure.Write, error, new IOException("unused"))));
+
+            Assert.Same(error, result.InnerException);
+            Assert.Contains(first, result.Message);
+            Assert.Contains(second, result.Message);
+            Assert.Equal("first source", await File.ReadAllTextAsync(first, TestContext.Current.CancellationToken));
+            Assert.True(File.Exists(second));
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
+    }
+
+    [Fact]
+    public async Task PublishCommand_WriteAndDisposeFailures_ReturnsFailureAndPreservesOutput()
+    {
+        var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(project);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        try
+        {
+            var writeError = new IOException("write failed");
+            var disposeError = new IOException("dispose failed");
+            var command = new CommandApplication(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            {
+                builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
+                builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
+                    new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
+                        "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
+            }, path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew),
+                MigrationOutputFailure.WriteAndDispose, writeError, disposeError));
+
+            Assert.NotEqual(0, await command.RunAsync());
+            var failure = Assert.IsType<InvalidOperationException>(command.Error);
+            var combined = Assert.IsType<AggregateException>(failure.InnerException);
+            Assert.Equal([writeError, disposeError], combined.InnerExceptions);
+            var output = Path.Combine(project, "Migrations", "Packages", "example-package", "20261211001_published-items.cs");
+            Assert.Contains(output, failure.Message);
+            Assert.True(File.Exists(output));
+        }
+        finally
+        {
+            Directory.Delete(project, true);
+        }
+    }
+}

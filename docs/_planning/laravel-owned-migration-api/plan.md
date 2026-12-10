@@ -10,29 +10,30 @@ and transactions. Replace the current source API, use `migrations` for native nu
 
 **Scope and result:** Reviewed database registration and provider selection, migration discovery and version metadata, command/startup entry points, the coordinator's
 lease and scope lifetime, native runner and history, existing tests, the example, and package migration contributions. One high-severity failure was accepted:
-rollback can select an older available migration after an applied published migration disappears. The Qlty baseline is clean. No live non-SQLite database was available.
+rollback can select an older available migration after an applied published migration disappears. The current Qlty baseline has one assigned smell described below.
+No live non-SQLite database was available.
 
-**Evidence-backed skips:** `Laravel/Application.cs:39–77` registers a scoped EF context and configures the selected native runner; failure and duplicate registration
-tests exist in `Laravel.Tests/DatabaseRegistrationTests.cs`. `Laravel/Database/MigrationCoordinator.cs:30–97` acquires the optional lease before resolving the runner,
+**Evidence-backed skips:** `Laravel/Foundation/ApplicationBuilder.cs:27–63` registers a scoped EF context and configures the selected native runner; failure and
+duplicate registration tests exist in `Laravel.Tests/DatabaseRegistrationTests.cs`. `Laravel/Database/MigrationCoordinator.cs:30–97` acquires the optional lease before resolving the runner,
 keeps it through scoped disposal, checks loss and cancellation, and preserves operation and cleanup errors. Existing command, startup, and coordination tests exercise
 those boundaries. Keep the coordinator as the one execution owner.
 
-**Coverage and review lenses:** Registration and provider selection are covered by `Application.cs:39–77` and `DatabaseRegistrationTests.cs`; command and startup
+**Coverage and review lenses:** Registration and provider selection are covered by `Foundation/ApplicationBuilder.cs:27–63` and `DatabaseRegistrationTests.cs`; command and startup
 dispatch and reporting by `CommandApplication.cs:15–159` and `DatabaseCommandTests.cs`; lease and cleanup by `MigrationCoordinator.cs:19–97` and
 `MigrationCoordinationTests.cs`; native discovery, ordering, history, and failure behavior by `MigrationRunnerTests.cs` and the pinned runner source below. The
-example's registration and declaration are in `Laravel.ExampleApp/Program.cs` and `Laravel.ExampleApp/Database/CreateItems.cs`. The package publication and owned
-adapters don't exist yet, so their proposed failures are covered by the target failure paths and slice tests rather than presented as current-code findings.
+example's declaration is in `Laravel.ExampleApp/Database/CreateItems.cs`; `Program.cs` currently configures neither a database nor command mode. Package publication
+and owned adapters don't exist yet, so their proposed failures are covered by the target failure paths and slice tests rather than presented as current-code findings.
 Outage readiness requires the safe identity signal and recovery guidance below. Deletion-first and simplicity review retain the native runner and existing coordinator:
-removing either would add an execution or coordination owner, and removing reservations would lose the required historical identity protection. The temporary native
-configuration entry point is removed with its controlled callers in Slice 5.
+removing either would add an execution or coordination owner, and removing reservations would lose the required historical identity protection. Slice 1 replaces
+the native callback directly and migrates controlled callers and meaningful tests; native execution and native integration coverage remain.
 
 **Proved dependency contracts and rejected speculative candidates:** FluentMigrator 8.0.1 `MigrationSource.GetMigrations` selects native `IMigration` types and
 activates them through DI. `DefaultMigrationInformationLoader.LoadMigrations` sorts numeric versions and rejects duplicates. The native runner records and deletes
 history only for attributed/versioned `IMigrationInfo`; `Up(IMigration)` uses `NonAttributedMigrationToMigrationInfoAdapter` and does not record a version.
 `Rollback` intersects applied versions with discovered versions. A Laravel-only class therefore needs the versioned bridge below.
 
-**F1 — high, proved, high confidence:** When a published migration is removed from the application while it remains applied, native `Rollback(1)` can skip that
-missing migration and revert an older migration instead. This becomes change-relevant because published package sources can be independently removed from the
+**F1 — high, proved, high confidence:** With an applied version missing from native discovery, native `Rollback(1)` can skip that missing migration and revert an
+older migration instead. The future published-migration case becomes change-relevant because published package sources can be independently removed from the
 application. The reachable path is command or explicit rollback →
 `MigrationCoordinator.RollbackAsync` → FluentMigrator 8.0.1 `MigrationRunner.Rollback`; its lookup skips versions absent from the discovered map and takes the first
 remaining entry. `VersionInfo.AppliedMigrations()` orders those entries descending. Before rollback, reject an applied version missing from
@@ -44,6 +45,32 @@ See [runner](https://github.com/fluentmigrator/fluentmigrator/blob/v8.0.1/src/Fl
 [version order](https://github.com/fluentmigrator/fluentmigrator/blob/v8.0.1/src/FluentMigrator.Runner.Core/Versioning/VersionInfo.cs).
 
 **Rejected speculation:** An adapter that drops versions or escapes the lease does not exist yet; don't report that hypothetical as a current-code finding.
+
+**Direct-replacement resync:** `ApplicationBuilder.WithDatabase` still accepts the native callback, and the new declarations and package descriptors are not
+connected to it. `CommandApplication` dispatches command rollback to the coordinator, which resolves the native runner inside its scope and lease; both coordinator
+rollback methods currently call the runner without a catalog guard. The pinned runner filters unavailable applied versions in both rollback methods. F1 remains
+unfixed: the future published declaration is a target scenario, not an existing publication implementation. Direct replacement removes a compatibility path but
+does not remove the required guard or change its error boundary. No additional current-code failure in the new unwired types met the change-relevance and proof gates.
+
+**Change-scoped coverage:**
+
+- **Registration and provider selection:** `Laravel/Foundation/ApplicationBuilder.cs:27–63` and `Laravel.Tests/DatabaseRegistrationTests.cs` cover the existing
+  native callback, which Slice 1 replaces directly. Owned-provider failures are target contracts.
+- **Service-provider lifecycle:** `ApplicationBuilder.cs:65–115,198–247` calls `Register` during selection and `Boot` only after native host build;
+  `Laravel.Tests/Foundation/ServiceProviderTests.cs` covers poisoned builders, boot ordering, and host disposal on boot failure. Publication is new, so a missing
+  registration caused by placing it in `Boot` is a target-flow risk, not a proved current failure. Register migration descriptors in `Register`, test publication
+  without boot, and preserve the existing registration and cleanup boundaries.
+- **Command and startup:** `Laravel/CommandApplication.cs:16–74,78–163` and `Laravel.Tests/DatabaseCommandTests.cs` cover existing coordinator dispatch and
+  failure reporting. Publication has no implementation to audit yet.
+- **Coordination and cleanup:** `Laravel/Database/MigrationCoordinator.cs:19–97` and `Laravel.Tests/MigrationCoordinationTests.cs` cover lease, scope, cancellation,
+  and cleanup paths. F1 must be guarded inside this boundary.
+- **Discovery and applied history:** `Laravel.Tests/MigrationRunnerTests.cs` and the pinned runner and version-order source linked above establish F1. Use a
+  versioned bridge and avoid caching a partially validated catalog.
+- **Example, package source, and analyzer:** `Laravel.ExampleApp/Program.cs`, `Laravel.ExamplePackage/ExamplePackageServiceProvider.cs`, and
+  `Laravel.Generators/DuplicateMiddlewareAnalyzer.cs` show that the example lacks migration setup and package publication and migration diagnostics do not yet
+  exist. Their proposed error paths and tests are specified below.
+
+Remediate F1 in Slice 1 before publication in Slice 4. The audit found no live non-SQLite service; dialect-only checks do not establish live provider behavior.
 
 **Target failure paths:** Reject duplicate, missing, invalid, or historically conflicting migration identity metadata before any application schema operation;
 propagate discovery, activation, adapter, reservation, and generator exceptions to the existing command/startup or explicit coordinator boundary. Preserve native
@@ -71,14 +98,15 @@ per-provider branches, a service locator, or a general plugin framework.
 
 | Component                                                                    | Change         | Outcome                                                                                                             |
 |------------------------------------------------------------------------------|----------------|---------------------------------------------------------------------------------------------------------------------|
-| `Laravel/Application.cs`                                                     | Modify         | Replace the public FluentMigrator builder callback with Laravel-owned provider and discovery configuration.         |
+| `Laravel/Foundation/ApplicationBuilder.cs`                                   | Modify         | Replace the public FluentMigrator builder callback with Laravel-owned provider and discovery configuration.         |
 | `Laravel/Database/`                                                          | Add            | Own migration declarations, metadata, operation contracts, provider contract, and internal FluentMigrator adapters. |
 | `Laravel/Database/MigrationCoordinator.cs`                                   | Modify         | Reserve and validate migration identities inside the existing lease before native execution.                        |
 | `Laravel/CommandApplication.cs`                                              | Modify         | Publish package migration source without starting a server or running database migrations.                          |
 | `Laravel.Generators/`                                                        | Modify         | Provide compile-time migration declaration diagnostics using the existing Roslyn analyzer infrastructure.           |
-| `Laravel.ExampleApp/Database/CreateItems.cs`, `Program.cs`                   | Modify         | Demonstrate only Laravel migration and provider APIs.                                                               |
+| `Laravel.ExampleApp/Database/CreateItems.cs`, `Program.cs`, `Providers/ExampleServiceProvider.cs` | Modify | Configure migrations through the selected application provider. |
+| `Laravel.ExamplePackage/`                                                    | Modify         | Register a package migration and its embedded publication source through the existing opt-in provider.              |
 | `Laravel.Tests/`                                                             | Modify and add | Verify native history, complete pinned capability coverage, providers, failures, commands, and leases.              |
-| `docs/standards/policies/schema-migrations.md`, `docs/standards/policies.md` | Modify         | Distinguish framework capabilities from application policy and update the index.                                    |
+| `docs/standards/policies/schema-migrations.md`, `docs/standards/policies.md` | Modify         | Distinguish framework capabilities from application policy and keep the policy index accurate.                     |
 | `Laravel/README.md`, `Laravel/AGENTS.md`, root and example README, glossary  | Modify         | Document the new source contract, conversion, provider adapters, and recovery.                                      |
 
 ## Delivery constraints
@@ -99,10 +127,28 @@ Also identify the main branch with `git symbolic-ref --short refs/remotes/origin
 
 ## Architecture
 
+### Service-provider lifecycle and migration registration
+
+The existing `ApplicationBuilder.WithProvider<T>()` constructs the provider and invokes `Register` immediately. `BuildAsync()` builds the native host, invokes
+each selected provider's `Boot` in selection order, and then maps routes. Put all application and package migration registration, assembly selection, and migration
+provider configuration in selected Laravel service providers' `Register` methods. The entry point selects those providers; it does not register migrations directly.
+`Boot` runs after the native service container is built and must not add migration registrations, select migration assemblies, or configure a migration provider.
+Keep actual migration execution in the coordinator, command, or opted-in startup path, not in either provider lifecycle method.
+
+The application provider registers its database and migration options in `Register`. A package provider registers its migration types and publication sources there,
+using the service collection extensions below. Package and application providers may be selected in either order before host build; collect the final package
+descriptors after all selected providers have registered. Keep the existing provider construction, duplicate-selection, poisoned-builder, boot-order, and cleanup
+contracts. Do not introduce a second provider lifecycle or automatic discovery.
+
+`migrate:publish` invokes application configuration, which selects providers and runs their `Register` methods, but never builds a host and therefore never calls
+`Boot`. It reads the resulting registration descriptors directly. Provider registration failure reaches the existing command error boundary before publication writes
+files. Test both provider orders, provider registration failure, and that publication does not call `Boot`; migration commands and opted-in web startup must run after
+provider boot and retain the existing coordinator and lease boundaries.
+
 ### Package migration decisions
 
-Packages expose an explicit .NET registration extension that registers their services and contributes their Laravel-owned migrations. Installing a package alone does
-not register migrations. Define `MigrationPackageRegistration(string PackageId, IReadOnlyList<Type> MigrationTypes)` and
+Packages expose a Laravel service provider whose `Register` method contributes their Laravel-owned migrations. Installing a package alone does not select its
+provider or register migrations. Define `MigrationPackageRegistration(string PackageId, IReadOnlyList<Type> MigrationTypes)` and
 `IMigrationDiscoveryProvider.Discover()` returning `IEnumerable<MigrationPackageRegistration>` as Laravel-owned contracts, and add
 `MigrationOptions.EnableAutomaticDiscovery()` as a reserved API. Do not implement or invoke a discovery mechanism in this plan. Calling the method always throws
 `NotImplementedException` with a descriptive message in this release, even if a provider is registered; it must never silently claim discovery is active.
@@ -120,10 +166,11 @@ Define `IServiceCollection.AddPackageMigrations(params Type[] migrationTypes)` a
 Require all types in a default registration to belong to the same assembly; reject mixed assemblies before host build. The explicit overload uses its supplied stable
 ID without deriving it and permits migrations from multiple assemblies. Package authors must use the original derived ID explicitly before renaming an assembly so
 the durable origin remains unchanged. Both overloads produce the same `MigrationPackageRegistration` and follow the same collision and idempotency rules.
-A package's usual `services.AddExamplePackage()` extension calls one with its migration types, so application and package setup stay together without requiring those
-types to be public. Package registration works before or after `WithDatabase` and supplies the publication catalog; it does not add packaged types to the executable
+A package provider calls one with its migration types in `Register`, so application and package setup stay together without requiring those types to be public.
+Package registration works before or after the application provider's database registration and supplies the publication catalog; it does not add packaged types to the executable
 migration catalog or activate them. The same package registration will serve future automatic discovery, which is not implemented in this plan. With discovery disabled,
-the default, only published source compiled into an explicitly selected application assembly or explicitly added as an application migration can execute. After any
+the default, only application declarations, including published source, compiled into an explicitly selected application assembly or explicitly added as application
+migrations can execute. After any
 configured lease is acquired, the coordinator's runner scope validates the executable catalog and reads or writes identity reservations. Repeated registration of the same
 package ID and identical type set is idempotent; the same ID with a different set fails. An empty set, invalid type, or the reserved `application` package ID fails before
 host build. Explicit application assemblies retain `MigrationOptions.ScanAssemblyContaining<TMigration>()`. A type cannot be registered under multiple origins.
@@ -207,10 +254,12 @@ dependency or run an analyzer-release-tracking update.
 For example, a package owns the opt-in:
 
 ```csharp
-public static IServiceCollection AddExamplePackage(this IServiceCollection services)
+public sealed class ExamplePackageServiceProvider : ServiceProvider
 {
-    services.AddPackageMigrations(typeof(CreateWidgets));
-    return services;
+    public override void Register(ApplicationBuilder builder)
+    {
+        builder.NativeBuilder.Services.AddPackageMigrations(typeof(CreateWidgets));
+    }
 }
 
 [MigrationVersion(20261208001, "create_widgets")]
@@ -221,9 +270,10 @@ internal sealed class CreateWidgets : Migration
 }
 ```
 
-The application calls `builder.NativeBuilder.Services.AddExamplePackage()` and selects its own migration assembly in `MigrationOptions`. The framework derives the
-package ID from `CreateWidgets`' assembly; source registrations and publication use that same derived ID. The framework doesn't add the package solely because its
-assembly is installed. The placeholder method bodies above show the API boundary, not a complete implementation.
+The entry point selects `ExamplePackageServiceProvider` with `WithProvider<ExamplePackageServiceProvider>()`; the application service provider selects its own
+migration assembly in `MigrationOptions`. The framework derives the package ID from `CreateWidgets`' assembly; source registrations and publication use that same
+derived ID. The framework doesn't add the package solely because its assembly is installed. The placeholder method bodies above show the API boundary, not a complete
+implementation.
 
 ### Migration declarations and versioned discovery
 
@@ -241,8 +291,9 @@ lookup require them. The user explicitly directed that the application-specific 
 
 Add a Laravel-owned `MigrationOptions` with `ScanAssemblyContaining<TMigration>()`, `AddMigration<TMigration>()`, and
 `UseProvider(IMigrationProvider provider, string connectionString)`. The explicit type method adds one application declaration without scanning its assembly. The
-application configures it through `WithDatabase<TContext>(..., Action<MigrationOptions>? configureMigrations = null, ...)`. Assemble immutable registration data
-once at host configuration. With default EF SQLite, a null callback or a callback that only selects assemblies keeps the default SQLite runner and connection; no
+application service provider configures it in `Register` through `WithDatabase<TContext>(..., Action<MigrationOptions>? configureMigrations = null, ...)`. Freeze migration options after their
+configuration callback, and snapshot package registrations when the host is built so registrations before or after `WithDatabase` are included. With default EF SQLite,
+a null callback or a callback that only selects assemblies keeps the default SQLite runner and connection; no
 implicit scan is introduced. With an EF callback, no migration configuration retains current nonrelational/no-runner behavior, while selecting migration assemblies
 requires an explicit provider and connection. Explicit provider configuration owns the independent migration connection; use the same database connection string as EF
 when both must target the same database. Validate empty connections, duplicate provider selection, invalid assembly inputs, and inconsistent migration setup before
@@ -270,19 +321,10 @@ is named `migrations`; retain FluentMigrator's native columns and numeric semant
 The direct native runner remains an implementation detail and can bypass the coordinator if deliberately resolved from native DI; application guidance uses only
 `MigrationCoordinator`, commands, and startup. No wrapper can hide transitive packages from a caller intentionally using native DI.
 
-During Slices 1–4, add a distinct `WithOwnedDatabase<TContext>(Action<DbContextOptionsBuilder>? configure = null,
-Action<MigrationOptions>? configureMigrations = null, bool migrateOnStartup = false)` entry point rather than overloading two indistinguishable lambda parameters.
-Keep the old `WithDatabase` entry point working for unchanged callers. Slice 5 removes the old FluentMigrator callback, moves the Laravel-owned callback into
-`WithDatabase` as specified above, and removes the temporary entry point after migrating its callers in the same slice.
-
-In Slices 1–4, `WithDatabase` keeps the native FluentMigrator information, maintenance, and profile loaders and its original native assembly scan. Only
-`WithOwnedDatabase` installs the Laravel-owned loaders and discovers Laravel declarations. Select the loader set in that host's service collection; never replace
-native loaders globally or install both sets in one host. The existing single-database guard rejects calling both entry points on the same builder. Separate hosts can
-use the native and Laravel paths concurrently without sharing registrations, discovery state, or migration instances. Both paths keep the same coordinator and
-native numeric history semantics. During this transition the old path keeps its existing `VersionInfo` table; the Laravel-owned path uses `migrations` and
-`migration_identities`. Tests use separate databases. Slice 5 removes the native public path only after migrating its repository callers; it then registers the Laravel
-loaders through
-`WithDatabase` and removes `WithOwnedDatabase` in the same slice.
+Slice 1 replaces the existing `WithDatabase<TContext>` native callback directly with `Action<MigrationOptions>? configureMigrations` and installs the owned loaders.
+Migrate all controlled callers and meaningful tests in the same slice. No temporary entry point, compatibility overload, or dual-path tests are needed because the
+framework has never shipped. Preserve meaningful native integration tests through direct test-only native DI setup. Separate owned hosts must not share registrations,
+discovery state, or migration instances. Native execution remains internal and uses `migrations` and `migration_identities`.
 
 Place the native-only bridge in `Laravel/Database/Internal/LaravelMigrationAdapter.cs` and the scoped version loader in
 `Laravel/Database/Internal/LaravelMigrationInformationLoader.cs`. Place native provider and operation adapters in the same `Internal/` directory. Bridge
@@ -332,35 +374,69 @@ without SQL, credentials, or duplicate reports. Existing synchronous cancellatio
 
 Observable result: the example's Laravel-owned migration applies and rolls back against SQLite through the existing coordinator and native `migrations` history.
 
+Current partial work: `docs/standards/policies/schema-migrations.md` is amended; `Migration.cs`, `MigrationOperations.cs`, `MigrationVersionAttribute.cs`,
+`IMigrationProvider.cs`, `MigrationPackageRegistration.cs`, and `MigrationServiceCollectionExtensions.cs` exist but are unwired. Verify and complete them;
+`MigrationOptions`, `SqliteMigrationProvider`, the bridge, loader, and reservation implementation are absent. Follow the code-style policy: separate logically grouped
+statements with blank lines, including test setup, actions, and assertions. The current Qlty scan reports a complex binary expression in
+`MigrationServiceCollectionExtensions.ValidateTypes`; simplify it without changing validation and run the affected-path scan in this slice.
+
 1. Check the branch and main branch as specified above. Run `dotnet restore Laravel.sln`, `dotnet build Laravel.sln --no-restore`, and
    `dotnet test Laravel.Tests/Laravel.Tests.csproj`. Stop and fix any failure before implementation.
-2. Amend `docs/standards/policies/schema-migrations.md` before introducing framework migration APIs: retain append-only migration history and safe operational
-   guidance, but distinguish application policy from framework design and explicitly allow applications to choose forward-only migrations. Document that their rollback
-   fails and needs application-specific recovery. Update its description in `docs/standards/policies.md` to match the amended policy. The user explicitly authorized
-   this policy correction.
-3. Add `Laravel/Database/Migration.cs`, `MigrationVersionAttribute.cs`, `MigrationOptions.cs`, `IMigrationProvider.cs`, and `SqliteMigrationProvider.cs` with the
+2. **Done:** `docs/standards/policies/schema-migrations.md` already preserves append-only history, permits forward-only migrations, and requires documented recovery
+   when rollback fails. Keep the severity entry in `docs/standards/policies.md` accurate if the policy classification changes.
+3. Complete existing `Laravel/Database/Migration.cs`, `MigrationVersionAttribute.cs`, and `IMigrationProvider.cs`; add `MigrationOptions.cs` and `SqliteMigrationProvider.cs` with the
    declaration, metadata, discovery, and provider contracts above. `UseProvider` rejects an empty connection or a second provider; an adapter configures native
    services once. Verify options-callback and validation failures occur before database registration; propagate adapter registration failures and discard the builder.
 4. Add the internal versioned loader, native migration bridge, package registration, and identity reservation under `Laravel/Database/`. Connect them in
-   `Laravel/Application.cs` and `Laravel/Database/MigrationCoordinator.cs`; keep the coordinator as the common execution boundary and reserve identities while the
-   lease is held before native migration execution. For the Laravel-owned path, remediate F1 by rejecting rollback when an applied version is missing from the
-   combined catalog in both `RollbackAsync` and `RollbackToVersionAsync`, before invoking native rollback; leave legacy native behavior unchanged during Slices 1–4.
+   `Laravel/Foundation/ApplicationBuilder.cs` and `Laravel/Database/MigrationCoordinator.cs`; keep the coordinator as the common execution boundary and reserve identities while the
+   lease is held before native migration execution. Remediate F1 by rejecting rollback when an applied version is missing from the
+   combined catalog in both `RollbackAsync` and `RollbackToVersionAsync`, before invoking native rollback.
    Configure native version-table metadata to name the
    Laravel-owned path's history table `migrations`.
    Translate version, description, native transaction behavior, and breaking-change metadata; reject duplicates before application schema changes. Preserve default
-   SQLite and nonrelational/no-runner behavior. Keep the native loader set exclusively on the existing `WithDatabase` path and install Laravel-owned loaders
-   exclusively on `WithOwnedDatabase`; retain the native callback until Slice 5 replaces it.
+   SQLite and nonrelational/no-runner behavior. Replace the native callback on `WithDatabase` directly and install owned loaders there. Migrate every controlled caller
+   and meaningful test in this slice, including registration, runner, command, and coordination tests; preserve ordering, transaction, failure, generator,
+   cancellation, lease, and disposal assertions. Existing command and coordination tests inject `IMigrationSourceItem` probes; the owned loader does not consume
+   that native discovery path, so move their triggers to owned catalog, migration, or scoped-disposal fixtures and assert the same observable outcomes. Preserve native
+   integration tests through isolated direct test-only native DI setup, including tests needing operations not exposed until later slices. Keep `VersionInfo` expectations
+   only in those independent native tests; owned-path tests assert `migrations`.
 5. Implement Laravel-owned create-table, column and drop-table operation roots and their native adapters, including `Int64`, string length, identity, primary key, and
    nullability. Convert `Laravel.ExampleApp/Database/CreateItems.cs` and `Laravel.ExampleApp/Program.cs` to the new declaration and provider APIs. Preserve migration
-   version `20261208001` and its exact up/down schema effects. Update the example and library README with runnable configuration.
+   version `20261208001` and its exact up/down schema effects. The current `Program.cs` uses `Application.Configure(args)` and registers no database; replace that
+   entry point with `Application.ConfigureCommands`, retain its providers and routes, and configure the database inside `ExampleServiceProvider.Register`:
+
+   ```csharp
+   return await Application.ConfigureCommands(args, builder =>
+   {
+       builder.WithProvider<ExamplePackageServiceProvider>()
+           .WithProvider<ExampleServiceProvider>()
+           .WithRoutes<WebRoutes>()
+           .WithRoutes<ApiRoutes>(prefix: "/api");
+   }).RunAsync();
+   ```
+
+   ```csharp
+   public override void Register(ApplicationBuilder builder)
+   {
+       builder.AddSingleton<ExampleGreeting>();
+
+       builder.WithDatabase<ExampleContext>(configureMigrations: options =>
+           options.ScanAssemblyContaining<CreateItems>());
+   }
+   ```
+
+   Add the necessary database namespace imports. Keep provider selection in the entry point, and update the example and library README with runnable configuration.
+   Update `Laravel.Tests/ExampleAppTests.cs` and existing `Laravel.Tests/Foundation/ServiceProviderTests.cs` callers to supply a valid isolated SQLite connection
+   in configuration before selecting `ExampleServiceProvider`; keep their existing route and lifecycle assertions.
 6. In `Laravel.Tests/DatabaseRegistrationTests.cs` and `Laravel.Tests/MigrationRunnerTests.cs`, add native history, migration class activation and
    disposal, duplicate/missing metadata, default and explicit SQLite provider, callback failure, nonrelational/no-runner, duplicate provider, and empty connection
    tests. Test apply, repeat no-op, rollback and reapply on isolated real SQLite databases. Verify native history is stored in `migrations`. In separate hosts, verify
-   unchanged native `WithDatabase` callers still discover, apply, and roll back native
-   migrations while `WithOwnedDatabase` discovers and runs Laravel migrations. Run both hosts concurrently against isolated databases and verify their histories and
-   migration sets do not cross. Verify calling both registration methods on one builder fails. Register package migrations before and after database setup and verify
-   they do not execute, create reservations, or require database configuration. Test duplicate package registration, conflicting type sets for one package,
-   duplicate numeric versions in the executable catalog, distinct origins claiming an existing reserved version, the same origin and migration ID claiming another
+   owned hosts isolate discovery, histories, and migration instances, and retain native integration tests using direct test-only native setup.
+   Register package migrations before and after database setup and verify
+   they do not execute, create reservations, or require database configuration. Register through selected application and package service providers in both orders;
+   assert their `Register` methods run before host build and their `Boot` methods run in selection order before migrations. Test duplicate package registration,
+   conflicting type sets for one package,
+   duplicate numeric versions in the executable catalog, an existing reserved version with a different identity, the same origin and migration ID claiming another
    version, retention after rollback, identity mismatches, missing reservations for applied versions, interrupted reservations, and retry with matching identity.
    Test F1 by removing a newer applied application migration from the executable catalog: command rollback and both coordinator rollback
    APIs must fail without reverting the older migration or changing history; restore the declaration and verify rollback succeeds. No rejected case may change application
@@ -368,7 +444,8 @@ Observable result: the example's Laravel-owned migration applies and rolls back 
    history is named `migrations` and has FluentMigrator's columns rather than Laravel PHP's columns.
    Test assembly-derived IDs, lowercase normalization, rejection of mixed assemblies by the default overload, explicit IDs spanning assemblies, and equivalent default
    and explicit registrations. Test the assembly rename and its published migration history in Slice 4.
-7. Run `dotnet test Laravel.Tests/Laravel.Tests.csproj` and `dotnet build Laravel.sln --no-restore`. The slice is complete only when the example, command, and
+7. Run `dotnet test Laravel.Tests/Laravel.Tests.csproj`, `dotnet build Laravel.sln --no-restore`, and
+   `qlty smells --all Laravel/Database/MigrationServiceCollectionExtensions.cs`. The slice is complete only when the example, command, and
    explicit coordinator use the new API and all tests pass. Test `MigrationOptions.EnableAutomaticDiscovery()` throws the specified `NotImplementedException`
    before changing service registrations; the discovery-provider contract is present but no built-in provider or discovery mechanism is registered.
 
@@ -385,7 +462,7 @@ Observable result: Laravel migration classes can express every pinned built-in s
    dependencies; distinguish SQL-generation/adapter tests from a live database test. Do not claim live support for an untested provider.
 3. Test malformed names, invalid combinations, generator failure, unsupported provider operations, failure without false history, and rollback failure. Check that
    callbacks are invoked once and that user values do not become SQL text through wrapper interpolation.
-4. Update `Laravel/README.md` with public schema examples, documented provider restrictions, and data-loss behavior. Rerun the Slice 1 native and Laravel discovery
+4. Update `Laravel/README.md` with public schema examples, documented provider restrictions, and data-loss behavior. Rerun native integration and owned discovery
    regression tests, the test project, and build commands above.
 
 ### Slice 3 — Cover data, execution, and conditional operations
@@ -404,14 +481,15 @@ Observable result: Laravel migrations can use every pinned built-in insert, upda
 4. Implement Laravel-owned timestamped versions, tags, traits, auto-reversing, forward-only, automatic script, maintenance, and profile declarations. Bridge
    maintenance and profile discovery through their native loaders rather than treating them as versioned migrations; preserve native ordering, tags, profiles, and
    transaction behavior. Add tests for version calculations, filtering, trait lookup, maintenance stages, profile execution, native reverse failure, forward-only
-   rollback failure, and resource lookup from the original migration type. Rerun the Slice 1 native and Laravel discovery regression tests, the test project, and build.
+   rollback failure, and resource lookup from the original migration type. Rerun native integration and owned discovery regression tests, the test project, and build.
 
 ### Slice 4 — Publish and select package migrations
 
 Observable result: an opted-in package can publish a migration source file; after rebuild and application assembly selection, the published declaration runs.
 
-1. Add the publication metadata, `[PublishedMigration]` attribute, and `AddPackageMigrationSources` registration under `Laravel/Database/`. Define a package-side
-   example resource with the same stable identity as its packaged declaration and a distinct application-side type name. Update the loader to include the published
+1. Add the publication metadata, `[PublishedMigration]` attribute, and `AddPackageMigrationSources` registration under `Laravel/Database/`. In
+   `Laravel.ExamplePackage/ExamplePackageServiceProvider.cs`, register the package migrations and sources in `Register`, preserving its existing services and routes.
+   Define a package-side example resource with the same stable identity as its packaged declaration and a distinct application-side type name. Update the loader to include the published
    declaration, enforce exact origin/version/ID matching, and allow the published declaration to remain after package removal.
 2. Add `migrate:publish` to `Laravel/CommandApplication.cs` and implement source copying under `Laravel/Database/` using the publication contract above. Parse and
    validate options before invoking application configuration; inspect only opted-in package descriptors without building a host, resolving services, starting a
@@ -420,32 +498,34 @@ Observable result: an opted-in package can publish a migration source file; afte
    Verify multiple files, missing/invalid UTF-8 resources, resource-read and disposal errors, invalid IDs including `.`, `..`, reserved Windows names and trailing
    dots, path traversal, static symlink/reparse-point rejection, existing-file skip, create-new races, and partial write/disposal failures. Verify no automatic deletion,
    a complete partial-output report, and both original and disposal errors. Test required/repeated/unknown options, help, host argument forwarding, configuration
-   errors, and absence of framework host build, server start, runner resolution, and database access. Application configuration's own effects are outside this
+   errors, provider `Register` failures, and absence of provider `Boot`, framework host build, server start, runner resolution, and database access. Verify package
+   and application provider selection in both orders. Application configuration's own effects are outside this
    guarantee. Exercise copied source compilation using the existing Roslyn generator-driver infrastructure, then test native apply, no-op, and rollback selection
    against real SQLite with precompiled fixture declarations.
 4. Test that registration alone never executes packaged migrations, publication before rebuild does not change history, and the rebuilt published declaration applies
    and rolls back through its own `Down`. Test a removed package with a retained published declaration, duplicate published declarations, version/ID mismatches,
    unrelated collisions, and F1 when an applied published declaration is removed even though the package remains registered. Cover package removal before first apply
-   with no reservation, after apply with a matching reservation, and with a conflicting reservation. Verify a retained matching published declaration satisfies the guard
+   with no reservation, after apply with a matching reservation, and with a conflicting reservation. Test distinct origins claiming an existing reserved version.
+   Verify a retained matching published declaration satisfies the guard
    for both coordinator rollback APIs. Test an assembly rename with the original explicit package ID and unchanged reservations and applied history. Validate that a
    failed match or collision occurs before application schema changes and does not alter existing reservations.
 5. Add the Roslyn semantic analyzer described above under `Laravel.Generators/`, with generator-driver tests in `Laravel.Tests/`. Cover valid, malformed, duplicate
    local, and partially declared types, but retain runtime cross-assembly validation. Update `Laravel.Generators/README.md`, `Laravel.Generators/AGENTS.md`,
-   `Laravel/README.md`, and example documentation with diagnostics, resource packaging, publish, rebuild, execution, and already-applied migration guidance.
-6. Run `dotnet test Laravel.Tests/Laravel.Tests.csproj` and `dotnet build Laravel.sln --no-restore`; rerun the staged native and Laravel discovery regression tests.
+   `Laravel/README.md`, `Laravel.ExamplePackage/README.md`, and example app documentation with diagnostics, resource packaging, publish, rebuild, execution, and
+   already-applied migration guidance.
+6. Run `dotnet test Laravel.Tests/Laravel.Tests.csproj` and `dotnet build Laravel.sln --no-restore`; rerun native integration and owned discovery regression tests.
 
-### Slice 5 — Replace exposed configuration and preserve operational paths
+### Slice 5 — Verify operational paths and complete parity
 
 Observable result: application migration declarations and provider/discovery setup no longer require FluentMigrator types, and commands, startup, and explicit
 coordinator execution use the same wrapped migration set.
 
-1. Remove the public `Action<IMigrationRunnerBuilder>` configuration signature from `Laravel/Application.cs` after migrating all repository callers and tests to
-   `MigrationOptions`. Do not remove native FluentMigrator dependencies or claim compatibility with Laravel PHP's history schema. Replace native migration declarations in
-   repository-owned examples and behavior tests with Laravel declarations. Switch `WithDatabase` to the Laravel loader set and remove `WithOwnedDatabase` in this same
-   step. Keep native-only setup in tests that verify integration, without exposing a native configuration API to applications.
+1. Verify Slice 1's directly replaced `WithDatabase` API and migrated controlled callers remain intact. Keep native FluentMigrator dependencies and meaningful native
+   integration tests; do not expose a native configuration callback or claim Laravel PHP history compatibility.
 2. Extend `Laravel.Tests/DatabaseCommandTests.cs` and `Laravel.Tests/MigrationCoordinationTests.cs` to exercise Laravel migrations through command apply/rollback,
    default-off and opted-in startup, explicit coordinator calls, acquisition failure, concurrent lease exclusion, loss/cancellation before and during execution,
-   scoped disposal, and combined operation/cleanup failure. Assert no web server starts in command mode and failure prevents startup. Successful apply and rollback
+   scoped disposal, and combined operation/cleanup failure. Assert provider boot precedes command and startup migration execution; a boot failure prevents runner
+   resolution and migration execution and preserves host cleanup failures. Assert no web server starts in command mode and failure prevents startup. Successful apply and rollback
    paths must include published package and application migrations in the same numeric order and perform identity checks inside the held lease. Failure-before-run
    cases must verify that no migration executes.
 3. Test a separately authored provider adapter using existing test dependencies: its public implementation contract exposes no FluentMigrator types; its internal
@@ -464,8 +544,8 @@ coordinator execution use the same wrapped migration set.
    simplifications; trace accepted edits, implement them, document evidence-backed skips, and rerun all affected tests.
 2. Run the final fragility-audit verification: load `fragility-verify-changes` with the `skill` tool. Apply the change-scoped relevance gate, remediate each
    eligible proved finding in this execution, add and run focused failure tests, and re-verify until clean. Do not create or request another plan. Run
-   `dotnet test Laravel.Tests/Laravel.Tests.csproj`, `dotnet build Laravel.sln --no-restore`, and `qlty smells --all`; compare Qlty with the clean baseline and fix
-   new relevant smells. There are no assigned baseline smells.
+   `dotnet test Laravel.Tests/Laravel.Tests.csproj`, `dotnet build Laravel.sln --no-restore`, and `qlty smells --all`; compare Qlty with the resync baseline, confirm
+   the assigned Slice 1 smell is removed, and fix new relevant smells.
 3. After all sub-plans succeed, the agent running `plan-execute` deletes the `docs/_planning/laravel-owned-migration-api/` plan directory.
    Remove its `docs/_planning/_index.md` entry in the same change. Confirm deletion and follow `docs/_planning/README.md`.
 
@@ -501,26 +581,28 @@ diagnostics, or use a formatter.
   package removal, duplicate/mismatched declarations, and Roslyn diagnostics.
 - **Slice 5:** end-to-end command, startup, explicit coordinator, provider extension, lock, cancellation, disposal, and no-server/error reporting behavior; verify
   no application-facing migration or provider signature exposes FluentMigrator. Exercise package registration before and after database configuration.
-- **Qlty:** `qlty smells --all` was installed and configured and produced no findings at planning time. No baseline smell is assigned. Run the final root scan as
-  specified above; do not install, initialize, or reconfigure Qlty.
+- **Qlty:** the resync baseline reports a complex binary expression in `Laravel/Database/MigrationServiceCollectionExtensions.cs:57`. Slice 1 owns its removal and
+  runs `qlty smells --all Laravel/Database/MigrationServiceCollectionExtensions.cs`. Run the final root scan and compare against this baseline.
 
 ## Documentation updates
 
 Update `Laravel/README.md` and `Laravel/AGENTS.md` for the owned public migration and provider API, native implementation boundary, compatibility, and error/recovery
-behavior. Update `Laravel.ExampleApp/README.md`, `Laravel.Generators/README.md`, `Laravel.Generators/AGENTS.md`, root `README.md`, and
+behavior. Update `Laravel.ExampleApp/README.md`, `Laravel.ExamplePackage/README.md`, `Laravel.Generators/README.md`, `Laravel.Generators/AGENTS.md`, root `README.md`, and
 `docs/standards/glossary.md` for the new source contract. Show an explicit provider adapter, package registration, `migrate:publish`, rebuild, published execution,
-and already-applied migration responsibilities. State that SQLite is the live-tested default; provider-specific
+and already-applied migration responsibilities. Show application database and migration selection in a Laravel service provider's `Register`, package migration and
+source registration in the package provider's `Register`, and provider selection at the entry point. Explain that `Boot` runs after host build and isn't called by
+`migrate:publish`. State that SQLite is the live-tested default; provider-specific
 operations, transaction guarantees, and integration verification belong to each adapter/provider. Do not create ADR documents.
 Explain assembly-derived package IDs, the single-assembly default, and how to retain the original ID with the explicit overload after an assembly rename; use the
 same resolved ID for source registration, published attributes, and `migrate:publish`.
 For a missing or conflicting identity, document how to stop migration writers, back up the database, inspect native applied versions and reservations, and compare
 them with the deployed migration declarations. Restore the missing published declaration where possible; don't delete history or reservations to bypass a
 conflict. Explain that manual reconciliation needs verified ownership and a database-specific recovery procedure before restarting migration writers.
-Amend `docs/standards/policies/schema-migrations.md` as specified in Slice 1; the user explicitly authorized this policy correction for framework design.
+The authorized correction to `docs/standards/policies/schema-migrations.md` is already present; verify it remains accurate.
 
 ## Plan validation
 
-**Status:** Pending final review after the package identity change.
+**Status:** Validated by plan-resync; workflow lenses and planning review are complete.
 
 ## Plan lifecycle
 

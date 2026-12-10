@@ -6,5 +6,7 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
+        <EmbeddedResource Include="Database/CreatePackageWidgets.cs.txt" WithCulture="false"
+                          LogicalName="Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"/>
     </ItemGroup>
 </Project>

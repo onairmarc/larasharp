@@ -7,3 +7,4 @@ independent of route syntax. Report unsupported concrete candidates as errors. K
 
 The library package delivers this assembly as an analyzer, not a runtime dependency. Use the build and test commands in the [root README](../README.md) and
 maintain generator-driver coverage in `Laravel.Tests/`. Document diagnostics in the module README and follow the static analysis policy.
+Migration diagnostics check declarations in the consuming compilation only; runtime identity and reservation checks remain authoritative across assemblies.

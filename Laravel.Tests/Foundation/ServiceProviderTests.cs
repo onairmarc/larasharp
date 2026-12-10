@@ -3,6 +3,7 @@ using Laravel.ExampleApp.Providers;
 using Laravel.Foundation;
 using Laravel.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
@@ -13,7 +14,7 @@ public class ServiceProviderTests
     [Fact]
     public async Task WithProvider_PackageAndApplication_PreserveNativeOverrideAndOrder()
     {
-        var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>().WithProvider<OverrideProvider>();
+        var builder = ConfigureExample().WithProvider<ExampleServiceProvider>().WithProvider<OverrideProvider>();
         await using var app = await builder.BuildAsync();
 
         var greetings = app.NativeApp.Services.GetServices<ExampleGreeting>().ToArray();
@@ -24,7 +25,7 @@ public class ServiceProviderTests
     [Fact]
     public async Task Build_IndependentBuilders_OnlySelectExplicitProviders()
     {
-        var selected = Application.Configure([]).WithProvider<ExampleServiceProvider>();
+        var selected = ConfigureExample().WithProvider<ExampleServiceProvider>();
         var unselected = Application.Configure([]);
 
         await using var first = await selected.BuildAsync();
@@ -33,14 +34,14 @@ public class ServiceProviderTests
         Assert.NotNull(first.NativeApp.Services.GetService<ExampleGreeting>());
         Assert.Null(second.NativeApp.Services.GetService<ExampleGreeting>());
 
-        await using var third = await Application.Configure([]).WithProvider<ExampleServiceProvider>().BuildAsync();
+        await using var third = await ConfigureExample().WithProvider<ExampleServiceProvider>().BuildAsync();
         Assert.NotSame(first.NativeApp.Services.GetRequiredService<ExampleGreeting>(), third.NativeApp.Services.GetRequiredService<ExampleGreeting>());
     }
 
     [Fact]
     public async Task WithProvider_DuplicateAndDisposable_RejectWithoutChangingServices()
     {
-        var builder = Application.Configure([]).WithProvider<ExampleServiceProvider>();
+        var builder = ConfigureExample().WithProvider<ExampleServiceProvider>();
         var count = builder.NativeBuilder.Services.Count;
 
         Assert.Throws<InvalidOperationException>(() => builder.WithProvider<ExampleServiceProvider>());
@@ -127,8 +128,18 @@ public class ServiceProviderTests
         Assert.Same(FailingRegistrationProvider.Error, error.InnerException);
         Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
 
-        await using var retry = await Application.Configure([]).WithProvider<ExampleServiceProvider>().BuildAsync();
+        await using var retry = await ConfigureExample().WithProvider<ExampleServiceProvider>().BuildAsync();
         Assert.NotNull(retry.NativeApp.Services.GetService<ExampleGreeting>());
+    }
+
+    private static ApplicationBuilder ConfigureExample()
+    {
+        var builder = Application.Configure([]);
+        builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Data Source=:memory:"
+        });
+        return builder;
     }
 
     [Fact]

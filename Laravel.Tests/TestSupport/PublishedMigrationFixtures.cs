@@ -1,0 +1,63 @@
+using Laravel.Database;
+
+namespace Laravel.Tests.TestSupport;
+
+[MigrationVersion(20261211001, "published-items")]
+internal sealed class PackagePublishedItems : Migration
+{
+    public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+
+    public override void Down(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+}
+
+[PublishedMigration("example-package")]
+[MigrationVersion(20261211001, "published-items")]
+internal sealed class PublishedItems : Migration
+{
+    public override void Up(MigrationOperations operations) => operations.CreateTable("published_items").Int64("id");
+
+    public override void Down(MigrationOperations operations) => operations.DropTable("published_items");
+}
+
+[PublishedMigration("example-package")]
+[MigrationVersion(20261211001, "published-items")]
+internal sealed class DuplicatePublishedItems : Migration
+{
+    public override void Up(MigrationOperations operations) => operations.CreateTable("duplicate_published_items").Int64("id");
+
+    public override void Down(MigrationOperations operations) => operations.DropTable("duplicate_published_items");
+}
+
+[PublishedMigration("example-package")]
+[MigrationVersion(20261211001, "wrong-id")]
+internal sealed class MismatchedPublishedItems : Migration
+{
+    public override void Up(MigrationOperations operations) => operations.CreateTable("mismatch_items").Int64("id");
+
+    public override void Down(MigrationOperations operations) => operations.DropTable("mismatch_items");
+}
+
+[MigrationVersion(20261211003, "published-other")]
+internal sealed class PackagePublishedOther : Migration
+{
+    public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+
+    public override void Down(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+}
+
+[MigrationVersion(20261211002, "create-package-widgets")]
+internal sealed class RenamedPackageWidgets : Migration
+{
+    public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+
+    public override void Down(MigrationOperations operations) => throw new InvalidOperationException("Package migration must not execute.");
+}
+
+[PublishedMigration("laravel.examplepackage")]
+[MigrationVersion(20261211002, "create-package-widgets")]
+internal sealed class PublishedPackageWidgets : Migration
+{
+    public override void Up(MigrationOperations operations) => operations.CreateTable("package_widgets").Int64("id").PrimaryKey();
+
+    public override void Down(MigrationOperations operations) => operations.DropTable("package_widgets");
+}

@@ -1,6 +1,5 @@
-using FluentMigrator.Runner;
-using FluentMigrator.Runner.Initialization;
 using Laravel.Database;
+using Laravel.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -12,6 +11,33 @@ namespace Laravel.Tests;
 public class MigrationCoordinationTests
 {
     private static readonly MigrationLockOptions Options = new("app:migrations", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(1));
+
+    [Fact]
+    public async Task ConcurrentRuns_KeepLeaseWhileMigrationScopeDisposes()
+    {
+        var disposing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provider = new TestProvider();
+        var disposals = 0;
+        await using var app = await Build(provider, () => { }, onDispose: () =>
+        {
+            if (Interlocked.Increment(ref disposals) == 1)
+            {
+                disposing.SetResult();
+                release.Task.GetAwaiter().GetResult();
+            }
+        });
+        var coordinator = app.NativeApp.Services.GetRequiredService<MigrationCoordinator>();
+        var first = Task.Run(() => coordinator.MigrateUpAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        await disposing.Task.WaitAsync(TestContext.Current.CancellationToken);
+        var second = Task.Run(() => coordinator.MigrateUpAsync(TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        await provider.SecondAttempt.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, provider.Disposals);
+        release.SetResult();
+        await Task.WhenAll(first, second);
+        Assert.Equal(2, provider.Disposals);
+    }
 
     [Fact]
     public async Task ConcurrentRuns_HoldLeaseAcrossRunnerAndScopeDisposal()
@@ -37,7 +63,7 @@ public class MigrationCoordinationTests
         Assert.Equal(1, Volatile.Read(ref calls));
         release.SetResult();
         await Task.WhenAll(first, second);
-        Assert.Equal(4, calls);
+        Assert.Equal(2, calls);
         Assert.Equal(2, provider.Disposals);
     }
 
@@ -82,6 +108,20 @@ public class MigrationCoordinationTests
         await using var app = await Build(provider, () => calls++);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(0, calls);
+        Assert.Equal(1, provider.Disposals);
+    }
+
+    [Fact]
+    public async Task LossDuringReservation_DoesNotStartRollback()
+    {
+        var provider = new TestProvider();
+        var calls = 0;
+        await using var app = await Build(provider, () => calls++, onReservation: provider.Lost.Cancel);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().RollbackAsync(1, TestContext.Current.CancellationToken));
+
         Assert.Equal(0, calls);
         Assert.Equal(1, provider.Disposals);
     }
@@ -145,9 +185,13 @@ public class MigrationCoordinationTests
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
                 options => options.UseSqlite(connectionString),
-                runner => runner.AddSQLite().WithGlobalConnectionString(connectionString),
+                options =>
+                {
+                    options.UseProvider(new SqliteMigrationProvider(), connectionString);
+                    options.AddMigration<CoordinatedOwnedMigration>();
+                },
                 migrateOnStartup: startup);
-            builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(new Source(() => { }));
+            builder.NativeBuilder.Services.AddSingleton(new CoordinatedMigrationCallbacks(() => { }, () => { }));
             builder.NativeBuilder.Services.AddSingleton<IMigrationLockProvider>(provider);
             builder.NativeBuilder.Services.AddSingleton(Options);
             if (startup)
@@ -171,27 +215,34 @@ public class MigrationCoordinationTests
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private static Task<Application> Build(TestProvider provider, Action operation, MigrationLockOptions? options = null)
+    private static Task<Application> Build(
+        TestProvider provider, Action operation, MigrationLockOptions? options = null, Action? onReservation = null, Action? onDispose = null)
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
             options => options.UseSqlite(connectionString),
-            runner => runner.AddSQLite().WithGlobalConnectionString(connectionString));
+            options =>
+            {
+                options.UseProvider(new SqliteMigrationProvider(), connectionString);
+                options.AddMigration<CoordinatedOwnedMigration>();
+            });
         builder.NativeBuilder.Services.AddSingleton<IMigrationLockProvider>(provider);
         builder.NativeBuilder.Services.AddSingleton(options ?? Options);
-        builder.NativeBuilder.Services.AddSingleton<IMigrationSourceItem>(new Source(operation));
+        builder.NativeBuilder.Services.AddSingleton(new CoordinatedMigrationCallbacks(operation, onDispose ?? (() => { })));
+        if (onReservation is not null)
+            builder.NativeBuilder.Services.AddSingleton<IMigrationParameterSyntax>(new ReservationCallbackSyntax(onReservation));
         return builder.BuildAsync();
     }
 
-    private sealed class Source(Action operation) : IMigrationSourceItem
+    private sealed class ReservationCallbackSyntax(Action callback) : IMigrationParameterSyntax
     {
-        public IEnumerable<Type> MigrationTypeCandidates
+        public string ParameterName(int index) => $"p{index}";
+
+        public string Placeholder(int index)
         {
-            get
-            {
-                operation();
-                return [typeof(DatabaseRegistrationTests.NativeMigration)];
-            }
+            if (index == 0)
+                callback();
+            return $"@p{index}";
         }
     }
 
