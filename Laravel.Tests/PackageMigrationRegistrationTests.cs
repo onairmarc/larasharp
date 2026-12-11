@@ -93,7 +93,29 @@ public class PackageMigrationRegistrationTests
     }
 
     [Fact]
-    public void AddPackageMigrations_ValidMigration_RegistersDescriptor()    {
+    public void WithPackageMigrations_InsideProvider_RegistersThatProviderPackage()
+    {
+        var builder = Application.Configure([]).WithProvider<ExamplePackageServiceProvider>();
+
+        var package = Assert.IsType<MigrationPackageRegistration>(
+            Assert.Single(builder.NativeBuilder.Services,
+                descriptor => descriptor.ServiceType == typeof(MigrationPackageRegistration)).ImplementationInstance);
+        Assert.Equal("laravel.examplepackage", package.PackageId);
+        Assert.Equal([typeof(CreatePackageWidgets)], package.MigrationTypes);
+    }
+
+    [Fact]
+    public void WithPackageMigrations_OutsideProvider_Throws()
+    {
+        var builder = Application.Configure([]);
+
+        Assert.Throws<InvalidOperationException>(() => builder.WithPackageMigrations());
+        Assert.DoesNotContain(builder.NativeBuilder.Services, descriptor => descriptor.ServiceType == typeof(MigrationPackageRegistration));
+    }
+
+    [Fact]
+    public void AddPackageMigrations_ValidMigration_RegistersDescriptor()
+    {
         var services = new ServiceCollection();
 
         services.AddPackageMigrations("example", typeof(ValidMigration));

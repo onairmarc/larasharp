@@ -83,9 +83,10 @@ An adapter must register exactly one matching native processor and generator, pr
 Only SQLite is live-tested here. Each adapter owner must verify supported operations, transaction guarantees, and integration against its own database. A native
 runner resolved directly from DI bypasses coordinator safety.
 
-Packages call `WithPackageMigrations<TProvider>()` from their provider's `Register` method. The provider type identifies the package, and its assembly supplies
-the migration types and source descriptors, which a source generator embeds. The default package ID is the assembly simple name in lowercase; use the original
-explicit ID if the assembly is renamed. An application with several packages calls the method once per package provider. Publication calls `Register`, not `Boot`,
+Packages call `WithPackageMigrations()` from their provider's `Register` method. The registering provider identifies the package, and its assembly supplies the
+migration types and source descriptors, which a source generator embeds. Use `WithPackageMigrations<TProvider>()` when an application registers a package outside
+that provider's `Register` method. The default package ID is the assembly simple name in lowercase; use the original explicit ID if the assembly is renamed. An
+application with several packages calls the method once per package provider. Publication calls `Register`, not `Boot`,
 and does not build or start the host. Run `migrate:publish --package <package-id> --project <project-directory>`, then rebuild with the published files included
 in the application migration assembly. Application and package migrations live in `Database/Migrations`. Publication writes each package migration to
 `Database/Migrations/{timestamp}_{ClassName}.cs`, stamps the version to the current UTC time, and annotates the class with

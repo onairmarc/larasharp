@@ -9,7 +9,7 @@ public sealed class ExamplePackageServiceProvider : ServiceProvider
     public override void Register(ApplicationBuilder builder)
     {
         builder.NativeBuilder.Services.AddSingleton<PackageGreeting>();
-        builder.WithPackageMigrations<ExamplePackageServiceProvider>();
+        builder.WithPackageMigrations();
         builder.WithRoutes<PackageRoutes>(prefix: "/example-package");
     }
 }

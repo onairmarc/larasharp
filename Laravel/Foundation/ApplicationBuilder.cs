@@ -116,6 +116,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         _providers.Add(null);
         _registeringProviders++;
+        var outerProvider = _registeringProvider;
         _registeringProvider = type;
 
         try
@@ -151,7 +152,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         finally
         {
             _registeringProviders--;
-            _registeringProvider = null;
+            _registeringProvider = outerProvider;
         }
     }
 
@@ -221,17 +222,29 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             throw new InvalidOperationException("The application builder has already started building.");
     }
 
+    public ApplicationBuilder WithPackageMigrations()
+    {
+        ThrowIfUnavailable();
+        return WithPackageMigrations(_registeringProvider ?? throw new InvalidOperationException(
+            "WithPackageMigrations() must be called from a package provider's Register method. Use WithPackageMigrations<TProvider>() elsewhere."));
+    }
+
     public ApplicationBuilder WithPackageMigrations<TProvider>() where TProvider : ServiceProvider
     {
         ThrowIfUnavailable();
-        var assembly = typeof(TProvider).Assembly;
+        return WithPackageMigrations(typeof(TProvider));
+    }
+
+    private ApplicationBuilder WithPackageMigrations(Type provider)
+    {
+        var assembly = provider.Assembly;
         var assemblyTypes = assembly.GetTypes();
         var types = assemblyTypes
             .Where(type => type is { IsAbstract: false, IsVisible: true, ContainsGenericParameters: false } &&
                            typeof(Migration).IsAssignableFrom(type))
             .ToArray();
         if (types.Length == 0)
-            throw new InvalidOperationException($"Package {typeof(TProvider).FullName} has no public migrations.");
+            throw new InvalidOperationException($"Package {provider.FullName} has no public migrations.");
         var catalogType = assemblyTypes.FirstOrDefault(type =>
             type is { IsAbstract: false, IsInterface: false } && typeof(IMigrationSourceCatalog).IsAssignableFrom(type));
         var catalog = catalogType is null ? null : (IMigrationSourceCatalog)Activator.CreateInstance(catalogType)!;
