@@ -17,6 +17,8 @@ This project provides Laravel-inspired application setup and route definitions o
 
 ## Invariants
 
+- Typed host settings live in `ApplicationOptions` and map once to `WebApplicationOptions`; `ApplicationName` governs native MVC discovery when the host entry
+  assembly differs from the application assembly.
 - Route definitions are registered as singletons and mapped in registration order during `BuildAsync()`.
 - Explicit providers register immediately and boot in selection order before route mapping; automatic discovery is not implemented.
 - Registering the same route-definition type twice fails.
@@ -42,5 +44,7 @@ This project provides Laravel-inspired application setup and route definitions o
 - External migration adapters own provider registration, parameter syntax, database integration, and transaction guarantees. Only SQLite is live-tested here.
 - Retained `migration_identities` reservations protect stable origins and IDs. See the library README for conversion and recovery.
 - `MigrationCoordinator` holds an optional application-provided lease through native runner and scope cleanup. Direct native runner calls bypass coordination.
-- `Application.Configure(args, configure)` selects command or web mode before creating the native host; command-mode native arguments follow the application-level `--`.
+- `Application.RunAsync(args, configure)` selects command or web mode before creating the native host; command-mode native arguments follow the first application-level
+  `--`. Typed `ApplicationOptions` settings reach every mode; explicit settings control the native host environment while native configuration may retain argument values.
+- Static startup replaces command-aware `Configure` and `ConfigureCommands`; public `CommandApplication.Error` is removed. Failures use exit codes and existing output.
 - `WithDatabase(..., migrateOnStartup: true)` opts the command-aware web host into migrations before startup; direct `RunAsync()` remains unchanged.

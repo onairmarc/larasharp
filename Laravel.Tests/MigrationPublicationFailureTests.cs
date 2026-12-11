@@ -183,7 +183,8 @@ public class MigrationPublicationFailureTests
             var writeError = new IOException("private-write-error");
             var disposeError = new IOException("dispose failed");
             using var outputError = new StringWriter();
-            var command = new CommandApplication(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(
+                ["migrate:publish", "--package", "example-package", "--project", project]), builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -200,6 +201,7 @@ public class MigrationPublicationFailureTests
             Assert.Contains(output, failure.Message);
             Assert.True(File.Exists(output));
             Assert.Equal(1, new FileInfo(output).Length);
+            Assert.Contains("publication failed: InvalidOperationException", outputError.ToString());
             Assert.Contains("inspect the reported paths for incomplete files before retrying", outputError.ToString());
             Assert.DoesNotContain("private-write-error", outputError.ToString());
         }

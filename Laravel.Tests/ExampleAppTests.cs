@@ -19,14 +19,14 @@ public class ExampleAppTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
 
-        async Task<int> Run(string name) => await Application.ConfigureCommands([name], builder =>
+        async Task<int> Run(string name) => await Application.RunAsync([name], builder =>
         {
             builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = connectionString
             });
             builder.WithProvider<ExampleServiceProvider>();
-        }).RunAsync();
+        });
 
         Assert.Equal(0, await Run("migrate"));
         Assert.Equal(0, await Run("migrate"));

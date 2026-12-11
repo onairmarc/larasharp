@@ -9,21 +9,21 @@ using Spectre.Console.Cli;
 
 namespace Laravel;
 
-public sealed class CommandApplication(string[] args, Action<ApplicationBuilder> configure)
+internal sealed class CommandDispatcher(ApplicationOptions options, Action<ApplicationBuilder> configure)
 {
     private int _started;
     private readonly Func<string, Stream>? _createPublicationFile;
     private readonly TextWriter? _publicationError;
     public Exception? Error { get; private set; }
 
-    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile,
-        TextWriter? publicationError = null) : this(args, configure)
+    internal CommandDispatcher(ApplicationOptions options, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile,
+        TextWriter? publicationError = null) : this(options, configure)
     {
         _createPublicationFile = createPublicationFile;
         _publicationError = publicationError;
     }
 
-    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, TextWriter publicationError) : this(args, configure)
+    internal CommandDispatcher(ApplicationOptions options, Action<ApplicationBuilder> configure, TextWriter publicationError) : this(options, configure)
     {
         _publicationError = publicationError;
     }
@@ -33,16 +33,18 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
         if (Interlocked.Exchange(ref _started, 1) != 0)
             throw new InvalidOperationException("A command application can run only once.");
 
-        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(configure);
 
+        var args = options.Args.ToArray();
         if (args.Length == 0 || args[0].StartsWith('-') || args[0].StartsWith('/') || args[0].Contains('='))
             return await RunWebAsync();
 
         var separator = Array.IndexOf(args, "--");
         var commandArgs = separator < 0 ? args : args[..separator];
         var hostArgs = separator < 0 ? [] : args[(separator + 1)..];
-        var executor = new MigrationCommandExecutor(hostArgs, configure, error => Error = error);
+        var hostOptions = options.WithArgs(hostArgs);
+        var executor = new MigrationCommandExecutor(hostOptions, configure, error => Error = error);
         var commands = new CommandApp();
         commands.Configure(config =>
         {
@@ -51,6 +53,7 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
             config.AddAsyncDelegate("migrate:rollback", (_, _) => executor.RunAsync(true));
             config.AddAsyncDelegate<PublishMigrationSettings>("migrate:publish", async (_, settings, _) =>
             {
+                var stage = "validation";
                 try
                 {
                     if (!HasSingleOption(commandArgs, "--package") ||
@@ -58,8 +61,10 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
                         string.IsNullOrWhiteSpace(settings.Package) || string.IsNullOrWhiteSpace(settings.Project))
                         throw new ArgumentException("Specify one nonempty package and project.");
 
-                    var builder = Application.Configure(hostArgs);
+                    stage = "configuration";
+                    var builder = Application.Configure(hostOptions);
                     configure(builder);
+                    stage = "publication";
                     if (_createPublicationFile is null)
                         await MigrationPublisher.PublishAsync(builder.NativeBuilder.Services, settings.Package, settings.Project);
                     else
@@ -69,6 +74,7 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
                 catch (Exception error)
                 {
                     Error = error;
+                    (_publicationError ?? Console.Error).WriteLine($"Migration publication {stage} failed: {error.GetType().Name}.");
                     (_publicationError ?? Console.Error).WriteLine(
                         "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying.");
                     return 1;
@@ -83,7 +89,7 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
 
     private async Task<int> RunWebAsync()
     {
-        var builder = Application.Configure(args);
+        var builder = Application.Configure(options);
         configure(builder);
         if (builder.MigrateOnStartup)
         {
@@ -154,7 +160,7 @@ internal sealed class StartupMigration(MigrationCoordinator coordinator, ILogger
 
 }
 
-internal sealed class MigrationCommandExecutor(string[] hostArgs, Action<ApplicationBuilder> configure, Action<Exception> recordError)
+internal sealed class MigrationCommandExecutor(ApplicationOptions options, Action<ApplicationBuilder> configure, Action<Exception> recordError)
 {
     public async Task<int> RunAsync(bool rollback)
     {
@@ -171,7 +177,7 @@ internal sealed class MigrationCommandExecutor(string[] hostArgs, Action<Applica
 
     private async Task<int> RunMigrationAsync(bool rollback)
     {
-        var builder = Application.Configure(hostArgs);
+        var builder = Application.Configure(options);
         configure(builder);
         builder.NativeBuilder.Logging.AddFilter("FluentMigrator", LogLevel.None);
         var app = await builder.BuildAsync();
@@ -189,7 +195,7 @@ internal sealed class MigrationCommandExecutor(string[] hostArgs, Action<Applica
             failure = error;
         }
 
-        var logger = app.NativeApp.Services.GetRequiredService<ILogger<CommandApplication>>();
+        var logger = app.NativeApp.Services.GetRequiredService<ILogger<Application>>();
         if (failure is not null)
         {
             recordError(failure);

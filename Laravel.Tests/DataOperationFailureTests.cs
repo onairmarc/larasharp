@@ -88,7 +88,7 @@ public class DataOperationFailureTests
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         using var logs = new DataLogCapture();
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        Task<int> Run() => Application.RunAsync(startup ? [] : ["migrate"], builder =>
         {
             builder.NativeBuilder.Logging.ClearProviders();
             builder.NativeBuilder.Logging.AddProvider(logs);
@@ -103,9 +103,9 @@ public class DataOperationFailureTests
         });
 
         if (startup)
-            await Assert.ThrowsAnyAsync<Exception>(() => app.RunAsync());
+            await Assert.ThrowsAnyAsync<Exception>(Run);
         else
-            Assert.NotEqual(0, await app.RunAsync());
+            Assert.NotEqual(0, await Run());
 
         var entry = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Error);
         Assert.Contains("20261210011", entry.Message);

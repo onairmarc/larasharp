@@ -40,13 +40,89 @@ public class DatabaseCommandTests
             ConfigureMigration(builder, connectionString);
         }
 
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate"], Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate"], Configure));
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate:rollback"], Configure));
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'native_items'";
         Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("web")]
+    [InlineData("migrate")]
+    [InlineData("migrate:rollback")]
+    public async Task Commands_Options_PreserveHostSettingsAndHostArguments(string mode)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var webRoot = Path.Combine(directory.FullName, "wwwroot");
+            Directory.CreateDirectory(webRoot);
+            var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
+            await using var connection = new SqliteConnection(connectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            if (mode == "migrate:rollback")
+                Assert.Equal(0, await Application.RunAsync(["migrate"], builder => ConfigureMigration(builder, connectionString)));
+
+            var args = mode == "web" ? new[] { "Example=command" } : [mode, "--", "Example=command"];
+            var options = new ApplicationOptions(args)
+            {
+                ApplicationName = typeof(DatabaseCommandTests).Assembly.GetName().Name,
+                EnvironmentName = "OptionsEnvironment",
+                ContentRootPath = directory.FullName,
+                WebRootPath = webRoot,
+            };
+            var configured = false;
+            var result = await Application.RunAsync(options, builder =>
+            {
+                configured = true;
+                Assert.Equal(options.ApplicationName, builder.NativeBuilder.Environment.ApplicationName);
+                Assert.Equal(options.EnvironmentName, builder.NativeBuilder.Environment.EnvironmentName);
+                Assert.Equal(directory.FullName, builder.NativeBuilder.Environment.ContentRootPath);
+                Assert.Equal(webRoot, builder.NativeBuilder.Environment.WebRootPath);
+                Assert.Equal("command", builder.NativeBuilder.Configuration["Example"]);
+                if (mode == "web")
+                {
+                    builder.NativeBuilder.WebHost.UseTestServer();
+                    builder.NativeBuilder.Services.AddHostedService<StopOnStart>();
+                }
+                else
+                    ConfigureMigration(builder, connectionString);
+            });
+            Assert.Equal(0, result);
+            Assert.True(configured);
+            if (mode != "web")
+            {
+                await using var sql = connection.CreateCommand();
+                sql.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'native_items'";
+                Assert.Equal(mode == "migrate" ? 1L : 0L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task Commands_OptionsEnvironment_OverridesHostArguments()
+    {
+        var options = new ApplicationOptions(["migrate", "--", "--environment", "ArgumentEnvironment"])
+        {
+            EnvironmentName = "OptionsEnvironment",
+        };
+        var configured = false;
+        var result = await Application.RunAsync(options, builder =>
+        {
+            configured = true;
+            Assert.Equal("OptionsEnvironment", builder.NativeBuilder.Environment.EnvironmentName);
+            Assert.Equal("ArgumentEnvironment", builder.NativeBuilder.Configuration["environment"]);
+            builder.WithDatabase<DatabaseRegistrationTests.TestContext>(settings => settings.UseInMemoryDatabase("commands"));
+        });
+        Assert.True(configured);
+        Assert.NotEqual(0, result);
     }
 
     [Theory]
@@ -56,7 +132,7 @@ public class DatabaseCommandTests
     {
         var configured = false;
         var arguments = option.Length == 0 ? new[] { command } : [command, option];
-        var exitCode = await Application.ConfigureCommands(arguments, _ => configured = true).RunAsync();
+        var exitCode = await Application.RunAsync(arguments, _ => configured = true);
         Assert.NotEqual(0, exitCode);
         Assert.False(configured);
     }
@@ -65,7 +141,7 @@ public class DatabaseCommandTests
     public async Task Commands_Help_DoesNotConfigureHost()
     {
         var configured = false;
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate", "--help"], _ => configured = true).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate", "--help"], _ => configured = true));
         Assert.False(configured);
     }
 
@@ -74,12 +150,12 @@ public class DatabaseCommandTests
     {
         string? environment = null;
         string? value = null;
-        var result = await Application.ConfigureCommands(["migrate", "--", "--environment", "Development", "Example=command"], builder =>
+        var result = await Application.RunAsync(["migrate", "--", "--environment", "Development", "Example=command"], builder =>
         {
             environment = builder.NativeBuilder.Environment.EnvironmentName;
             value = builder.NativeBuilder.Configuration["Example"];
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(options => options.UseInMemoryDatabase("commands"));
-        }).RunAsync();
+        });
         Assert.Equal("Development", environment);
         Assert.Equal("command", value);
         Assert.NotEqual(0, result);
@@ -96,11 +172,11 @@ public class DatabaseCommandTests
         await sql.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var probe = new LifetimeProbe();
 
-        var exitCode = await Application.ConfigureCommands(["migrate"], builder =>
+        var exitCode = await Application.RunAsync(["migrate"], builder =>
         {
             ConfigureMigration(builder, connectionString, onDispose: probe.MarkDisposed);
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(probe);
-        }).RunAsync();
+        });
 
         Assert.NotEqual(0, exitCode);
         Assert.False(probe.Started);
@@ -114,13 +190,13 @@ public class DatabaseCommandTests
     {
         string? urls = null;
         string? value = null;
-        var result = await Application.ConfigureCommands(["--urls", "http://localhost:5001", "Example=web"], builder =>
+        var result = await Application.RunAsync(["--urls", "http://localhost:5001", "Example=web"], builder =>
         {
             urls = builder.NativeBuilder.Configuration["urls"];
             value = builder.NativeBuilder.Configuration["Example"];
             builder.NativeBuilder.WebHost.UseTestServer();
             builder.NativeBuilder.Services.AddHostedService<StopOnStart>();
-        }).RunAsync();
+        });
         Assert.Equal(0, result);
         Assert.Equal("http://localhost:5001", urls);
         Assert.Equal("web", value);
@@ -148,18 +224,18 @@ public class DatabaseCommandTests
                 }));
         }
 
-        Assert.Equal(0, await Application.ConfigureCommands([], Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync([], Configure));
         Assert.Equal(enabled, sawTableAtStartup);
         await using var command = connection.CreateCommand();
         if (enabled)
         {
             command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
             Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], Configure).RunAsync());
+            Assert.Equal(0, await Application.RunAsync(["migrate:rollback"], Configure));
             command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'native_items'";
             Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         }
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate"], Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate"], Configure));
         command.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261208001";
         Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
@@ -174,14 +250,14 @@ public class DatabaseCommandTests
         sql.CommandText = "CREATE TABLE native_items (id INTEGER PRIMARY KEY)";
         await sql.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var started = false;
-        var app = Application.ConfigureCommands([], builder =>
+        Task<int> Run() => Application.RunAsync([], builder =>
         {
             ConfigureMigration(builder, connectionString, startup: true, onDispose: () => throw new InvalidOperationException("Cleanup failed."));
             builder.NativeBuilder.WebHost.UseTestServer();
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
-        var error = await Assert.ThrowsAsync<AggregateException>(() => app.RunAsync());
+        var error = await Assert.ThrowsAsync<AggregateException>(Run);
         Assert.Equal(2, error.InnerExceptions.Count);
         Assert.IsType<SqliteException>(error.InnerExceptions[0].InnerException);
         Assert.Equal("Cleanup failed.", Assert.IsType<InvalidOperationException>(error.InnerExceptions[1]).Message);
@@ -193,7 +269,7 @@ public class DatabaseCommandTests
     {
         var disposed = false;
         var started = false;
-        var app = Application.ConfigureCommands([], builder =>
+        Task<int> Run() => Application.RunAsync([], builder =>
         {
             ConfigureMigration(builder, "Data Source=:memory:", startup: true,
                 onUp: () => throw new OperationCanceledException(), onDispose: () => disposed = true);
@@ -201,7 +277,7 @@ public class DatabaseCommandTests
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.RunAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Run);
         Assert.True(disposed);
         Assert.False(started);
     }
@@ -211,7 +287,7 @@ public class DatabaseCommandTests
     {
         var resolved = false;
         var started = false;
-        var app = Application.ConfigureCommands([], builder =>
+        Task<int> Run() => Application.RunAsync([], builder =>
         {
             ConfigureMigration(builder, "Data Source=:memory:", startup: true);
             builder.NativeBuilder.WebHost.UseTestServer();
@@ -225,7 +301,7 @@ public class DatabaseCommandTests
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.RunAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Run);
         Assert.False(resolved);
         Assert.False(started);
     }
@@ -238,7 +314,7 @@ public class DatabaseCommandTests
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         var disposed = false;
         var started = false;
-        var app = Application.ConfigureCommands([], builder =>
+        Task<int> Run() => Application.RunAsync([], builder =>
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
                 options => options.UseSqlite(connectionString),
@@ -253,7 +329,7 @@ public class DatabaseCommandTests
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.RunAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Run);
         Assert.True(disposed);
         Assert.False(started);
         await using var sql = connection.CreateCommand();
@@ -269,7 +345,7 @@ public class DatabaseCommandTests
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         var disposed = false;
         var started = false;
-        var app = Application.ConfigureCommands([], builder =>
+        Task<int> Run() => Application.RunAsync([], builder =>
         {
             ConfigureMigration(builder, connectionString, startup: true);
             builder.NativeBuilder.WebHost.UseTestServer();
@@ -285,7 +361,7 @@ public class DatabaseCommandTests
             builder.NativeBuilder.Services.AddSingleton<IHostedService>(provider =>
                 new CheckOnStart(provider.GetRequiredService<IHostApplicationLifetime>(), () => started = true));
         });
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.RunAsync());
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(Run);
         Assert.True(disposed);
         Assert.False(started);
         await using var sql = connection.CreateCommand();
@@ -319,7 +395,7 @@ public class DatabaseCommandTests
         await using var sql = connection.CreateCommand();
         sql.CommandText = "CREATE TABLE native_items (id INTEGER PRIMARY KEY)";
         await sql.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        var command = Application.ConfigureCommands(["migrate"], builder =>
+        var command = new CommandDispatcher(new ApplicationOptions(["migrate"]), builder =>
         {
             ConfigureMigration(builder, connectionString, onDispose: () => throw new InvalidOperationException("Cleanup failed."));
         });

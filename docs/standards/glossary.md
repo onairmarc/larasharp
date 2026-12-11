@@ -4,6 +4,7 @@
 
 - **Laravel for C#** — a C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
+- **Application options** — typed native host startup settings passed to `Application.Configure`.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
 - **Migration provider adapter** — an `IMigrationProvider` implementation that registers a matching native database processor and generator and parameter syntax.

@@ -48,7 +48,7 @@ public class MigrationRollbackSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var complete = NativeMigrationServices.Create(connectionString, typeof(FirstMigration), typeof(SecondMigration));
         await complete.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
-        var command = Application.ConfigureCommands(["migrate:rollback"], builder =>
+        var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(["migrate:rollback"]), builder =>
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(options => options.UseSqlite(connectionString));
             NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(FirstMigration));
@@ -62,12 +62,12 @@ public class MigrationRollbackSafetyTests
         sql.CommandText = "SELECT COUNT(*) FROM VersionInfo";
         Assert.Equal(2L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
 
-        var retry = Application.ConfigureCommands(["migrate:rollback"], builder =>
+        var retry = Application.RunAsync(["migrate:rollback"], builder =>
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(options => options.UseSqlite(connectionString));
             NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(FirstMigration), typeof(SecondMigration));
         });
-        Assert.Equal(0, await retry.RunAsync());
+        Assert.Equal(0, await retry);
         sql.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'safety_second'";
         Assert.Equal(0L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         sql.CommandText = "SELECT COUNT(*) FROM VersionInfo";

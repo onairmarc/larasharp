@@ -3,10 +3,12 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using Laravel.Routing;
+using Laravel.Tests.TestSupport;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Routing;
@@ -19,22 +21,12 @@ namespace Laravel.Tests;
 
 public class MvcRouteTests
 {
-    // Controllers live in this assembly. Add it explicitly so discovery does not depend on the runner's entry
-    // assembly, which differs between dotnet test and IDE test runners.
-    private static IMvcBuilder AddTestControllers(IServiceCollection services, Action<MvcOptions>? configure = null)
-    {
-        return configure is null
-            ? services.AddControllers()
-            : services.AddControllers(configure)
-        .AddApplicationPart(typeof(MvcRouteTests).Assembly);
-    }
-
     [Fact]
     public async Task TypedRoute_BindsValuesAndHidesUnregisteredActions()
     {
-        var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
+        var builder = Application.Configure(LaravelTestHost.Options()).WithRoutes<MvcRoutes>();
 
-        AddTestControllers(builder.NativeBuilder.Services);
+        builder.NativeBuilder.Services.AddControllers();
         builder.NativeBuilder.WebHost.UseTestServer();
 
         await using var app = (await builder.BuildAsync()).NativeApp;
@@ -168,14 +160,16 @@ public class MvcRouteTests
     }
 
     [Fact]
-    public async Task EarlyDiscovery_UsesNativeMvcServices()
+    public async Task EarlyDiscovery_DiscoversAttributedController()
     {
-        var builder = Application.Configure([]).WithRoutes<DiscoveryRoutes>();
-        AddTestControllers(builder.NativeBuilder.Services);
+        var builder = Application.Configure(LaravelTestHost.Options()).WithRoutes<DiscoveryRoutes>();
+        builder.NativeBuilder.Services.AddControllers();
 
         await using var app = (await builder.BuildAsync()).NativeApp;
 
-        Assert.NotNull(app.Services.GetRequiredService<IActionDescriptorCollectionProvider>().ActionDescriptors);
+        var descriptors = app.Services.GetServices<IRouteDefinition>().OfType<DiscoveryRoutes>().Single().Descriptors;
+        Assert.Contains(descriptors.Items.OfType<ControllerActionDescriptor>(),
+            descriptor => descriptor.ControllerTypeInfo.AsType() == typeof(AttributedController));
     }
 
     [Theory]
@@ -213,8 +207,8 @@ public class MvcRouteTests
     [Fact]
     public async Task Build_AlteredMvcModel_DoesNotBlockNativeRouting()
     {
-        var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
-        AddTestControllers(builder.NativeBuilder.Services,
+        var builder = Application.Configure(LaravelTestHost.Options()).WithRoutes<MvcRoutes>();
+        builder.NativeBuilder.Services.AddControllers(
             options => options.Conventions.Add(new ChangeRouteConvention()));
 
         await using var app = (await builder.BuildAsync()).NativeApp;
@@ -226,8 +220,8 @@ public class MvcRouteTests
     [Fact]
     public async Task Build_MvcConvention_DoesNotBlockNativeRouting()
     {
-        var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
-        AddTestControllers(builder.NativeBuilder.Services,
+        var builder = Application.Configure(LaravelTestHost.Options()).WithRoutes<MvcRoutes>();
+        builder.NativeBuilder.Services.AddControllers(
             options => options.Conventions.Add(new SuppressMatchingConvention()));
 
         await using var app = (await builder.BuildAsync()).NativeApp;
@@ -301,8 +295,10 @@ public class MvcRouteTests
     {
         public DiscoveryRoutes(IActionDescriptorCollectionProvider descriptors)
         {
-            _ = descriptors.ActionDescriptors;
+            Descriptors = descriptors.ActionDescriptors;
         }
+
+        public ActionDescriptorCollection Descriptors { get; }
 
         public void Map(Router routes)
         {
@@ -385,36 +381,10 @@ public class MvcRouteTests
     }
 }
 
-public sealed class ValuesController
-{
-    [TestActionMetadata]
-    public IResult Show([FromRoute(Name = "id")] int value) => Results.Text(value.ToString(CultureInfo.InvariantCulture));
-
-    public IResult Show(string value) => Results.Text("text:" + value);
-
-    public IResult Hidden() => Results.Text("hidden");
-
-    [NonAction]
-    public IResult NotAnAction() => Results.Ok();
-
-    public IResult Optional(int id = 7) => Results.Text(id.ToString(CultureInfo.InvariantCulture));
-
-    public IResult Body([FromBody] BodyInput input) => Results.Ok(input);
-
-    public Task<IResult> Async(int id) => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture)));
-
-    public void NoContentAction()
-    {
-    }
-}
-
 public sealed class TestFilterAttribute : ActionFilterAttribute
 {
     public override void OnActionExecuting(ActionExecutingContext context) => context.HttpContext.Response.Headers["X-Filtered"] = "yes";
 }
-
-[AttributeUsage(AttributeTargets.Method)]
-public sealed class TestActionMetadataAttribute : Attribute;
 
 public sealed class BodyInput
 {
@@ -428,17 +398,4 @@ public sealed class AttributedController : ControllerBase
 {
     [HttpGet]
     public IActionResult Show() => Ok();
-}
-
-[MethodConstraint]
-public sealed class ConstrainedController : ControllerBase
-{
-    public IActionResult Show() => Ok();
-}
-
-[AttributeUsage(AttributeTargets.Class)]
-public sealed class MethodConstraintAttribute : Attribute, IHttpMethodMetadata
-{
-    public bool AcceptCorsPreflight => false;
-    public IReadOnlyList<string> HttpMethods => ["POST"];
 }

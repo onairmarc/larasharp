@@ -2,6 +2,7 @@ using Laravel.ExamplePackage;
 using Laravel.ExamplePackage.Database.Migrations;
 using Laravel.Database;
 using Laravel.Database.Internal;
+using Laravel.Foundation;
 using Laravel.Tests.TestSupport;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Configuration;
@@ -10,6 +11,7 @@ using Xunit;
 
 namespace Laravel.Tests;
 
+[Collection("Console error")]
 public class PublishMigrationCommandTests
 {
     private const string PackageMigrationSource = """
@@ -22,6 +24,48 @@ public class PublishMigrationCommandTests
             public override void Down(MigrationOperations operations) { }
         }
         """;
+
+    [Fact]
+    public async Task Publish_Options_ReachPublicationHost()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var project = directory.FullName;
+            var webRoot = Path.Combine(project, "wwwroot");
+            Directory.CreateDirectory(webRoot);
+            await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+            var options = new ApplicationOptions(
+                ["migrate:publish", "--package", "laravel.examplepackage", "--project", project, "--", "Example=command"])
+            {
+                ApplicationName = typeof(PublishMigrationCommandTests).Assembly.GetName().Name,
+                EnvironmentName = "OptionsEnvironment",
+                ContentRootPath = project,
+                WebRootPath = webRoot,
+            };
+            var configured = false;
+            var result = await Application.RunAsync(options, builder =>
+            {
+                configured = true;
+                Assert.Equal(options.ApplicationName, builder.NativeBuilder.Environment.ApplicationName);
+                Assert.Equal(options.EnvironmentName, builder.NativeBuilder.Environment.EnvironmentName);
+                Assert.Equal(project, builder.NativeBuilder.Environment.ContentRootPath);
+                Assert.Equal(webRoot, builder.NativeBuilder.Environment.WebRootPath);
+                Assert.Equal("command", builder.NativeBuilder.Configuration["Example"]);
+                Assert.Null(builder.NativeBuilder.Configuration["package"]);
+                Assert.Null(builder.NativeBuilder.Configuration["project"]);
+                builder.WithProvider<ExamplePackageServiceProvider>();
+            });
+            Assert.True(configured);
+            Assert.Equal(0, result);
+            Assert.Single(Directory.GetFiles(Path.Combine(project, "Database", "Migrations"), "*_CreatePackageWidgets.cs"));
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
     [Fact]
     public async Task Publish_RegisteredPackage_CopiesResourceAndSkipsExistingFile()
     {
@@ -154,6 +198,43 @@ public class PublishMigrationCommandTests
 
         Assert.NotEqual(0, await command.RunAsync());
         Assert.Same(error, command.Error);
+    }
+
+    [Fact]
+    public async Task Publish_EmptyPackage_ReportsValidationFailureWithoutConfiguring()
+    {
+        using var output = new StringWriter();
+        var configured = false;
+        var command = new CommandDispatcher(
+            new ApplicationOptions(["migrate:publish", "--package", "", "--project", "project"]),
+            _ => configured = true, output);
+
+        Assert.NotEqual(0, await command.RunAsync());
+        Assert.False(configured);
+        Assert.Contains("validation failed: ArgumentException", output.ToString());
+    }
+
+    [Fact]
+    public async Task Publish_PublicStartup_ReportsConfigurationFailure()
+    {
+        var original = Console.Error;
+        using var output = new StringWriter();
+        try
+        {
+            Console.SetError(output);
+            var result = await Application.RunAsync(
+                ["migrate:publish", "--package", "package", "--project", "project"],
+                _ => throw new InvalidOperationException("private-configuration-error"));
+            Assert.NotEqual(0, result);
+            Assert.Contains("inspect the reported paths for incomplete files before retrying", output.ToString());
+            Assert.Contains("configuration", output.ToString());
+            Assert.Contains(nameof(InvalidOperationException), output.ToString());
+            Assert.DoesNotContain("private-configuration-error", output.ToString());
+        }
+        finally
+        {
+            Console.SetError(original);
+        }
     }
 
     [Fact]

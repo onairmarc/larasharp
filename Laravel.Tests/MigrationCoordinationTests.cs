@@ -181,7 +181,7 @@ public class MigrationCoordinationTests
     {
         var provider = new TestProvider();
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        var app = Application.RunAsync(startup ? [] : ["migrate"], builder =>
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
                 options => options.UseSqlite(connectionString),
@@ -200,7 +200,7 @@ public class MigrationCoordinationTests
                 builder.NativeBuilder.Services.AddHostedService<StopOnStart>();
             }
         });
-        Assert.Equal(0, await app.RunAsync());
+        Assert.Equal(0, await app);
         Assert.Equal(1, provider.Attempts);
         Assert.Equal(1, provider.Disposals);
     }

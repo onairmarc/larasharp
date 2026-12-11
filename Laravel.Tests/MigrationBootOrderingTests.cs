@@ -17,7 +17,7 @@ public class MigrationBootOrderingTests
     public async Task CommandAndStartup_BootBeforeMigration(bool startup)
     {
         var probe = new MigrationBootProbe();
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        var app = Application.RunAsync(startup ? [] : ["migrate"], builder =>
         {
             builder.NativeBuilder.Services.AddSingleton(probe);
             builder.NativeBuilder.Services.AddSingleton<MigrationBootCleanup>();
@@ -39,7 +39,7 @@ public class MigrationBootOrderingTests
             builder.NativeBuilder.Services.AddHostedService<MigrationBootHostService>();
         });
 
-        Assert.Equal(0, await app.RunAsync());
+        Assert.Equal(0, await app);
         Assert.True(probe.Booted);
         Assert.True(probe.Executed);
         Assert.Equal(startup, probe.Started);
@@ -51,7 +51,7 @@ public class MigrationBootOrderingTests
     public async Task CommandAndStartup_BootAndCleanupFail_DoNotResolveMigration(bool startup)
     {
         var probe = new MigrationBootProbe { FailBoot = true, FailCleanup = true };
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Services.AddSingleton(probe);
             builder.NativeBuilder.Services.AddSingleton<MigrationBootCleanup>();

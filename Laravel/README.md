@@ -14,6 +14,7 @@ called. Mutable index columns, column data types, and system methods retain thei
 | Component           | Source                             | Role                                                     |
 |---------------------|------------------------------------|----------------------------------------------------------|
 | Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes          |
+| Application options | `Foundation/ApplicationOptions.cs` | Defines typed native host startup settings               |
 | Application         | `Application.cs`                   | Wraps the native host                                    |
 | Service provider    | `Foundation/ServiceProvider.cs`    | Defines the explicit registration and boot contract      |
 | Route definitions   | `Routing/RouteDefinitions.cs`      | Defines and registers route classes                      |
@@ -219,15 +220,32 @@ Once build starts, the builder cannot build or select another provider.
 
 ### Application lifecycle
 
+Use `await Application.RunAsync(args, configure)` to select web, `migrate`, `migrate:rollback`, or `migrate:publish` mode before creating a host.
+Pass `new ApplicationOptions(args)` instead of `args` to set `ApplicationName`, `EnvironmentName`, `ContentRootPath`, and `WebRootPath` in every mode.
+Options snapshot their arguments. In command mode, only arguments after the first application-level `--` reach the native host; earlier arguments belong to the
+command. Explicit options determine the native host environment when they conflict with host arguments. Native application configuration can still contain the
+argument value because command-line configuration is added again after host settings. The web root is applied separately after application configuration.
+
+This is a source and binary breaking change: replace `await Application.Configure(args, configure).RunAsync()` or
+`await Application.ConfigureCommands(args, configure).RunAsync()` with `await Application.RunAsync(args, configure)`. Public `CommandApplication` and its `Error`
+property are removed. Startup returns an exit code; migration failures retain their existing logging. Publication failures report the stage and exception type without
+the exception message, followed by the standard-error recovery message. `WithDatabase(..., migrateOnStartup: true)` opts the web host into startup migrations; the default
+remains false.
+
 Await `builder.BuildAsync()` to build the Laravel wrapper. This replaces `Build()` and is a source and binary breaking change. The wrapper
 implements only `IAsyncDisposable`: replace `using` and `Dispose()` with `await using` and `DisposeAsync()`. This lets DI asynchronously
 dispose services, including when provider boot or route mapping fails.
 
 ```csharp
-var builder = Application.Configure(args);
+using Laravel.Foundation;
+
+var builder = Application.Configure(new ApplicationOptions(args) { ApplicationName = "MyApp" });
 await using var app = await builder.BuildAsync();
 var nativeApp = app.NativeApp;
 ```
+
+`Args` contains the raw command line. Unset host settings use native defaults. `ApplicationName` controls native MVC application-part discovery when the entry
+assembly differs from the application assembly; set it before registering MVC services.
 
 Use `app.NativeApp` for native ASP.NET Core APIs. When calling `app.RunAsync()`, the native run loop owns disposal after it starts, including
 when startup fails. If synchronous URL setup fails before the run loop starts, the caller owns disposal and must await `app.DisposeAsync()`.

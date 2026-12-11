@@ -247,7 +247,7 @@ public class OwnedMigrationSafetyTests
         command.CommandText = "CREATE TABLE owned_items (id INTEGER)";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         using var logs = new MigrationLogCapture();
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Logging.ClearProviders();
             builder.NativeBuilder.Logging.AddProvider(logs);
@@ -395,7 +395,7 @@ public class OwnedMigrationSafetyTests
             "INSERT INTO migration_identities VALUES (20261208001, 'application', 'other')";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         using var logs = new MigrationLogCapture();
-        var app = Application.ConfigureCommands(startup ? [] : ["migrate"], builder =>
+        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Logging.ClearProviders();
             builder.NativeBuilder.Logging.AddProvider(logs);
@@ -573,7 +573,8 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var complete = await Build(connectionString, true);
         await complete.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
-        var command = Application.ConfigureCommands(["migrate:rollback"], builder => Configure(builder, connectionString, false));
+        var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(["migrate:rollback"]),
+            builder => Configure(builder, connectionString, false));
 
         Assert.NotEqual(0, await command.RunAsync());
         Assert.Contains("20261208002", Assert.IsType<InvalidOperationException>(command.Error).Message);
@@ -583,8 +584,8 @@ public class OwnedMigrationSafetyTests
         sql.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('owned_items', 'owned_second')";
         Assert.Equal(2L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
 
-        var retry = Application.ConfigureCommands(["migrate:rollback"], builder => Configure(builder, connectionString, true));
-        Assert.Equal(0, await retry.RunAsync());
+        var retry = Application.RunAsync(["migrate:rollback"], builder => Configure(builder, connectionString, true));
+        Assert.Equal(0, await retry);
         Assert.Equal(1L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 

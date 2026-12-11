@@ -1,3 +1,4 @@
+using Laravel.Foundation;
 using Laravel.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,75 @@ namespace Laravel.Tests;
 
 public class ApplicationTests
 {
+    [Fact]
+    public async Task Configure_Options_ApplyHostSettings()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var webRoot = Path.Combine(directory.FullName, "wwwroot");
+            Directory.CreateDirectory(webRoot);
+            var builder = Application.Configure(new ApplicationOptions([])
+            {
+                ApplicationName = "TestApplication",
+                EnvironmentName = "TestEnvironment",
+                ContentRootPath = directory.FullName,
+                WebRootPath = webRoot,
+            });
+
+            Assert.Equal("TestApplication", builder.NativeBuilder.Environment.ApplicationName);
+            Assert.Equal("TestEnvironment", builder.NativeBuilder.Environment.EnvironmentName);
+            Assert.Equal(Path.GetFullPath(directory.FullName), builder.NativeBuilder.Environment.ContentRootPath);
+            Assert.Equal(Path.GetFullPath(webRoot), builder.NativeBuilder.Environment.WebRootPath);
+            await using var app = await builder.BuildAsync();
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task Configure_OptionsArguments_ReachNativeConfiguration()
+    {
+        var args = new[] { "--example=value" };
+        var options = new ApplicationOptions(args);
+        args[0] = "--example=changed";
+        await using var app = await Application.Configure(options).BuildAsync();
+
+        Assert.Equal("--example=value", options.Args[0]);
+        Assert.False(options.Args is string[]);
+        var collection = Assert.IsAssignableFrom<IList<string>>(options.Args);
+        Assert.Throws<NotSupportedException>(() => collection[0] = "--example=changed");
+        Assert.Equal("value", app.NativeApp.Configuration["example"]);
+    }
+
+    [Fact]
+    public void Run_NullInputs_ThrowBeforeConfiguringHost()
+    {
+        var configured = false;
+        Assert.Throws<ArgumentNullException>(() => { _ = Application.RunAsync((string[])null!, _ => configured = true); });
+        Assert.Throws<ArgumentNullException>(() => { _ = Application.RunAsync((ApplicationOptions)null!, _ => configured = true); });
+        Assert.Throws<ArgumentNullException>(() => { _ = Application.RunAsync(Array.Empty<string>(), null!); });
+        Assert.Throws<ArgumentNullException>(() => { _ = Application.RunAsync(new ApplicationOptions([]), null!); });
+        Assert.False(configured);
+    }
+
+    [Fact]
+    public void ApplicationOptions_NullArguments_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => new ApplicationOptions(null!));
+
+    [Fact]
+    public void Configure_NullOptions_Throws() =>
+        Assert.Throws<ArgumentNullException>(() => Application.Configure((ApplicationOptions)null!));
+
+    [Fact]
+    public async Task Configure_NullArguments_UsesEmptyArguments()
+    {
+        await using var app = await Application.Configure((string[])null!).BuildAsync();
+        Assert.NotNull(app.NativeApp);
+    }
+
     [Fact]
     public async Task Application_DisposeAsync_DisposesNativeHost()
     {

@@ -17,7 +17,7 @@ public class OrderedMigrationCommandTests
         var options = new MigrationLockOptions("ordered:migrations", TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(1));
         var configuration = new OrderedMigrationConfiguration(connectionString, probe, options);
 
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate"], configuration.Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate"], configuration.Configure));
         Assert.Equal(["application up", "published up"], probe.Calls);
         Assert.True(probe.IdentityChecks > 0);
         Assert.False(probe.Held);
@@ -28,9 +28,9 @@ public class OrderedMigrationCommandTests
 
         var checksBeforeRollback = probe.IdentityChecks;
         configuration.IncludePendingMigration = true;
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], configuration.Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate:rollback"], configuration.Configure));
         Assert.True(probe.IdentityChecks > checksBeforeRollback);
-        Assert.Equal(0, await Application.ConfigureCommands(["migrate:rollback"], configuration.Configure).RunAsync());
+        Assert.Equal(0, await Application.RunAsync(["migrate:rollback"], configuration.Configure));
         Assert.Equal(["application up", "published up", "published down", "application down"], probe.Calls);
         Assert.False(probe.Held);
         sql.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('ordered_application', 'ordered_published')";

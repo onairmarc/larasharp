@@ -30,7 +30,7 @@ public class PublishedMigrationTests
                 });
             await using var app = await builder.BuildAsync();
             await app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
-            var command = Application.ConfigureCommands(
+            var command = Application.RunAsync(
                 ["migrate:publish", "--package", "laravel.examplepackage", "--project", project], configured =>
                 {
                     configured.WithProvider<ExamplePackageServiceProvider>();
@@ -43,7 +43,7 @@ public class PublishedMigrationTests
                         });
                 });
 
-            Assert.Equal(0, await command.RunAsync());
+            Assert.Equal(0, await command);
 
             await using var sql = anchor.CreateCommand();
             sql.CommandText = "SELECT COUNT(*) FROM migrations";
