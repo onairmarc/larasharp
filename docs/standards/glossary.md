@@ -9,7 +9,7 @@
 - **Migration provider adapter** — an `IMigrationProvider` implementation that registers a matching native database processor and generator and parameter syntax.
 - **Migration identity** — the stable origin and migration ID reserved for a numeric migration version, retained even after rollback.
 - **Published migration** — a public application class marked `[PublishedMigration<T>]` that replaces package migration `T`. Publication writes it to
-  `Database/Migrations/Packages/<package-id>/{timestamp}_{ClassName}.cs`. Unreplaced package migrations run directly.
+  `Database/Migrations/{timestamp}_{ClassName}.cs` in the application's `Database.Migrations` namespace. Unreplaced package migrations run directly.
 - **Migration history** — FluentMigrator's numeric version record in `migrations`, separate from Laravel PHP history and old `VersionInfo` tables.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,

@@ -17,7 +17,8 @@ public class PublishMigrationCommandTests
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
         Directory.CreateDirectory(project);
-        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"),
+            "<Project><PropertyGroup><RootNamespace>ExampleApp</RootNamespace></PropertyGroup></Project>", TestContext.Current.CancellationToken);
         try
         {
             var args = new[] { "migrate:publish", "--package", "laravel.examplepackage", "--project", project };
@@ -25,10 +26,12 @@ public class PublishMigrationCommandTests
 
             var result = await command.RunAsync();
             Assert.True(result == 0, command.Error?.ToString());
-            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "laravel.examplepackage");
+            var directory = Path.Combine(project, "Database", "Migrations");
             var output = Directory.GetFiles(directory, "*_CreatePackageWidgets.cs").Single();
             var source = await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken);
             Assert.Contains("[PublishedMigration<Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets>]", source);
+            Assert.Contains("namespace ExampleApp.Database.Migrations;", source);
+            Assert.Contains("class CreatePackageWidgets", source);
             Assert.DoesNotContain("20261211002", source);
             var compilation = ServiceRegistryCompilation.Generate(source).Compilation;
             Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
@@ -244,7 +247,7 @@ public class PublishMigrationCommandTests
     public async Task Publish_SymbolicLinkTarget_RejectsWithoutOverwriting(bool dangling)
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
-        var directory = Path.Combine(project, "Database", "Migrations", "Packages", "laravel.examplepackage");
+        var directory = Path.Combine(project, "Database", "Migrations");
         Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
@@ -258,7 +261,7 @@ public class PublishMigrationCommandTests
             services.AddPackageMigrations(typeof(CreatePackageWidgets));
             services.AddPackageMigrationSources("laravel.examplepackage",
                 new MigrationSource(20261211002, "create-package-widgets", typeof(CreatePackageWidgets).Assembly,
-                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
+                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
                 services, "laravel.examplepackage", project,
@@ -294,7 +297,7 @@ public class PublishMigrationCommandTests
             });
 
             Assert.Equal(0, await command.RunAsync());
-            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
+            var directory = Path.Combine(project, "Database", "Migrations");
             Assert.Equal("first source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211001_PackagePublishedItems.cs"), TestContext.Current.CancellationToken));
             Assert.Equal("second source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211003_PackagePublishedOther.cs"), TestContext.Current.CancellationToken));
         }
@@ -335,7 +338,7 @@ public class PublishMigrationCommandTests
     public async Task Publish_ExistingOutput_OnlySkipsRegularFile()
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
-        var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
+        var directory = Path.Combine(project, "Database", "Migrations");
         Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try

@@ -14,7 +14,7 @@ public sealed class ExamplePackageServiceProvider : ServiceProvider
         builder.NativeBuilder.Services.AddPackageMigrations(typeof(CreatePackageWidgets));
         builder.NativeBuilder.Services.AddPackageMigrationSources("laravel.examplepackage",
             new MigrationSource(20261211002, "create-package-widgets", typeof(CreatePackageWidgets).Assembly,
-                "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
+                "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
         builder.WithRoutes<PackageRoutes>(prefix: "/example-package");
     }
 }

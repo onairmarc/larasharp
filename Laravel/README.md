@@ -86,11 +86,12 @@ Packages register migration types and embedded source descriptors in their provi
 lowercase; use the original explicit ID if the assembly is renamed. The application opts in with `WithProvider<T>()`. Publication calls `Register`, not `Boot`,
 and does not build or start the host. Run `migrate:publish --package <package-id> --project <project-directory>`, then rebuild with the published files included
 in the application migration assembly. Application and package migrations live in `Database/Migrations`. Publication writes each package migration to
-`Database/Migrations/Packages/<package-id>/{timestamp}_{ClassName}.cs`, stamps the version to the current UTC time, and annotates the class with
-`[PublishedMigration<T>]`. A selected published class replaces `T`. Package classes that are not replaced run directly. Migration classes must be public.
+`Database/Migrations/{timestamp}_{ClassName}.cs`, stamps the version to the current UTC time, and annotates the class with
+`[PublishedMigration<T>]`. The published namespace is `{RootNamespace}.Database.Migrations`, using the project file name when `RootNamespace` is not set.
+A selected published class replaces `T`. Package classes that are not replaced run directly. Migration classes must be public.
 Projects with default compile items disabled must include them explicitly.
 
-Publication skips a package migration when `Database/Migrations/Packages/<package-id>` already contains `[PublishedMigration<T>]` for that class.
+Publication skips a package migration when `Database/Migrations` already contains `[PublishedMigration<T>]` for that class.
 Other outputs skip an existing file at the destination path. If it fails, the command writes "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying." to standard error and returns exit code 1. That sentence is the command result, not an unhandled crash. Tests that expect this failure capture the sentence, so a passing `dotnet test` run does not print it. Inspect every reported created path and remove unwanted partial output manually before retrying; the command never
 cleans up outputs. Review published `Down` methods against the deployed schema. Do not change the effects of an applied migration; add a new migration instead.
 

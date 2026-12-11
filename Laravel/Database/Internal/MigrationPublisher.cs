@@ -39,7 +39,8 @@ internal static class MigrationPublisher
             .SingleOrDefault(item => item?.PackageId == packageId)
             ?? throw new InvalidOperationException("The selected package has no migration sources.");
 
-        var directory = Path.Combine(project, "Database", "Migrations", "Packages", packageId);
+        var projectNamespace = ProjectNamespace(project);
+        var directory = Path.Combine(project, "Database", "Migrations");
         CheckPath(directory);
         var packageTypes = package.MigrationTypes
             .Select(type => (Type: type, Metadata: type.GetCustomAttribute<MigrationVersionAttribute>()))
@@ -87,7 +88,7 @@ internal static class MigrationPublisher
                 stamp = stamp.AddSeconds(1);
                 var version = long.Parse(stamp.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
                 path = Path.Combine(directory, $"{version}_{name}.cs");
-                bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, version, source.MigrationId));
+                bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, projectNamespace, version, source.MigrationId));
             }
 
             CheckPath(path);
@@ -101,8 +102,6 @@ internal static class MigrationPublisher
             var directories = new[]
             {
                 Path.Combine(project, "Database"),
-                Path.Combine(project, "Database", "Migrations"),
-                Path.Combine(project, "Database", "Migrations", "Packages"),
                 directory
             };
 
@@ -202,18 +201,71 @@ internal static class MigrationPublisher
         source.Contains("[TimestampedMigration", StringComparison.Ordinal) ||
         source.Contains("[PublishedMigration", StringComparison.Ordinal);
 
-    private static string Rewrite(string source, Type packageType, long version, string migrationId)
+    private static readonly Regex NamespaceDeclaration = new(
+        @"^namespace\s+[A-Za-z0-9_.]+\s*;", RegexOptions.CultureInvariant | RegexOptions.Multiline);
+
+    private static string ProjectNamespace(string projectDirectory)
+    {
+        var projects = Directory.EnumerateFiles(projectDirectory, "*.csproj", SearchOption.TopDirectoryOnly).ToArray();
+        if (projects.Length != 1)
+            throw new InvalidOperationException("The project directory must contain one .csproj file.");
+
+        var root = ReadRootNamespace(projects[0]) ?? ReadInheritedRootNamespace(projectDirectory)
+            ?? Path.GetFileNameWithoutExtension(projects[0]);
+        if (!IsValidNamespace(root))
+            throw new InvalidOperationException($"Project namespace '{root}' is not a valid C# namespace.");
+
+        return root;
+    }
+
+    private static string? ReadInheritedRootNamespace(string projectDirectory)
+    {
+        var directory = Path.GetDirectoryName(projectDirectory);
+        while (!string.IsNullOrEmpty(directory))
+        {
+            var props = Path.Combine(directory, "Directory.Build.props");
+            var root = File.Exists(props) ? ReadRootNamespace(props) : null;
+            if (root is not null)
+                return root;
+
+            directory = Path.GetDirectoryName(directory);
+        }
+
+        return null;
+    }
+
+    private static string? ReadRootNamespace(string path)
+    {
+        var match = Regex.Match(File.ReadAllText(path), @"<RootNamespace>\s*([^<]+?)\s*</RootNamespace>", RegexOptions.CultureInvariant);
+        if (!match.Success)
+            return null;
+
+        var value = match.Groups[1].Value.Trim();
+        return value.Contains('$') ? null : value;
+    }
+
+    private static bool IsValidNamespace(string name)
+    {
+        var parts = name.Split('.');
+        return parts.Length > 0 && parts.All(part =>
+            part.Length > 0 && (char.IsAsciiLetter(part[0]) || part[0] == '_') &&
+            part.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'));
+    }
+
+    private static string Rewrite(string source, Type packageType, string projectNamespace, long version, string migrationId)
     {
         var attribute = $"[PublishedMigration<{AttributeTypeName(packageType)}>]";
         var versionAttribute = $"[MigrationVersion({version.ToString(CultureInfo.InvariantCulture)}, \"{migrationId}\")]";
-        var rewritten = PublishedAttribute.Replace(source, attribute);
+        var rewritten = NamespaceDeclaration.Replace(source, $"namespace {PublishedNamespace(projectNamespace)};", 1);
+        rewritten = PublishedAttribute.Replace(rewritten, attribute);
         if (!rewritten.Contains(attribute, StringComparison.Ordinal))
         {
-            var classAt = rewritten.IndexOf("class ", StringComparison.Ordinal);
-            if (classAt < 0)
+            var classDeclaration = Regex.Match(rewritten, @"^[ \t]*((?:public|internal|private|protected|sealed|abstract|static|partial)\s+)*class\s+",
+                RegexOptions.CultureInvariant | RegexOptions.Multiline);
+            if (!classDeclaration.Success)
                 throw new InvalidOperationException("Migration source has no class declaration.");
 
-            rewritten = rewritten.Insert(classAt, attribute + Environment.NewLine);
+            rewritten = rewritten.Insert(classDeclaration.Index, attribute + Environment.NewLine);
         }
 
         if (!VersionAttribute.IsMatch(rewritten))
@@ -223,6 +275,8 @@ internal static class MigrationPublisher
             .Replace("internal sealed class ", "public sealed class ", StringComparison.Ordinal)
             .Replace("internal class ", "public class ", StringComparison.Ordinal);
     }
+
+    private static string PublishedNamespace(string projectNamespace) => projectNamespace + ".Database.Migrations";
 
     private static string AttributeTypeName(Type type) =>
         type.DeclaringType is { } parent ? AttributeTypeName(parent) + "." + type.Name : type.FullName ?? type.Name;
