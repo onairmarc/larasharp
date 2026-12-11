@@ -12,7 +12,7 @@ internal sealed class FailingDataGenerator(Exception failure) : SQLiteGenerator
 
 public sealed record DataFailureCallbacks(Exception OperationError, Exception CleanupError, Action OnOperation, Action OnCleanup);
 
-[MigrationVersion(20261210009, "data-generator-failure")]
+[MigrationVersion(20261210009)]
 public sealed class GeneratorFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -24,7 +24,7 @@ public sealed class GeneratorFailureMigration : Migration
     public override void Down(MigrationOperations operations) => operations.Delete.Table("generator_target");
 }
 
-[MigrationVersion(20261210010, "data-operation-cleanup-failure")]
+[MigrationVersion(20261210010)]
 public sealed class DataOperationCleanupFailureMigration(DataFailureCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)
@@ -65,7 +65,7 @@ internal sealed class DataFailureLease : IMigrationLockProvider, IMigrationLockL
     }
 }
 
-[MigrationVersion(20261210011, "data-secret-failure")]
+[MigrationVersion(20261210011)]
 public sealed class SecretCallbackFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)

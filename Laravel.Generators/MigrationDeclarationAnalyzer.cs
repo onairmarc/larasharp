@@ -42,11 +42,6 @@ public sealed class MigrationDeclarationAnalyzer : DiagnosticAnalyzer
         var attributes = symbol.GetAttributes();
         var version = attributes.FirstOrDefault(attribute => IsVersion(attribute.AttributeClass));
         var publication = attributes.FirstOrDefault(attribute => IsPublished(attribute.AttributeClass));
-        var versionType = version?.AttributeClass?.ToDisplayString();
-        var knownVersion = versionType is "Laravel.Database.MigrationVersionAttribute" or "Laravel.Database.TimestampedMigrationAttribute";
-        var id = knownVersion ? version!.ConstructorArguments.LastOrDefault().Value as string : null;
-        if (knownVersion && !ValidId(id))
-            context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "migration ID"));
         if (IsMigration(symbol) && symbol.DeclaredAccessibility != Accessibility.Public)
             context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "visibility"));
         if (publication is null)
@@ -88,8 +83,4 @@ public sealed class MigrationDeclarationAnalyzer : DiagnosticAnalyzer
 
         return false;
     }
-
-    private static bool ValidId(string? value) =>
-        value is { Length: > 0 and <= 200 } &&
-        value.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_' or '.');
 }

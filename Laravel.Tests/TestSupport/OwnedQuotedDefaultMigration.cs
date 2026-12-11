@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209032, "quoted-owned-default")]
+[MigrationVersion(20261209032)]
 public sealed class OwnedQuotedDefaultMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

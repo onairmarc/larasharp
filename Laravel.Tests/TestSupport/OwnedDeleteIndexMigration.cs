@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209008, "delete-owned-index")]
+[MigrationVersion(20261209008)]
 public sealed class OwnedDeleteIndexMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261210001, "owned-data-operations")]
+[MigrationVersion(20261210001)]
 public sealed class OwnedDataOperationsMigration : Migration
 {
     public override void Up(MigrationOperations operations)

@@ -3,7 +3,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209016, "create-owned-foreign-key")]
+[MigrationVersion(20261209016)]
 public sealed class OwnedCreateForeignKeyMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

@@ -80,7 +80,7 @@ public class DatabaseRegistrationTests
         await coordinator.RollbackAsync(1, Xunit.TestContext.Current.CancellationToken);
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'owned_items'";
         Assert.Equal(0L, await command.ExecuteScalarAsync(Xunit.TestContext.Current.CancellationToken));
-        command.CommandText = "SELECT COUNT(*) FROM migration_identities WHERE version = 20261208001 AND origin = 'application' AND migration_id = 'create-owned-items'";
+        command.CommandText = "SELECT COUNT(*) FROM migration_identities WHERE version = 20261208001 AND origin = 'application' AND migration_id = 'OwnedCreateItems'";
         Assert.Equal(1L, await command.ExecuteScalarAsync(Xunit.TestContext.Current.CancellationToken));
 
         await coordinator.MigrateUpAsync(Xunit.TestContext.Current.CancellationToken);
@@ -90,7 +90,7 @@ public class DatabaseRegistrationTests
 
     [Theory]
     [InlineData("INSERT INTO migration_identities VALUES (20261208001, 'application', 'other')")]
-    [InlineData("INSERT INTO migration_identities VALUES (3, 'application', 'create-owned-items')")]
+    [InlineData("INSERT INTO migration_identities VALUES (3, 'application', 'OwnedCreateItems')")]
     public async Task WithDatabase_ConflictingIdentity_RejectsBeforeSchemaChange(string insert)
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";

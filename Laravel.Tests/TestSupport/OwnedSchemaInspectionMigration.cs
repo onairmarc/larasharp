@@ -11,7 +11,7 @@ public sealed class SchemaInspectionResults
     public bool QueuedTable { get; set; }
 }
 
-[MigrationVersion(20261209004, "inspect-owned-schema")]
+[MigrationVersion(20261209004)]
 public sealed class OwnedSchemaInspectionMigration(SchemaInspectionResults results) : Migration
 {
     public override void Up(MigrationOperations operations)

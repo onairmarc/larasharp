@@ -5,7 +5,7 @@ namespace Laravel.Tests.TestSupport;
 public sealed class ThrowingOwnedConstraintAttribute()
     : FluentMigrator.Runner.Constraints.MigrationConstraintAttribute(_ => throw new InvalidOperationException("constraint failed"));
 
-[MigrationVersion(20261210009, "constraint-failure")]
+[MigrationVersion(20261210009)]
 [ThrowingOwnedConstraint]
 public sealed class ConstraintFailureMigration : Migration
 {
@@ -14,7 +14,7 @@ public sealed class ConstraintFailureMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("constraint_failure");
 }
 
-[MigrationVersion(20261210008, "constrained-owned")]
+[MigrationVersion(20261210008)]
 [FluentMigrator.Runner.Constraints.CurrentVersionMigrationConstraint(20261210001)]
 public sealed class ConstrainedOwnedMigration : Migration
 {
@@ -23,10 +23,10 @@ public sealed class ConstrainedOwnedMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("constrained_owned");
 }
 
-[MigrationVersion(20261210005, "automatic-owned-script")]
+[MigrationVersion(20261210005)]
 public sealed class AutomaticOwnedScript : AutoScriptMigration;
 
-[MigrationVersion(20261210006, "missing-owned-script")]
+[MigrationVersion(20261210006)]
 public sealed class MissingOwnedScript : AutoScriptMigration;
 
 [MigrationMaintenance(MigrationStage.BeforeAll)]
@@ -118,7 +118,7 @@ public sealed class FailingOwnedProfile : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261210004, "tagged-owned")]
+[MigrationVersion(20261210004)]
 [MigrationTags(MigrationTagBehavior.RequireAny, "blue", "green")]
 [FluentMigrator.Tags(FluentMigrator.TagBehavior.RequireAny, "blue", "green")]
 public sealed class TaggedOwnedMigration : Migration
@@ -128,7 +128,7 @@ public sealed class TaggedOwnedMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("tagged_owned");
 }
 
-[MigrationVersion(20261210007, "all-tagged-owned")]
+[MigrationVersion(20261210007)]
 [MigrationTags(MigrationTagBehavior.RequireAll, "blue", "green")]
 [FluentMigrator.Tags(FluentMigrator.TagBehavior.RequireAll, "blue", "green")]
 public sealed class AllTaggedOwnedMigration : Migration
@@ -138,7 +138,7 @@ public sealed class AllTaggedOwnedMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[TimestampedMigration(2026, 12, 10, 8, 9, 7, "timestamped-owned")]
+[TimestampedMigration(2026, 12, 10, 8, 9, 7)]
 [MigrationTrait("category", "example")]
 public sealed class TimestampedOwnedMigration : Migration
 {
@@ -147,19 +147,19 @@ public sealed class TimestampedOwnedMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("timestamped_owned");
 }
 
-[MigrationVersion(20261210001, "automatic-reversal")]
+[MigrationVersion(20261210001)]
 public sealed class AutomaticReversalMigration : AutoReversingMigration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("automatic_reversal").Int64("id");
 }
 
-[MigrationVersion(20261210002, "irreversible-reversal")]
+[MigrationVersion(20261210002)]
 public sealed class IrreversibleReversalMigration : AutoReversingMigration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("CREATE TABLE irreversible_reversal (id INTEGER)");
 }
 
-[MigrationVersion(20261210003, "forward-only")]
+[MigrationVersion(20261210003)]
 public sealed class ForwardOnlyOwnedMigration : ForwardOnlyMigration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("forward_only_owned").Int64("id");

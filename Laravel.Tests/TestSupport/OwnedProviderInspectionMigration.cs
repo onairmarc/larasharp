@@ -9,7 +9,7 @@ public sealed class ProviderInspectionResults
     public bool NamedSequenceExists { get; set; }
 }
 
-[MigrationVersion(20261209104, "provider-inspection")]
+[MigrationVersion(20261209104)]
 public sealed class OwnedProviderInspectionMigration(ProviderInspectionResults results) : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -22,7 +22,7 @@ public sealed class OwnedProviderInspectionMigration(ProviderInspectionResults r
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261209105, "provider-inspection-failure")]
+[MigrationVersion(20261209105)]
 public sealed class OwnedProviderInspectionFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

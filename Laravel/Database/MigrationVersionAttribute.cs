@@ -7,11 +7,9 @@ public enum MigrationTransactionBehavior
 }
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public class MigrationVersionAttribute(long version, string migrationId) : Attribute
+public class MigrationVersionAttribute(long version) : Attribute
 {
     public long Version { get; } = version;
-
-    public string MigrationId { get; } = migrationId;
 
     public string? Description { get; set; }
 

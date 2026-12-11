@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209032, "create-column-foreign-key")]
+[MigrationVersion(20261209032)]
 public sealed class OwnedColumnForeignKeyMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

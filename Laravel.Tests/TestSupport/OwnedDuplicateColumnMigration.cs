@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209031, "duplicate-owned-column")]
+[MigrationVersion(20261209031)]
 public sealed class OwnedDuplicateColumnMigration : Migration
 {
     public override void Up(MigrationOperations operations)

@@ -28,7 +28,10 @@ public class OwnedDeclarationTests
                 if (missingVersion)
                     options.AddMigration<MissingOwnedVersion>();
                 else
-                    options.AddMigration<InvalidOwnedId>();
+                {
+                    options.AddMigration<OwnedCreateItems>();
+                    options.AddMigration<DuplicateOwnedVersion>();
+                }
             });
         builder.NativeBuilder.Services.Configure<TypeFilterOptions>(options => options.Namespace = "Not.Selected");
         await using var app = await builder.BuildAsync();
@@ -160,7 +163,7 @@ public class OwnedDeclarationTests
     public void TimestampedMigration_Version_MatchesPinnedNativeAttribute(
         ushort year, ushort month, ushort day, ushort hour, ushort minute, ushort second)
     {
-        var owned = new TimestampedMigrationAttribute(year, month, day, hour, minute, second, "timestamp");
+        var owned = new TimestampedMigrationAttribute(year, month, day, hour, minute, second);
         var native = new FluentMigrator.TimestampedMigrationAttribute(year, month, day, hour, minute, second);
 
         Assert.Equal(native.Version, owned.Version);
@@ -554,12 +557,12 @@ public class OwnedDeclarationTests
     [Fact]
     public void TimestampedMigrationAttribute_ValidDate_UsesNativeVersionFormat()
     {
-        var minute = new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, "minute");
-        var second = new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, 7, "second");
+        var minute = new TimestampedMigrationAttribute(2026, 12, 10, 8, 9);
+        var second = new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, 7);
 
         Assert.Equal(20261210080900L, minute.Version);
         Assert.Equal(20261210080907L, second.Version);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new TimestampedMigrationAttribute(2026, 13, 10, 8, 9, "invalid"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TimestampedMigrationAttribute(2026, 13, 10, 8, 9));
     }
 
     [Fact]

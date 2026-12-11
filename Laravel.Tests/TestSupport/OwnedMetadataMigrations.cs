@@ -17,13 +17,13 @@ public abstract class PartialOwnedMigration : Migration
     }
 }
 
-[MigrationVersion(20261208020, "owned-transactional")]
+[MigrationVersion(20261208020)]
 public sealed class TransactionalOwnedMigration : PartialOwnedMigration;
 
-[MigrationVersion(20261208020, "owned-nontransactional", TransactionBehavior = MigrationTransactionBehavior.None)]
+[MigrationVersion(20261208020, TransactionBehavior = MigrationTransactionBehavior.None)]
 public sealed class NontransactionalOwnedMigration : PartialOwnedMigration;
 
-[MigrationVersion(20261208021, "owned-described", Description = "Owned metadata description")]
+[MigrationVersion(20261208021, Description = "Owned metadata description")]
 public sealed class DescribedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("owned_described").Int64("id");
@@ -31,7 +31,7 @@ public sealed class DescribedOwnedMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("owned_described");
 }
 
-[MigrationVersion(20261208022, "owned-breaking", IsBreakingChange = true)]
+[MigrationVersion(20261208022, IsBreakingChange = true)]
 public sealed class BreakingOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("owned_breaking").Int64("id");
@@ -50,8 +50,8 @@ public abstract class PartialOwnedRollback : Migration
     }
 }
 
-[MigrationVersion(20261208023, "owned-rollback-transactional")]
+[MigrationVersion(20261208023)]
 public sealed class TransactionalOwnedRollback : PartialOwnedRollback;
 
-[MigrationVersion(20261208023, "owned-rollback-nontransactional", TransactionBehavior = MigrationTransactionBehavior.None)]
+[MigrationVersion(20261208023, TransactionBehavior = MigrationTransactionBehavior.None)]
 public sealed class NontransactionalOwnedRollback : PartialOwnedRollback;

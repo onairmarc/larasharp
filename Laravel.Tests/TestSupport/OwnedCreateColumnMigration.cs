@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209030, "create-owned-column")]
+[MigrationVersion(20261209030)]
 public sealed class OwnedCreateColumnMigration : Migration
 {
     public override void Up(MigrationOperations operations)

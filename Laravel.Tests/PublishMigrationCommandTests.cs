@@ -12,6 +12,16 @@ namespace Laravel.Tests;
 
 public class PublishMigrationCommandTests
 {
+    private const string PackageMigrationSource = """
+        using Laravel.Database;
+        namespace Example;
+        [MigrationVersion(20261211002)]
+        public sealed class CreatePackageWidgets : Migration
+        {
+            public override void Up(MigrationOperations operations) { }
+            public override void Down(MigrationOperations operations) { }
+        }
+        """;
     [Fact]
     public async Task Publish_RegisteredPackage_CopiesResourceAndSkipsExistingFile()
     {
@@ -122,7 +132,7 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", typeof(PackagePublishedItems).Assembly, "missing.resource"));
+                    new MigrationSource(20261211001, typeof(PackagePublishedItems).Assembly, "missing.resource"));
             });
 
             Assert.NotEqual(0, await command.RunAsync());
@@ -173,7 +183,7 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", assembly, "migration.cs.txt"));
+                    new MigrationSource(20261211001, assembly, "migration.cs.txt"));
             });
 
             Assert.NotEqual(0, await command.RunAsync());
@@ -199,7 +209,7 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", new InvalidUtf8MigrationResourceAssembly(), "migration.cs.txt"));
+                    new MigrationSource(20261211001, new InvalidUtf8MigrationResourceAssembly(), "migration.cs.txt"));
             });
 
             Assert.NotEqual(0, await command.RunAsync());
@@ -260,8 +270,8 @@ public class PublishMigrationCommandTests
             var services = new ServiceCollection();
             services.AddPackageMigrations(typeof(CreatePackageWidgets));
             services.AddPackageMigrationSources("laravel.examplepackage",
-                new MigrationSource(20261211002, "create-package-widgets", typeof(CreatePackageWidgets).Assembly,
-                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
+                new MigrationSource(20261211002, typeof(CreatePackageWidgets).Assembly,
+                    "CreatePackageWidgets", PackageMigrationSource));
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
                 services, "laravel.examplepackage", project,
@@ -292,8 +302,8 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
-                    new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
+                    new MigrationSource(20261211001, assembly, "first.cs.txt"),
+                    new MigrationSource(20261211003, assembly, "second.cs.txt"));
             });
 
             Assert.Equal(0, await command.RunAsync());
@@ -320,8 +330,8 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
-                    new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
+                    new MigrationSource(20261211001, assembly, "first.cs.txt"),
+                    new MigrationSource(20261211003, assembly, "second.cs.txt"));
             });
 
             Assert.NotEqual(0, await command.RunAsync());
@@ -354,8 +364,8 @@ public class PublishMigrationCommandTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
-                    new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
+                    new MigrationSource(20261211001, assembly, "first.cs.txt"),
+                    new MigrationSource(20261211003, assembly, "second.cs.txt"));
             });
 
             var result = await command.RunAsync();

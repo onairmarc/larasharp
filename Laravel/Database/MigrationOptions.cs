@@ -28,6 +28,12 @@ public sealed class MigrationOptions
         _assemblies.Add(typeof(TMigration).Assembly);
     }
 
+    internal void ScanAssembly(Assembly assembly)
+    {
+        ThrowIfFrozen();
+        _assemblies.Add(assembly);
+    }
+
     public void AddMigration<TMigration>() where TMigration : Migration
     {
         ThrowIfFrozen();

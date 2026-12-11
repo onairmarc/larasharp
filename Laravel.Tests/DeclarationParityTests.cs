@@ -62,8 +62,8 @@ public class DeclarationParityTests
             _ => new FluentMigrator.TimestampedMigrationAttribute(2026, 12, 10, 8, 9, 7, FluentMigrator.TransactionBehavior.None, "example")
         };
         var owned = seconds
-            ? new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, 7, "example-id")
-            : new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, "example-id");
+            ? new TimestampedMigrationAttribute(2026, 12, 10, 8, 9, 7)
+            : new TimestampedMigrationAttribute(2026, 12, 10, 8, 9);
         owned.Description = description ? "example" : null;
         owned.TransactionBehavior = transaction ? MigrationTransactionBehavior.None : MigrationTransactionBehavior.Default;
 
@@ -100,9 +100,9 @@ public class DeclarationParityTests
     [InlineData(typeof(FluentMigrator.MigrationTraitAttribute), "String|String,Object")]
     [InlineData(typeof(FluentMigrator.MaintenanceAttribute), "MigrationStage|MigrationStage,TransactionBehavior")]
     [InlineData(typeof(FluentMigrator.ProfileAttribute), "String")]
-    [InlineData(typeof(MigrationVersionAttribute), "Int64,String")]
+    [InlineData(typeof(MigrationVersionAttribute), "Int64")]
     [InlineData(typeof(TimestampedMigrationAttribute),
-        "UInt16,UInt16,UInt16,UInt16,UInt16,String|UInt16,UInt16,UInt16,UInt16,UInt16,UInt16,String")]
+        "UInt16,UInt16,UInt16,UInt16,UInt16|UInt16,UInt16,UInt16,UInt16,UInt16,UInt16")]
     [InlineData(typeof(MigrationTagsAttribute), "String[]|MigrationTagBehavior,String[]")]
     [InlineData(typeof(MigrationTraitAttribute), "String,Object")]
     [InlineData(typeof(MigrationMaintenanceAttribute), "MigrationStage")]

@@ -29,7 +29,7 @@ internal sealed class OrderedMigrationConfiguration(string connectionString, Ord
     }
 }
 
-[MigrationVersion(20261209003, "ordered-pending")]
+[MigrationVersion(20261209003)]
 public sealed class OrderedPendingMigration : Migration
 {
     public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Pending migration must not execute.");
@@ -84,7 +84,7 @@ public sealed class OrderedMigrationProbe : IMigrationLockProvider, IMigrationPa
     }
 }
 
-[MigrationVersion(20261209001, "ordered-app")]
+[MigrationVersion(20261209001)]
 public sealed class OrderedApplicationMigration(OrderedMigrationProbe probe) : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -100,7 +100,7 @@ public sealed class OrderedApplicationMigration(OrderedMigrationProbe probe) : M
     }
 }
 
-[MigrationVersion(20261209002, "ordered-package")]
+[MigrationVersion(20261209002)]
 public sealed class OrderedPackageMigration : Migration
 {
     public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Package declaration must not execute.");
@@ -108,7 +108,7 @@ public sealed class OrderedPackageMigration : Migration
 }
 
 [PublishedMigration<OrderedPackageMigration>]
-[MigrationVersion(20261209002, "ordered-package")]
+[MigrationVersion(20261209002)]
 public sealed class OrderedPublishedMigration(OrderedMigrationProbe probe) : Migration
 {
     public override void Up(MigrationOperations operations)

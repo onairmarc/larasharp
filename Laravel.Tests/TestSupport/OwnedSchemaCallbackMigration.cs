@@ -8,7 +8,7 @@ public sealed class OwnedSchemaCallbackCounts
     public int DownCalls;
 }
 
-[MigrationVersion(20261209101, "owned-schema-callback-counts")]
+[MigrationVersion(20261209101)]
 public sealed class OwnedSchemaCallbackMigration(OwnedSchemaCallbackCounts counts) : Migration
 {
     public override void Up(MigrationOperations operations)

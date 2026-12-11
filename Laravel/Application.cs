@@ -16,7 +16,8 @@ public sealed class Application : IAsyncDisposable
     public Router Routes { get; }
     public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
     public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
-    public static CommandApplication ConfigureCommands(string[] args, Action<ApplicationBuilder> configure) => new(args, configure);
+    public static CommandApplication Configure(string[] args, Action<ApplicationBuilder> configure) => new(args, configure);
+    public static CommandApplication ConfigureCommands(string[] args, Action<ApplicationBuilder> configure) => Configure(args, configure);
 
     public Task RunAsync(string? url = null) => NativeApp.RunAsync(url);
 }

@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209010, "delete-owned-unique")]
+[MigrationVersion(20261209010)]
 public sealed class OwnedDeleteUniqueMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
@@ -11,7 +11,7 @@ public sealed class OwnedDeleteUniqueMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261209011, "delete-owned-default")]
+[MigrationVersion(20261209011)]
 public sealed class OwnedDeleteDefaultMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
@@ -20,7 +20,7 @@ public sealed class OwnedDeleteDefaultMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261209012, "delete-owned-foreign-key")]
+[MigrationVersion(20261209012)]
 public sealed class OwnedDeleteForeignKeyMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
@@ -29,7 +29,7 @@ public sealed class OwnedDeleteForeignKeyMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261209108, "delete-owned-primary-key")]
+[MigrationVersion(20261209108)]
 public sealed class OwnedDeletePrimaryKeyMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

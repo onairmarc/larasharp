@@ -4,7 +4,7 @@ namespace Laravel.Tests.TestSupport;
 
 public sealed record CommandMigrationCallbacks(Action OnUp, Action OnDispose);
 
-[MigrationVersion(20261208001, "command-owned")]
+[MigrationVersion(20261208001)]
 public sealed class CommandOwnedMigration(CommandMigrationCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)

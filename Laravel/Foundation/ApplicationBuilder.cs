@@ -24,6 +24,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private bool _buildStarted;
     private Exception? _providerFailure;
     private int _registeringProviders;
+    private Type? _registeringProvider;
     private bool _databaseRegistered;
     private MigrationOptions? _migrationOptions;
     private bool _migrationRunnerRegistered;
@@ -44,7 +45,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             throw new InvalidOperationException("A database has already been registered.");
 
         var migrationOptions = new MigrationOptions();
-        configureMigrations?.Invoke(migrationOptions);
+        if (configureMigrations is null && _registeringProvider is not null)
+            migrationOptions.ScanAssembly(_registeringProvider.Assembly);
+        else
+            configureMigrations?.Invoke(migrationOptions);
         migrationOptions.Freeze();
 
         string? defaultConnectionString = null;
@@ -112,6 +116,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         _providers.Add(null);
         _registeringProviders++;
+        _registeringProvider = type;
 
         try
         {
@@ -146,6 +151,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         finally
         {
             _registeringProviders--;
+            _registeringProvider = null;
         }
     }
 
@@ -213,6 +219,35 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             throw new InvalidOperationException("The application builder has failed provider registration.", _providerFailure);
         if (_buildStarted)
             throw new InvalidOperationException("The application builder has already started building.");
+    }
+
+    public ApplicationBuilder WithPackageMigrations<TProvider>() where TProvider : ServiceProvider
+    {
+        ThrowIfUnavailable();
+        var assembly = typeof(TProvider).Assembly;
+        var assemblyTypes = assembly.GetTypes();
+        var types = assemblyTypes
+            .Where(type => type is { IsAbstract: false, IsVisible: true, ContainsGenericParameters: false } &&
+                           typeof(Migration).IsAssignableFrom(type))
+            .ToArray();
+        if (types.Length == 0)
+            throw new InvalidOperationException($"Package {typeof(TProvider).FullName} has no public migrations.");
+        var catalogType = assemblyTypes.FirstOrDefault(type =>
+            type is { IsAbstract: false, IsInterface: false } && typeof(IMigrationSourceCatalog).IsAssignableFrom(type));
+        var catalog = catalogType is null ? null : (IMigrationSourceCatalog)Activator.CreateInstance(catalogType)!;
+        var packageId = assembly.GetName().Name?.ToLowerInvariant()
+            ?? throw new InvalidOperationException("The package assembly must have a name.");
+        NativeBuilder.Services.AddPackageMigrations(packageId, types);
+        var names = types.Select(type => type.Name).ToHashSet();
+        if (catalog is { Sources.Count: > 0 })
+        {
+            NativeBuilder.Services.AddPackageMigrationSources(packageId, catalog.Sources
+                .Where(source => names.Contains(source.TypeName))
+                .Select(source => new Laravel.Database.MigrationSource(source.Version, assembly, source.TypeName, source.Source))
+                .ToArray());
+        }
+
+        return this;
     }
 
     public ApplicationBuilder WithRoutes<T>(string prefix = "") where T : class, IRouteDefinition

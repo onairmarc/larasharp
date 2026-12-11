@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.ExampleApp.Database.Migrations;
 
-[MigrationVersion(20261208001, "create-items")]
+[MigrationVersion(20261208001)]
 public sealed class CreateItems : Migration
 {
     public override void Up(MigrationOperations operations)

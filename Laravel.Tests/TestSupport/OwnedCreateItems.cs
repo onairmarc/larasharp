@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261208001, "create-owned-items")]
+[MigrationVersion(20261208001)]
 public sealed class OwnedCreateItems : Migration
 {
     public override void Up(MigrationOperations operations) =>

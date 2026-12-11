@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209002, "rename-owned-column")]
+[MigrationVersion(20261209002)]
 public sealed class OwnedRenameColumnMigration : Migration
 {
     public override void Up(MigrationOperations operations)

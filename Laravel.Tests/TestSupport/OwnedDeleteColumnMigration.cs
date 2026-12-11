@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209009, "delete-owned-column")]
+[MigrationVersion(20261209009)]
 public sealed class OwnedDeleteColumnMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

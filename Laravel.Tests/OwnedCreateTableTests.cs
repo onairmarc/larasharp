@@ -122,7 +122,7 @@ public class OwnedCreateTableTests
         Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    [MigrationVersion(20261210099, "id-and-string")]
+    [MigrationVersion(20261210099)]
     public sealed class IdAndStringMigration : Migration
     {
         public override void Up(MigrationOperations operations) => operations.CreateTable("named_items").Id().String("name");
@@ -130,7 +130,7 @@ public class OwnedCreateTableTests
         public override void Down(MigrationOperations operations) => operations.DropTable("named_items");
     }
 
-    [MigrationVersion(20261210100, "starting-value")]
+    [MigrationVersion(20261210100)]
     public sealed class StartingValueMigration : Migration
     {
         public override void Up(MigrationOperations operations) => operations.CreateTable("seeded_items").Id().StartingValue(1000);

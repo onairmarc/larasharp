@@ -53,12 +53,11 @@ public static class MigrationServiceCollectionExtensions
         if (!IsValidId(packageId) || packageId == "application")
             throw new ArgumentException("Invalid package ID.", nameof(packageId));
         if (sources.Length == 0 || sources.Any(source => !IsValidSource(source)))
-            throw new ArgumentException("Sources must have valid migration IDs and resource names.", nameof(sources));
+            throw new ArgumentException("Sources must have an assembly and a name.", nameof(sources));
 
         var unique = sources.Distinct().ToArray();
         if (unique.GroupBy(source => source.Version).Any(group => group.Count() > 1) ||
-            unique.GroupBy(source => source.MigrationId).Any(group => group.Count() > 1) ||
-            unique.GroupBy(source => (source.ResourceAssembly, source.ResourceName)).Any(group => group.Count() > 1))
+            unique.GroupBy(source => (source.Assembly, source.Name)).Any(group => group.Count() > 1))
             throw new InvalidOperationException($"Package '{packageId}' has conflicting migration sources.");
 
         foreach (var descriptor in services.Where(service => service.ServiceType == typeof(MigrationSourceRegistration)))
@@ -81,10 +80,10 @@ public static class MigrationServiceCollectionExtensions
 
     private static bool IsValidSource(MigrationSource? source)
     {
-        if (source is null || !IsValidId(source.MigrationId))
+        if (source is null)
             return false;
 
-        return source.ResourceAssembly is not null && !string.IsNullOrWhiteSpace(source.ResourceName);
+        return source.Assembly is not null && !string.IsNullOrWhiteSpace(source.Name);
     }
 
     private static void ValidateTypes(Type[]? migrationTypes)

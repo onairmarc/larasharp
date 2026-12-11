@@ -1,5 +1,7 @@
 using Laravel.Database;
 using Laravel.ExampleApp.Database.Migrations;
+using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -58,8 +60,40 @@ public class PackageMigrationRegistrationTests
     }
 
     [Fact]
-    public void AddPackageMigrations_ValidMigration_RegistersDescriptor()
+    public void WithPackageMigrations_ProviderType_RegistersThatPackageAssembly()
     {
+        var builder = Application.Configure([]);
+
+        builder.WithPackageMigrations<ExamplePackageServiceProvider>();
+
+        var package = Assert.IsType<MigrationPackageRegistration>(
+            Assert.Single(builder.NativeBuilder.Services,
+                descriptor => descriptor.ServiceType == typeof(MigrationPackageRegistration)).ImplementationInstance);
+        Assert.Equal("laravel.examplepackage", package.PackageId);
+        Assert.Equal([typeof(CreatePackageWidgets)], package.MigrationTypes);
+        var sources = Assert.IsType<MigrationSourceRegistration>(
+            Assert.Single(builder.NativeBuilder.Services,
+                descriptor => descriptor.ServiceType == typeof(MigrationSourceRegistration)).ImplementationInstance);
+        Assert.Equal(20261211002, Assert.Single(sources.Sources).Version);
+    }
+
+    [Fact]
+    public void WithPackageMigrations_SeveralPackages_RegistersEachProviderAssembly()
+    {
+        var builder = Application.Configure([]);
+
+        builder.WithPackageMigrations<ExamplePackageServiceProvider>();
+        builder.WithPackageMigrations<ExampleApp.Providers.ExampleServiceProvider>();
+
+        var packages = builder.NativeBuilder.Services
+            .Where(descriptor => descriptor.ServiceType == typeof(MigrationPackageRegistration))
+            .Select(descriptor => (MigrationPackageRegistration)descriptor.ImplementationInstance!)
+            .ToArray();
+        Assert.Equal(new[] { "laravel.exampleapp", "laravel.examplepackage" }, packages.Select(package => package.PackageId).Order());
+    }
+
+    [Fact]
+    public void AddPackageMigrations_ValidMigration_RegistersDescriptor()    {
         var services = new ServiceCollection();
 
         services.AddPackageMigrations("example", typeof(ValidMigration));
@@ -97,17 +131,15 @@ public class PackageMigrationRegistrationTests
     {
         var services = new ServiceCollection();
         var assembly = typeof(ValidMigration).Assembly;
-        var source = new MigrationSource(1, "first", assembly, "first.cs.txt");
+        var source = new MigrationSource(1, assembly, "first.cs.txt");
 
         services.AddPackageMigrationSources("example", source, source);
         services.AddPackageMigrationSources("example", source);
 
         Assert.Throws<InvalidOperationException>(() => services.AddPackageMigrationSources("example",
-            source, new MigrationSource(1, "other", assembly, "other.cs.txt")));
+            source, new MigrationSource(1, assembly, "other.cs.txt")));
         Assert.Throws<InvalidOperationException>(() => services.AddPackageMigrationSources("other",
-            source, new MigrationSource(2, "first", assembly, "other.cs.txt")));
-        Assert.Throws<InvalidOperationException>(() => services.AddPackageMigrationSources("other",
-            source, new MigrationSource(2, "other", assembly, "first.cs.txt")));
+            source, new MigrationSource(2, assembly, "first.cs.txt")));
         Assert.Single(services);
     }
 

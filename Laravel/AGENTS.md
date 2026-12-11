@@ -42,5 +42,5 @@ This project provides Laravel-inspired application setup and route definitions o
 - External migration adapters own provider registration, parameter syntax, database integration, and transaction guarantees. Only SQLite is live-tested here.
 - Retained `migration_identities` reservations protect stable origins and IDs. See the library README for conversion and recovery.
 - `MigrationCoordinator` holds an optional application-provided lease through native runner and scope cleanup. Direct native runner calls bypass coordination.
-- `Application.ConfigureCommands` selects command or web mode before creating the native host; command-mode native arguments follow the application-level `--`.
+- `Application.Configure(args, configure)` selects command or web mode before creating the native host; command-mode native arguments follow the application-level `--`.
 - `WithDatabase(..., migrateOnStartup: true)` opts the command-aware web host into migrations before startup; direct `RunAsync()` remains unchanged.

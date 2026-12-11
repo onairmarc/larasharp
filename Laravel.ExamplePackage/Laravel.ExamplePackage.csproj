@@ -6,7 +6,6 @@
     </PropertyGroup>
     <ItemGroup>
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
-        <EmbeddedResource Include="Database/Migrations/CreatePackageWidgets.cs" WithCulture="false"
-                          LogicalName="Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"/>
+        <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"/>
     </ItemGroup>
 </Project>

@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209013, "create-owned-unique")]
+[MigrationVersion(20261209013)]
 public sealed class OwnedCreateConstraintMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
@@ -12,7 +12,7 @@ public sealed class OwnedCreateConstraintMigration : Migration
         operations.Delete.UniqueConstraint("create_unique").FromTable("create_constraint_source");
 }
 
-[MigrationVersion(20261209109, "create-owned-primary-key")]
+[MigrationVersion(20261209109)]
 public sealed class OwnedCreatePrimaryKeyMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

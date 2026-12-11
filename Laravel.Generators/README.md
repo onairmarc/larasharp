@@ -22,6 +22,10 @@ The handwritten seams preserve behavior that a mechanical forward cannot supply:
 - `IndexColumn` exposes mutable native column properties and converts the direction enum. `ColumnDataTypeAdapter` shares property changes with the owned data type.
 - Native connection callbacks keep their native connection and transaction arguments; system method values convert to the native enum.
 
+`MigrationSourceGenerator` runs in any compilation that declares public migrations with a version. It emits an internal source catalog that carries each migration's
+version, class name, and C# source text, so publishing reads the source from the compiled assembly. Packages do not list embedded resources or source descriptors by
+hand. `ApplicationBuilder.WithPackageMigrations<TProvider>()` finds that catalog in the provider's assembly.
+
 This incremental generator emits an assembly-level registry for eligible middleware and marked controllers in the consuming compilation. The Laravel package
 ships the generator under `analyzers/dotnet/cs`; it is not a runtime dependency. The example project references it as an analyzer during local builds.
 
@@ -39,7 +43,7 @@ local pending callback-group builder or route variable. The warning appears in t
 flow or method boundaries.
 The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
-`LARAVEL003` reports malformed migration IDs, non-public migration classes, and invalid `[PublishedMigration<T>]` attributes. `LARAVEL004` reports two published
+`LARAVEL003` reports non-public migration classes and invalid `[PublishedMigration<T>]` attributes. `LARAVEL004` reports two published
 classes that replace the same package migration. Runtime registration and reservation checks remain authoritative across assemblies and packages; the analyzer does
 not discover packages.
 

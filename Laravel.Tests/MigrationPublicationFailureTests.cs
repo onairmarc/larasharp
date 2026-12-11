@@ -9,6 +9,16 @@ namespace Laravel.Tests;
 
 public class MigrationPublicationFailureTests
 {
+    private const string PackageMigrationSource = """
+        using Laravel.Database;
+        namespace Example;
+        [MigrationVersion(20261211001)]
+        public sealed class PackagePublishedItems : Migration
+        {
+            public override void Up(MigrationOperations operations) { }
+            public override void Down(MigrationOperations operations) { }
+        }
+        """;
     [Theory]
     [InlineData(MigrationOutputFailure.Write)]
     [InlineData(MigrationOutputFailure.Flush)]
@@ -24,8 +34,8 @@ public class MigrationPublicationFailureTests
             var services = new ServiceCollection();
             services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
             services.AddPackageMigrationSources("example-package",
-                new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
+                new MigrationSource(20261211001, typeof(ExamplePackageServiceProvider).Assembly,
+                    "PackagePublishedItems", PackageMigrationSource));
             var operationError = new IOException("operation failed");
             var disposeError = new IOException("disposal failed");
             var directory = Path.Combine(project, "Database", "Migrations");
@@ -64,8 +74,8 @@ public class MigrationPublicationFailureTests
             var services = new ServiceCollection();
             services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
             services.AddPackageMigrationSources("example-package",
-                new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
+                new MigrationSource(20261211001, typeof(ExamplePackageServiceProvider).Assembly,
+                    "PackagePublishedItems", PackageMigrationSource));
             var output = Path.Combine(project, "Database", "Migrations", "20261210083001_PackagePublishedItems.cs");
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(services, "example-package", project, path =>
@@ -97,8 +107,8 @@ public class MigrationPublicationFailureTests
             var assembly = new MultipleMigrationResourceAssembly();
             services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
             services.AddPackageMigrationSources("example-package",
-                new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
-                new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
+                new MigrationSource(20261211001, assembly, "first.cs.txt"),
+                new MigrationSource(20261211003, assembly, "second.cs.txt"));
             var directory = Path.Combine(project, "Database", "Migrations");
             var first = Path.Combine(directory, "20261211001_PackagePublishedItems.cs");
             var second = Path.Combine(directory, "20261211003_PackagePublishedOther.cs");
@@ -137,8 +147,8 @@ public class MigrationPublicationFailureTests
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
-                    new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                        "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs"));
+                    new MigrationSource(20261211001, typeof(ExamplePackageServiceProvider).Assembly,
+                        "PackagePublishedItems", PackageMigrationSource));
             }, path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew),
                 MigrationOutputFailure.WriteAndDispose, writeError, disposeError), outputError);
 

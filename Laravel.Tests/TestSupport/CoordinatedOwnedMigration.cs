@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261208010, "coordinated-owned")]
+[MigrationVersion(20261208010)]
 public sealed class CoordinatedOwnedMigration(CoordinatedMigrationCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)

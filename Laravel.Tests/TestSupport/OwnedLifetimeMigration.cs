@@ -9,7 +9,7 @@ public sealed class OwnedMigrationLifetime
     public int Disposals { get; set; }
 }
 
-[MigrationVersion(20261208005, "owned-lifetime")]
+[MigrationVersion(20261208005)]
 public sealed class OwnedLifetimeMigration : Migration, IDisposable
 {
     private readonly OwnedMigrationLifetime _lifetime;

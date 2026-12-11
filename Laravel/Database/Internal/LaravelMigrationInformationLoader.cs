@@ -21,7 +21,7 @@ internal sealed class LaravelMigrationCatalog(IReadOnlyList<Type> types, IReadOn
         var published = type.GetCustomAttributes().OfType<PublishedMigrationAttribute>().ToArray();
         if (published.Length > 1)
             throw Failure($"Migration {type.FullName} replaces more than one package migration.",
-                new MigrationFailureContext(metadata.Version, null, metadata.MigrationId));
+                new MigrationFailureContext(metadata.Version, null, type.Name));
 
         if (published.Length == 1)
             return PackageOrigin(published[0].PackageMigration, metadata);
@@ -36,7 +36,7 @@ internal sealed class LaravelMigrationCatalog(IReadOnlyList<Type> types, IReadOn
         var origin = registration?.PackageId ?? packageType.Assembly.GetName().Name?.ToLowerInvariant();
         if (!MigrationServiceCollectionExtensions.IsValidId(origin) || origin == "application")
             throw Failure($"Migration {packageType.FullName} has an invalid package ID.",
-                new MigrationFailureContext(metadata.Version, null, metadata.MigrationId));
+                new MigrationFailureContext(metadata.Version, null, packageType.Name));
 
         return origin!;
     }
@@ -72,9 +72,6 @@ internal sealed class LaravelMigrationInformationLoader(
             var metadata = type.GetCustomAttribute<MigrationVersionAttribute>()
                            ?? throw new InvalidOperationException($"Migration {type.FullName} has no migration version.");
 
-            if (!MigrationServiceCollectionExtensions.IsValidId(metadata.MigrationId))
-                throw Failure($"Migration {type.FullName} has an invalid migration ID.", new MigrationFailureContext(metadata.Version, null, null));
-
             var origin = catalog.Origin(type, metadata);
             if (!MigrationTagFilter.Matches(type, options.Value.Tags ?? [], options.Value.IncludeUntaggedMigrations))
                 continue;
@@ -83,11 +80,10 @@ internal sealed class LaravelMigrationInformationLoader(
             {
                 var previous = catalog.Types.First(candidate =>
                     candidate != type && candidate.GetCustomAttribute<MigrationVersionAttribute>()?.Version == metadata.Version);
-                var previousId = previous.GetCustomAttribute<MigrationVersionAttribute>()!.MigrationId;
                 var previousOrigin = catalog.Origin(previous, previous.GetCustomAttribute<MigrationVersionAttribute>()!);
                 throw Failure(
-                    $"Duplicate migration version {metadata.Version}: {previousOrigin}/{previousId} and {origin}/{metadata.MigrationId}.",
-                    new MigrationFailureContext(metadata.Version, origin, metadata.MigrationId));
+                    $"Duplicate migration version {metadata.Version}: {previousOrigin}/{previous.Name} and {origin}/{type.Name}.",
+                    new MigrationFailureContext(metadata.Version, origin, type.Name));
             }
 
             var behavior = metadata.TransactionBehavior switch
@@ -95,12 +91,12 @@ internal sealed class LaravelMigrationInformationLoader(
                 MigrationTransactionBehavior.Default => TransactionBehavior.Default,
                 MigrationTransactionBehavior.None => TransactionBehavior.None,
                 _ => throw Failure($"Migration {type.FullName} has an invalid transaction behavior.",
-                    new MigrationFailureContext(metadata.Version, origin, metadata.MigrationId))
+                    new MigrationFailureContext(metadata.Version, origin, type.Name))
             };
             var information = new MigrationInfo(metadata.Version, metadata.Description ?? type.Name, behavior, metadata.IsBreakingChange,
                 () =>
                 {
-                    var context = new MigrationFailureContext(metadata.Version, origin, metadata.MigrationId);
+                    var context = new MigrationFailureContext(metadata.Version, origin, type.Name);
                     tracker.Current = context;
                     return new LaravelMigrationAdapter((Migration)services.GetRequiredService(type), tracker, context);
                 });

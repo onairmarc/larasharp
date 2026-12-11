@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261210002, "data-failure-transaction")]
+[MigrationVersion(20261210002)]
 public sealed class TransactionalDataFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -14,7 +14,7 @@ public sealed class TransactionalDataFailureMigration : Migration
     public override void Down(MigrationOperations operations) => operations.Delete.Table("data_partial");
 }
 
-[MigrationVersion(20261210003, "data-failure-no-transaction", TransactionBehavior = MigrationTransactionBehavior.None)]
+[MigrationVersion(20261210003, TransactionBehavior = MigrationTransactionBehavior.None)]
 public sealed class NontransactionalDataFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -26,7 +26,7 @@ public sealed class NontransactionalDataFailureMigration : Migration
     public override void Down(MigrationOperations operations) => operations.Delete.Table("data_partial");
 }
 
-[MigrationVersion(20261210004, "data-callback-failure")]
+[MigrationVersion(20261210004)]
 public sealed class CallbackFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
@@ -38,7 +38,7 @@ public sealed class CallbackFailureMigration : Migration
     public override void Down(MigrationOperations operations) => operations.Delete.Table("data_partial");
 }
 
-[MigrationVersion(20261210005, "data-missing-script")]
+[MigrationVersion(20261210005)]
 public sealed class MissingScriptMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Script("file-that-does-not-exist.sql");
@@ -46,7 +46,7 @@ public sealed class MissingScriptMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261210006, "data-missing-resource")]
+[MigrationVersion(20261210006)]
 public sealed class MissingResourceMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.EmbeddedScript("missing-resource.sql");
@@ -54,7 +54,7 @@ public sealed class MissingResourceMigration : Migration
     public override void Down(MigrationOperations operations) { }
 }
 
-[MigrationVersion(20261210007, "data-ambiguous-resource")]
+[MigrationVersion(20261210007)]
 public sealed class AmbiguousResourceMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.EmbeddedScript("duplicate.sql");

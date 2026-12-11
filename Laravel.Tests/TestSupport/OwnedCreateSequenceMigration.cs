@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209014, "create-owned-sequence")]
+[MigrationVersion(20261209014)]
 public sealed class OwnedCreateSequenceMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

@@ -40,8 +40,9 @@ builder.WithDatabase<AppContext>(
 Import `Laravel.Database` and `Microsoft.EntityFrameworkCore`. Migration options are frozen after the callback. Automatic migration discovery is not implemented.
 An EF provider callback without a migration provider does not register a migration runner.
 The configured runner stores numeric FluentMigrator history in the `migrations` table. It does not adopt or backfill an existing `VersionInfo` table.
-Register migrations from a selected service provider's `Register` method. Use `ScanAssemblyContaining<CreateItems>()` to select an assembly, or `AddMigration<T>()`
-to select individual declarations. Numeric versions and lowercase migration IDs must remain unchanged after release. Package migration registrations do not run
+Register the database from a selected service provider's `Register` method. The registering provider's assembly is scanned for application migrations.
+Use `ScanAssemblyContaining<T>()` or `AddMigration<T>()` when that convention is not the one you want.
+to select individual declarations. The numeric version and class name must remain unchanged after release. Name the file `{version}_{ClassName}.cs`. Package migration registrations do not run
 as application migrations. Run changes through `MigrationCoordinator`; resolving and calling the native runner directly bypasses its lease and identity checks.
 Custom migration providers whose database driver does not expose SQLSTATE `23505` can register `IMigrationUniqueViolationDetector` to recognize their driver's
 unique-constraint errors. Other database errors remain failures; a recognized conflict is accepted only when the stored identity matches.
@@ -49,7 +50,7 @@ Each migration provider must register an `IMigrationParameterSyntax` describing 
 markers with bound parameters when reserving identities.
 
 To convert an existing FluentMigrator setup, replace the native runner callback with `configureMigrations`, derive declarations from
-`Laravel.Database.Migration`, give each a stable numeric version and migration ID, and use `MigrationOperations` in `Up` and `Down`. Select each declaration or its
+`Laravel.Database.Migration`, give each a stable numeric version, and use `MigrationOperations` in `Up` and `Down`. The class name is the migration name. Select each declaration or its
 assembly explicitly. The callback no longer accepts an `IMigrationRunnerBuilder`. FluentMigrator still executes migrations and manages numeric history; this is not
 Laravel PHP migration history, and an existing `VersionInfo` table is not migrated.
 
@@ -82,8 +83,9 @@ An adapter must register exactly one matching native processor and generator, pr
 Only SQLite is live-tested here. Each adapter owner must verify supported operations, transaction guarantees, and integration against its own database. A native
 runner resolved directly from DI bypasses coordinator safety.
 
-Packages register migration types and embedded source descriptors in their provider's `Register` method. The default package ID is the assembly simple name in
-lowercase; use the original explicit ID if the assembly is renamed. The application opts in with `WithProvider<T>()`. Publication calls `Register`, not `Boot`,
+Packages call `WithPackageMigrations<TProvider>()` from their provider's `Register` method. The provider type identifies the package, and its assembly supplies
+the migration types and source descriptors, which a source generator embeds. The default package ID is the assembly simple name in lowercase; use the original
+explicit ID if the assembly is renamed. An application with several packages calls the method once per package provider. Publication calls `Register`, not `Boot`,
 and does not build or start the host. Run `migrate:publish --package <package-id> --project <project-directory>`, then rebuild with the published files included
 in the application migration assembly. Application and package migrations live in `Database/Migrations`. Publication writes each package migration to
 `Database/Migrations/{timestamp}_{ClassName}.cs`, stamps the version to the current UTC time, and annotates the class with
@@ -95,7 +97,7 @@ Publication skips a package migration when `Database/Migrations` already contain
 Other outputs skip an existing file at the destination path. If it fails, the command writes "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying." to standard error and returns exit code 1. That sentence is the command result, not an unhandled crash. Tests that expect this failure capture the sentence, so a passing `dotnet test` run does not print it. Inspect every reported created path and remove unwanted partial output manually before retrying; the command never
 cleans up outputs. Review published `Down` methods against the deployed schema. Do not change the effects of an applied migration; add a new migration instead.
 
-Use `[TimestampedMigration(2026, 12, 10, 8, 30, "create-items")]` for a date-based version. An optional seconds argument comes before the migration ID.
+Use `[TimestampedMigration(2026, 12, 10, 8, 30)]` for a date-based version. An optional seconds argument follows the minute.
 Derive from `AutoReversingMigration` to reverse the native expressions collected by `Up`. Not every expression supports reversal; an irreversible expression
 causes rollback to fail. Derive from `ForwardOnlyMigration` when rollback must fail. Plan and document application-specific recovery before using it.
 Add `[MigrationTags(MigrationTagBehavior.RequireAny, "blue", "green")]` to mark a migration, and call `migrations.SelectTags(true, "blue")`
@@ -113,7 +115,7 @@ Maintenance stages run through the native runner and do not add version history.
 For example, a forward-only migration can create an audit table:
 
 ```csharp
-[TimestampedMigration(2026, 12, 10, 8, 30, "create-audit")]
+[TimestampedMigration(2026, 12, 10, 8, 30)]
 public sealed class CreateAudit : ForwardOnlyMigration
 {
     public override void Up(MigrationOperations operations) =>

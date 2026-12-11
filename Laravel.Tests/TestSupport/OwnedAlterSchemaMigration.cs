@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209106, "alter-owned-schema")]
+[MigrationVersion(20261209106)]
 public sealed class OwnedAlterSchemaMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

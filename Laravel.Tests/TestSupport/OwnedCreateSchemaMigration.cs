@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209015, "create-owned-schema")]
+[MigrationVersion(20261209015)]
 public sealed class OwnedCreateSchemaMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Create.Schema("owned_schema");

@@ -5,7 +5,7 @@ This small ASP.NET Core application exercises the application builder, native ro
 its provider, and automatic provider discovery is not implemented. See the [library guide](../Laravel/README.md) for lifecycle and ordering rules.
 It also selects `ExamplePackageServiceProvider` from the separate [example package](../Laravel.ExamplePackage/README.md). That provider registers its
 own service and the `/example-package/hello` route; the app does not register the package's route directly.
-The bootstrap uses `Application.ConfigureCommands` to select command or web mode before building the host. The application provider registers the SQLite context
+The bootstrap uses `Application.Configure` to select command or web mode before building the host. The application provider registers the SQLite context
 and selects the assembly containing the owned migration. Code that builds without running the app can use `await using var app = await builder.BuildAsync();`
 and access native APIs through `app.NativeApp`.
 

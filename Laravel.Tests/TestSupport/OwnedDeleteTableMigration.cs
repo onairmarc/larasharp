@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209005, "delete-owned-table")]
+[MigrationVersion(20261209005)]
 public sealed class OwnedDeleteTableMigration : Migration
 {
     public override void Up(MigrationOperations operations)

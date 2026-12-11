@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261208001, "cancel-during-migration")]
+[MigrationVersion(20261208001)]
 public sealed class CancelDuringOwnedMigration(IHostApplicationLifetime lifetime, Action onDispose) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)

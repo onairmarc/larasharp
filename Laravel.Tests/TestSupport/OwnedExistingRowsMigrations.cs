@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209090, "create-column-existing-rows")]
+[MigrationVersion(20261209090)]
 public sealed class OwnedCreateColumnExistingRowsMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
@@ -11,7 +11,7 @@ public sealed class OwnedCreateColumnExistingRowsMigration : Migration
     public override void Down(MigrationOperations operations) => operations.Delete.Column("name").FromTable("existing_rows");
 }
 
-[MigrationVersion(20261209091, "alter-table-existing-rows")]
+[MigrationVersion(20261209091)]
 public sealed class OwnedAlterTableExistingRowsMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

@@ -1,5 +1,4 @@
 using Laravel.ExampleApp.Database;
-using Laravel.ExampleApp.Database.Migrations;
 using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
 using ServiceProvider = Laravel.Foundation.ServiceProvider;
 
@@ -10,7 +9,7 @@ public sealed class ExampleServiceProvider : ServiceProvider
     public override void Register(ApplicationBuilder builder)
     {
         builder.AddSingleton<ExampleGreeting>();
-        builder.WithDatabase<ExampleContext>(configureMigrations: options => options.ScanAssemblyContaining<CreateItems>());
+        builder.WithDatabase<ExampleContext>();
     }
 }
 

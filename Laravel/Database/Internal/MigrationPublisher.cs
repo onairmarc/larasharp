@@ -47,7 +47,7 @@ internal static class MigrationPublisher
             .Where(item => item.Metadata is not null)
             .ToArray();
         if (packageTypes.GroupBy(item => item.Metadata!.Version).Any(group => group.Count() > 1) ||
-            packageTypes.GroupBy(item => item.Metadata!.MigrationId).Any(group => group.Count() > 1))
+            packageTypes.GroupBy(item => item.Type.Name).Any(group => group.Count() > 1))
             throw new InvalidOperationException("The package has conflicting migration identities.");
 
         var stamp = publishedAt ?? DateTime.UtcNow;
@@ -55,17 +55,21 @@ internal static class MigrationPublisher
         var outputs = new List<(string Path, byte[] Bytes)>();
         foreach (var source in registration.Sources.OrderBy(item => item.Version))
         {
-            ValidateComponent(source.MigrationId);
-            var match = packageTypes.SingleOrDefault(item =>
-                item.Metadata!.Version == source.Version && item.Metadata.MigrationId == source.MigrationId);
+            var match = packageTypes.SingleOrDefault(item => item.Metadata!.Version == source.Version);
             if (match.Type is null)
-                throw new InvalidOperationException($"Migration source {source.Version}/{source.MigrationId} does not match the package.");
+                throw new InvalidOperationException($"Migration source {source.Version} does not match the package.");
 
-            var input = source.ResourceAssembly.GetManifestResourceStream(source.ResourceName)
-                ?? throw new InvalidOperationException("A migration source resource is missing.");
-            using var buffer = new MemoryStream();
-            await UseStreamAsync(input, stream => stream.CopyToAsync(buffer));
-            var text = new UTF8Encoding(false, true).GetString(buffer.ToArray());
+            string text;
+            if (source.Source is not null)
+                text = source.Source;
+            else
+            {
+                var input = source.Assembly.GetManifestResourceStream(source.Name)
+                    ?? throw new InvalidOperationException("A migration source resource is missing.");
+                using var buffer = new MemoryStream();
+                await UseStreamAsync(input, stream => stream.CopyToAsync(buffer));
+                text = new UTF8Encoding(false, true).GetString(buffer.ToArray());
+            }
             var name = match.Type.Name;
             ValidateTypeName(name);
             string path;
@@ -88,7 +92,7 @@ internal static class MigrationPublisher
                 stamp = stamp.AddSeconds(1);
                 var version = long.Parse(stamp.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
                 path = Path.Combine(directory, $"{version}_{name}.cs");
-                bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, projectNamespace, version, source.MigrationId));
+                bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, projectNamespace, version));
             }
 
             CheckPath(path);
@@ -252,10 +256,10 @@ internal static class MigrationPublisher
             part.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'));
     }
 
-    private static string Rewrite(string source, Type packageType, string projectNamespace, long version, string migrationId)
+    private static string Rewrite(string source, Type packageType, string projectNamespace, long version)
     {
         var attribute = $"[PublishedMigration<{AttributeTypeName(packageType)}>]";
-        var versionAttribute = $"[MigrationVersion({version.ToString(CultureInfo.InvariantCulture)}, \"{migrationId}\")]";
+        var versionAttribute = $"[MigrationVersion({version.ToString(CultureInfo.InvariantCulture)})]";
         var rewritten = NamespaceDeclaration.Replace(source, $"namespace {PublishedNamespace(projectNamespace)};", 1);
         rewritten = PublishedAttribute.Replace(rewritten, attribute);
         if (!rewritten.Contains(attribute, StringComparison.Ordinal))

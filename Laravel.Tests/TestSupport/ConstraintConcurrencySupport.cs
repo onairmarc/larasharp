@@ -28,7 +28,7 @@ internal sealed class RejectCallbackConstraintAttribute()
     }
 }
 
-[MigrationVersion(20261210011, "callback-constraint")]
+[MigrationVersion(20261210011)]
 [CallbackConstraint]
 public sealed class CallbackConstraintMigration : Migration
 {
@@ -37,7 +37,7 @@ public sealed class CallbackConstraintMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("callback_constraint");
 }
 
-[MigrationVersion(20261210012, "never-constraint")]
+[MigrationVersion(20261210012)]
 [CurrentVersionMigrationConstraint(long.MaxValue)]
 public sealed class NeverConstraintMigration : Migration
 {
@@ -46,7 +46,7 @@ public sealed class NeverConstraintMigration : Migration
     public override void Down(MigrationOperations operations) => operations.DropTable("never_constraint");
 }
 
-[MigrationVersion(20261210013, "rejected-callback-constraint")]
+[MigrationVersion(20261210013)]
 [RejectCallbackConstraint]
 public sealed class RejectedCallbackConstraintMigration : Migration
 {

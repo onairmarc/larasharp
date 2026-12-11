@@ -25,10 +25,7 @@ internal sealed class MigrationIdentityReservations(
         {
             var metadata = type.GetCustomAttribute<MigrationVersionAttribute>()
                            ?? throw new InvalidOperationException($"Migration {type.FullName} has no migration version.");
-            if (!MigrationServiceCollectionExtensions.IsValidId(metadata.MigrationId))
-                throw Failure($"Migration {type.FullName} has an invalid migration ID.", new MigrationFailureContext(metadata.Version, null, null));
-
-            return new Identity(metadata.Version, catalog.Origin(type, metadata), metadata.MigrationId);
+            return new Identity(metadata.Version, catalog.Origin(type, metadata), type.Name);
         }).ToArray();
         var duplicateVersion = identities.GroupBy(identity => identity.Version).FirstOrDefault(group => group.Count() > 1);
         if (duplicateVersion is not null)

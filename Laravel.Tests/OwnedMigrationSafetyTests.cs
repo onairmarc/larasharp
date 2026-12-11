@@ -186,7 +186,7 @@ public class OwnedMigrationSafetyTests
 
         await using var command = anchor.CreateCommand();
         command.CommandText = "SELECT migration_id FROM migration_identities WHERE version = 20261208001";
-        Assert.Equal("create-owned-items", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("OwnedCreateItems", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public class OwnedMigrationSafetyTests
         var entry = Assert.Single(logs.Entries);
         Assert.Equal(20261208001L, entry.Properties["Version"]);
         Assert.Equal("application", entry.Properties["Origin"]);
-        Assert.Equal("create-owned-items", entry.Properties["MigrationId"]);
+        Assert.Equal("OwnedCreateItems", entry.Properties["MigrationId"]);
         Assert.Null(entry.Exception);
         Assert.DoesNotContain(connectionString, string.Join(" ", entry.Properties.Values));
         Assert.DoesNotContain("CREATE TABLE", string.Join(" ", entry.Properties.Values));
@@ -420,7 +420,7 @@ public class OwnedMigrationSafetyTests
         var entry = Assert.Single(logs.Entries);
         Assert.Equal(20261208001L, entry.Properties["Version"]);
         Assert.Equal("application", entry.Properties["Origin"]);
-        Assert.Equal("create-owned-items", entry.Properties["MigrationId"]);
+        Assert.Equal("OwnedCreateItems", entry.Properties["MigrationId"]);
         Assert.Null(entry.Exception);
         Assert.DoesNotContain(connectionString, string.Join(" ", entry.Properties.Values));
     }
@@ -484,8 +484,6 @@ public class OwnedMigrationSafetyTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
     public async Task MigrateUp_InvalidCatalog_RejectsBeforeSchemaChanges(int scenario)
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
@@ -502,14 +500,8 @@ public class OwnedMigrationSafetyTests
                     case 0:
                         options.AddMigration<MissingOwnedVersion>();
                         break;
-                    case 1:
-                        options.AddMigration<DuplicateOwnedVersion>();
-                        break;
-                    case 2:
-                        options.AddMigration<InvalidOwnedId>();
-                        break;
                     default:
-                        options.AddMigration<DuplicateOwnedIdentity>();
+                        options.AddMigration<DuplicateOwnedVersion>();
                         break;
                 }
             });

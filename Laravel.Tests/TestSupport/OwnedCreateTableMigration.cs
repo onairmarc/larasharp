@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209016, "create-owned-table")]
+[MigrationVersion(20261209016)]
 public sealed class OwnedCreateTableMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>

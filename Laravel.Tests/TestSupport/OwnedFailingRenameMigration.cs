@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-[MigrationVersion(20261209003, "rename-missing-table")]
+[MigrationVersion(20261209003)]
 public sealed class OwnedFailingRenameMigration : Migration
 {
     public override void Up(MigrationOperations operations) =>
