@@ -114,6 +114,8 @@ dotnet build Laravel.sln --no-restore
 dotnet test Laravel.Tests/Laravel.Tests.csproj
 ```
 
+Add `--collect:"XPlat Code Coverage"` to the test command to measure coverage. Test and example assemblies are excluded from coverage in `Directory.Build.props`.
+
 ## License
 
 Laravel for C# is open-source software licensed under the [MIT license](LICENSE).

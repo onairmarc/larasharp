@@ -22,4 +22,10 @@
         <NoWarn>$(NoWarn);CA1707</NoWarn>
         <OutputType>Exe</OutputType>
     </PropertyGroup>
+
+    <!-- Test and example assemblies are not part of the measured surface. The assembly attribute excludes
+         them from every coverage engine, including the XPlat Code Coverage collector. -->
+    <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.StartsWith('Laravel.Example'))">
+        <AssemblyAttribute Include="System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverageAttribute"/>
+    </ItemGroup>
 </Project>
