@@ -29,7 +29,6 @@ internal static class MigrationPublisher
         if (!Directory.Exists(project) || !Directory.EnumerateFiles(project, "*.csproj", SearchOption.TopDirectoryOnly).Any())
             throw new InvalidOperationException("The project directory must exist and contain a .csproj file.");
 
-        CheckPath(project);
         var package = services.Where(item => item.ServiceType == typeof(MigrationPackageRegistration))
             .Select(item => item.ImplementationInstance as MigrationPackageRegistration)
             .SingleOrDefault(item => item?.PackageId == packageId)
@@ -41,7 +40,7 @@ internal static class MigrationPublisher
 
         var projectNamespace = ProjectNamespace(project);
         var directory = Path.Combine(project, "Database", "Migrations");
-        CheckPath(directory);
+        CheckPath(project, directory);
         var packageTypes = package.MigrationTypes
             .Select(type => (Type: type, Metadata: type.GetCustomAttribute<MigrationVersionAttribute>()))
             .Where(item => item.Metadata is not null)
@@ -95,7 +94,7 @@ internal static class MigrationPublisher
                 bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, projectNamespace, version));
             }
 
-            CheckPath(path);
+            CheckPath(project, path);
             CheckOutputPath(path);
             outputs.Add((path, bytes));
         }
@@ -309,10 +308,10 @@ internal static class MigrationPublisher
             throw new ArgumentException("Reserved publication path component.");
     }
 
-    private static void CheckPath(string path)
+    private static void CheckPath(string root, string path)
     {
-        var current = Path.GetPathRoot(path)!;
-        foreach (var part in path[current.Length..].Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        var current = root;
+        foreach (var part in Path.GetRelativePath(root, path).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
         {
             if (part.Length == 0)
                 continue;

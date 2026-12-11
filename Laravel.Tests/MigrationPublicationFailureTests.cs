@@ -64,6 +64,46 @@ public class MigrationPublicationFailureTests
     }
 
     [Fact]
+    public async Task Publish_SymlinkedMigrationsDirectory_RejectsBeforeWriting()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
+        var project = Path.Combine(root, "project");
+        var outside = Path.Combine(root, "outside");
+        Directory.CreateDirectory(project);
+        Directory.CreateDirectory(outside);
+        await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(project, "Database"), outside);
+            }
+            catch (Exception linkError) when (linkError is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                Assert.Skip("Symbolic links are not available on this system.");
+                return;
+            }
+
+            var services = new ServiceCollection();
+            services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
+            services.AddPackageMigrationSources("example-package",
+                new MigrationSource(20261211001, typeof(ExamplePackageServiceProvider).Assembly,
+                    "PackagePublishedItems", PackageMigrationSource));
+
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
+                services, "example-package", project, path => new FileStream(path, FileMode.CreateNew),
+                new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Utc)));
+
+            Assert.Contains("symbolic links", error.Message);
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task Publish_CreateNewRace_DoesNotOverwriteOrDeleteOtherFile()
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
