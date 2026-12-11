@@ -19,12 +19,22 @@ namespace Laravel.Tests;
 
 public class MvcRouteTests
 {
+    // Controllers live in this assembly. Add it explicitly so discovery does not depend on the runner's entry
+    // assembly, which differs between dotnet test and IDE test runners.
+    private static IMvcBuilder AddTestControllers(IServiceCollection services, Action<MvcOptions>? configure = null)
+    {
+        return configure is null
+            ? services.AddControllers()
+            : services.AddControllers(configure)
+        .AddApplicationPart(typeof(MvcRouteTests).Assembly);
+    }
+
     [Fact]
     public async Task TypedRoute_BindsValuesAndHidesUnregisteredActions()
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
 
-        builder.NativeBuilder.Services.AddControllers();
+        AddTestControllers(builder.NativeBuilder.Services);
         builder.NativeBuilder.WebHost.UseTestServer();
 
         await using var app = (await builder.BuildAsync()).NativeApp;
@@ -161,7 +171,7 @@ public class MvcRouteTests
     public async Task EarlyDiscovery_UsesNativeMvcServices()
     {
         var builder = Application.Configure([]).WithRoutes<DiscoveryRoutes>();
-        builder.NativeBuilder.Services.AddControllers();
+        AddTestControllers(builder.NativeBuilder.Services);
 
         await using var app = (await builder.BuildAsync()).NativeApp;
 
@@ -204,7 +214,8 @@ public class MvcRouteTests
     public async Task Build_AlteredMvcModel_DoesNotBlockNativeRouting()
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
-        builder.NativeBuilder.Services.AddControllers(options => options.Conventions.Add(new ChangeRouteConvention()));
+        AddTestControllers(builder.NativeBuilder.Services,
+            options => options.Conventions.Add(new ChangeRouteConvention()));
 
         await using var app = (await builder.BuildAsync()).NativeApp;
 
@@ -216,7 +227,8 @@ public class MvcRouteTests
     public async Task Build_MvcConvention_DoesNotBlockNativeRouting()
     {
         var builder = Application.Configure([]).WithRoutes<MvcRoutes>();
-        builder.NativeBuilder.Services.AddControllers(options => options.Conventions.Add(new SuppressMatchingConvention()));
+        AddTestControllers(builder.NativeBuilder.Services,
+            options => options.Conventions.Add(new SuppressMatchingConvention()));
 
         await using var app = (await builder.BuildAsync()).NativeApp;
 
