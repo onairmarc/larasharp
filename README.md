@@ -1,13 +1,13 @@
-# Laravel for C#
+# LaraSharp, The Laravel Framework for C#
 
 <p align="center">
-<a href="https://github.com/onairmarc/laravel-dotnet/actions/workflows/ci.yml"><img src="https://github.com/onairmarc/laravel-dotnet/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+<a href="https://github.com/onairmarc/larasharp/actions/workflows/ci.yml"><img src="https://github.com/onairmarc/larasharp/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 
-## About Laravel for C#
+## About LaraSharp
 
-Laravel for C# brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. It aims to make application setup and routing expressive while keeping the native
+LaraSharp brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. It aims to make application setup and routing expressive while keeping the native
 ASP.NET Core host and its APIs available.
 
 Today, the framework includes:
@@ -17,8 +17,7 @@ Today, the framework includes:
 - Generated scoped registrations for eligible middleware and marked controllers.
 - Access to native dependency injection, routing, authorization, and middleware.
 
-This is an independent, early-stage project. Its name is provisional and does not imply endorsement by Laravel. It does not yet provide Laravel feature parity,
-database integration, or a CLI.
+This is an independent, early-stage project, not officially endorsed by Laravel.
 
 ## Getting started
 
@@ -108,4 +107,4 @@ dotnet test Laravel.Tests/Laravel.Tests.csproj
 
 ## License
 
-Laravel for C# is open-source software licensed under the [MIT license](LICENSE).
+LaraSharp is open-source software licensed under the [MIT license](LICENSE).
