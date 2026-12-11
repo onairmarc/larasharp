@@ -1,20 +1,19 @@
+using System.Runtime.ExceptionServices;
 using Laravel.Database;
 using Laravel.Database.Internal;
-using Laravel.Foundation;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
-using System.Runtime.ExceptionServices;
+using Microsoft.Extensions.Logging;
 using Spectre.Console.Cli;
 
-namespace Laravel;
+namespace Laravel.Foundation;
 
 internal sealed class CommandDispatcher(ApplicationOptions options, Action<ApplicationBuilder> configure)
 {
-    private int _started;
+
     private readonly Func<string, Stream>? _createPublicationFile;
     private readonly TextWriter? _publicationError;
-    public Exception? Error { get; private set; }
+    private int _started;
 
     internal CommandDispatcher(ApplicationOptions options, Action<ApplicationBuilder> configure, Func<string, Stream> createPublicationFile,
         TextWriter? publicationError = null) : this(options, configure)
@@ -27,6 +26,7 @@ internal sealed class CommandDispatcher(ApplicationOptions options, Action<Appli
     {
         _publicationError = publicationError;
     }
+    public Exception? Error { get; private set; }
 
     public async Task<int> RunAsync()
     {
@@ -41,8 +41,14 @@ internal sealed class CommandDispatcher(ApplicationOptions options, Action<Appli
             return await RunWebAsync();
 
         var separator = Array.IndexOf(args, "--");
-        var commandArgs = separator < 0 ? args : args[..separator];
-        var hostArgs = separator < 0 ? [] : args[(separator + 1)..];
+        var commandArgs = separator < 0
+            ? args
+            : args[..separator];
+
+        var hostArgs = separator < 0
+            ? []
+            : args[(separator + 1)..];
+
         var hostOptions = options.WithArgs(hostArgs);
         var executor = new MigrationCommandExecutor(hostOptions, configure, error => Error = error);
         var commands = new CommandApp();
@@ -53,7 +59,7 @@ internal sealed class CommandDispatcher(ApplicationOptions options, Action<Appli
             config.AddAsyncDelegate("migrate:rollback", (_, _) => executor.RunAsync(true));
             config.AddAsyncDelegate<PublishMigrationSettings>("migrate:publish", async (_, settings, _) =>
             {
-                var stage = "validation";
+                var stage = PublicationStage.Validation;
                 try
                 {
                     if (!HasSingleOption(commandArgs, "--package") ||
@@ -61,26 +67,32 @@ internal sealed class CommandDispatcher(ApplicationOptions options, Action<Appli
                         string.IsNullOrWhiteSpace(settings.Package) || string.IsNullOrWhiteSpace(settings.Project))
                         throw new ArgumentException("Specify one nonempty package and project.");
 
-                    stage = "configuration";
+                    stage = PublicationStage.Configuration;
                     var builder = Application.Configure(hostOptions);
+
                     configure(builder);
-                    stage = "publication";
+
+                    stage = PublicationStage.Publication;
                     if (_createPublicationFile is null)
                         await MigrationPublisher.PublishAsync(builder.NativeBuilder.Services, settings.Package, settings.Project);
                     else
                         await MigrationPublisher.PublishAsync(builder.NativeBuilder.Services, settings.Package, settings.Project, _createPublicationFile);
+
                     return 0;
                 }
                 catch (Exception error)
                 {
                     Error = error;
-                    (_publicationError ?? Console.Error).WriteLine($"Migration publication {stage} failed: {error.GetType().Name}.");
-                    (_publicationError ?? Console.Error).WriteLine(
-                        "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying.");
+                    var cancellationToken = CancellationToken.None;
+                    await (_publicationError ?? Console.Error).WriteLineAsync($"Migration publication {stage.ToString().ToLowerInvariant()} failed: {error.GetType().Name}.", cancellationToken);
+                    await (_publicationError ?? Console.Error).WriteLineAsync(
+                        "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying.", cancellationToken);
+
                     return 1;
                 }
             });
         });
+
         return await commands.RunAsync(commandArgs);
     }
 
@@ -124,6 +136,13 @@ internal sealed class CommandDispatcher(ApplicationOptions options, Action<Appli
         await app.DisposeAsync();
         return 0;
     }
+
+    private enum PublicationStage
+    {
+        Validation,
+        Configuration,
+        Publication
+    }
 }
 
 public sealed class PublishMigrationSettings : CommandSettings
@@ -157,7 +176,6 @@ internal sealed class StartupMigration(MigrationCoordinator coordinator, ILogger
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
-
 }
 
 internal sealed class MigrationCommandExecutor(ApplicationOptions options, Action<ApplicationBuilder> configure, Action<Exception> recordError)

@@ -1,10 +1,10 @@
-using Laravel.Database;
-using Laravel.Tests.TestSupport;
 using FluentMigrator.Runner;
+using Laravel.Database;
+using Laravel.Foundation;
+using Laravel.Tests.TestSupport;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -34,7 +34,7 @@ public class MigrationBootOrderingTests
                     options.UseProvider(new SqliteMigrationProvider(), "Data Source=:memory:");
                     options.AddMigration<CommandOwnedMigration>();
                 },
-                migrateOnStartup: startup);
+                startup);
             builder.NativeBuilder.WebHost.UseTestServer();
             builder.NativeBuilder.Services.AddHostedService<MigrationBootHostService>();
         });
@@ -51,7 +51,7 @@ public class MigrationBootOrderingTests
     public async Task CommandAndStartup_BootAndCleanupFail_DoNotResolveMigration(bool startup)
     {
         var probe = new MigrationBootProbe { FailBoot = true, FailCleanup = true };
-        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
+        var app = new CommandDispatcher(new ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Services.AddSingleton(probe);
             builder.NativeBuilder.Services.AddSingleton<MigrationBootCleanup>();
@@ -64,7 +64,7 @@ public class MigrationBootOrderingTests
                     options.UseProvider(new SqliteMigrationProvider(), "Data Source=:memory:");
                     options.AddMigration<CommandOwnedMigration>();
                 },
-                migrateOnStartup: startup);
+                startup);
             builder.NativeBuilder.Services.AddScoped<CommandOwnedMigration>(provider =>
             {
                 probe.Resolved = true;

@@ -1,6 +1,7 @@
 using Laravel.Database;
 using Laravel.Database.Internal;
 using Laravel.ExamplePackage;
+using Laravel.Foundation;
 using Laravel.Tests.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -10,15 +11,15 @@ namespace Laravel.Tests;
 public class MigrationPublicationFailureTests
 {
     private const string PackageMigrationSource = """
-        using Laravel.Database;
-        namespace Example;
-        [MigrationVersion(20261211001)]
-        public sealed class PackagePublishedItems : Migration
-        {
-            public override void Up(MigrationOperations operations) { }
-            public override void Down(MigrationOperations operations) { }
-        }
-        """;
+                                                  using Laravel.Database;
+                                                  namespace Example;
+                                                  [MigrationVersion(20261211001)]
+                                                  public sealed class PackagePublishedItems : Migration
+                                                  {
+                                                      public override void Up(MigrationOperations operations) { }
+                                                      public override void Down(MigrationOperations operations) { }
+                                                  }
+                                                  """;
     [Theory]
     [InlineData(MigrationOutputFailure.Write)]
     [InlineData(MigrationOutputFailure.Flush)]
@@ -183,7 +184,7 @@ public class MigrationPublicationFailureTests
             var writeError = new IOException("private-write-error");
             var disposeError = new IOException("dispose failed");
             using var outputError = new StringWriter();
-            var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(
+            var command = new CommandDispatcher(new ApplicationOptions(
                 ["migrate:publish", "--package", "example-package", "--project", project]), builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));

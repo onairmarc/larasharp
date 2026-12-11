@@ -1,10 +1,12 @@
 using FluentMigrator;
 using Laravel.Database;
+using Laravel.Foundation;
 using Laravel.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using Migration = FluentMigrator.Migration;
 
 namespace Laravel.Tests;
 
@@ -48,7 +50,7 @@ public class MigrationRollbackSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var complete = NativeMigrationServices.Create(connectionString, typeof(FirstMigration), typeof(SecondMigration));
         await complete.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
-        var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(["migrate:rollback"]), builder =>
+        var command = new CommandDispatcher(new ApplicationOptions(["migrate:rollback"]), builder =>
         {
             builder.WithDatabase<DatabaseRegistrationTests.TestContext>(options => options.UseSqlite(connectionString));
             NativeMigrationServices.Register(builder.NativeBuilder.Services, connectionString, typeof(FirstMigration));
@@ -75,7 +77,7 @@ public class MigrationRollbackSafetyTests
     }
 
     [Migration(1)]
-    private sealed class FirstMigration : FluentMigrator.Migration
+    private sealed class FirstMigration : Migration
     {
         public override void Up() => Create.Table("safety_first").WithColumn("id").AsInt64();
 
@@ -83,7 +85,7 @@ public class MigrationRollbackSafetyTests
     }
 
     [Migration(2)]
-    private sealed class SecondMigration : FluentMigrator.Migration
+    private sealed class SecondMigration : Migration
     {
         public override void Up() => Create.Table("safety_second").WithColumn("id").AsInt64();
 

@@ -1,12 +1,13 @@
 using Laravel.Database;
-using Laravel.Tests.TestSupport;
 using Laravel.ExampleApp.Database.Migrations;
+using Laravel.Foundation;
+using Laravel.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace Laravel.Tests;
@@ -223,8 +224,8 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE migration_identities (version INTEGER PRIMARY KEY ON CONFLICT FAIL, origin TEXT NOT NULL, migration_id TEXT NOT NULL); " +
-            "CREATE TRIGGER reservation_race BEFORE INSERT ON migration_identities BEGIN " +
-            "INSERT INTO migration_identities VALUES (NEW.version, NEW.origin, 'other'); END";
+                              "CREATE TRIGGER reservation_race BEFORE INSERT ON migration_identities BEGIN " +
+                              "INSERT INTO migration_identities VALUES (NEW.version, NEW.origin, 'other'); END";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         await using var app = await Build(connectionString, false);
 
@@ -247,7 +248,7 @@ public class OwnedMigrationSafetyTests
         command.CommandText = "CREATE TABLE owned_items (id INTEGER)";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         using var logs = new MigrationLogCapture();
-        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
+        var app = new CommandDispatcher(new ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Logging.ClearProviders();
             builder.NativeBuilder.Logging.AddProvider(logs);
@@ -258,7 +259,7 @@ public class OwnedMigrationSafetyTests
                     options.UseProvider(new SqliteMigrationProvider(), connectionString);
                     options.AddMigration<OwnedCreateItems>();
                 },
-                migrateOnStartup: startup);
+                startup);
         });
 
         if (startup)
@@ -323,8 +324,8 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE migration_identities (version INTEGER PRIMARY KEY, origin TEXT NOT NULL, migration_id TEXT NOT NULL); " +
-            "CREATE TRIGGER fail_second BEFORE INSERT ON migration_identities WHEN NEW.version = 20261208002 " +
-            "BEGIN SELECT RAISE(FAIL, 'reservation interrupted'); END";
+                              "CREATE TRIGGER fail_second BEFORE INSERT ON migration_identities WHEN NEW.version = 20261208002 " +
+                              "BEGIN SELECT RAISE(FAIL, 'reservation interrupted'); END";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         await using var app = await Build(connectionString, true);
         var coordinator = app.NativeApp.Services.GetRequiredService<MigrationCoordinator>();
@@ -392,10 +393,10 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE migration_identities (version INTEGER PRIMARY KEY, origin TEXT NOT NULL, migration_id TEXT NOT NULL); " +
-            "INSERT INTO migration_identities VALUES (20261208001, 'application', 'other')";
+                              "INSERT INTO migration_identities VALUES (20261208001, 'application', 'other')";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         using var logs = new MigrationLogCapture();
-        var app = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(startup ? [] : ["migrate"]), builder =>
+        var app = new CommandDispatcher(new ApplicationOptions(startup ? [] : ["migrate"]), builder =>
         {
             builder.NativeBuilder.Logging.ClearProviders();
             builder.NativeBuilder.Logging.AddProvider(logs);
@@ -406,7 +407,7 @@ public class OwnedMigrationSafetyTests
                     options.UseProvider(new SqliteMigrationProvider(), connectionString);
                     options.AddMigration<OwnedCreateItems>();
                 },
-                migrateOnStartup: startup);
+                startup);
         });
 
         if (startup)
@@ -435,9 +436,9 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE migration_identities (version INTEGER PRIMARY KEY ON CONFLICT FAIL, origin TEXT NOT NULL, migration_id TEXT NOT NULL); " +
-            "CREATE TRIGGER reservation_race BEFORE INSERT ON migration_identities BEGIN " +
-            "INSERT INTO migration_identities VALUES (NEW.version, NEW.origin, NEW.migration_id); " +
-            (uniqueConflict ? "" : "SELECT RAISE(FAIL, 'not a uniqueness error'); ") + "END";
+                              "CREATE TRIGGER reservation_race BEFORE INSERT ON migration_identities BEGIN " +
+                              "INSERT INTO migration_identities VALUES (NEW.version, NEW.origin, NEW.migration_id); " +
+                              (uniqueConflict ? "" : "SELECT RAISE(FAIL, 'not a uniqueness error'); ") + "END";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         var detector = new RecordingUniqueViolationDetector();
         var builder = Application.Configure([]);
@@ -551,7 +552,7 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = anchor.CreateCommand();
         command.CommandText = "CREATE TABLE migrations (Version INTEGER NOT NULL PRIMARY KEY, AppliedOn TEXT, Description TEXT); " +
-            "INSERT INTO migrations (Version) VALUES (20261208001)";
+                              "INSERT INTO migrations (Version) VALUES (20261208001)";
         await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         await using var app = await Build(connectionString, true);
 
@@ -573,7 +574,7 @@ public class OwnedMigrationSafetyTests
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
         await using var complete = await Build(connectionString, true);
         await complete.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
-        var command = new CommandDispatcher(new Laravel.Foundation.ApplicationOptions(["migrate:rollback"]),
+        var command = new CommandDispatcher(new ApplicationOptions(["migrate:rollback"]),
             builder => Configure(builder, connectionString, false));
 
         Assert.NotEqual(0, await command.RunAsync());
@@ -596,7 +597,7 @@ public class OwnedMigrationSafetyTests
         return builder.BuildAsync();
     }
 
-    private static void Configure(Laravel.Foundation.ApplicationBuilder builder, string connectionString, bool includeSecond)
+    private static void Configure(ApplicationBuilder builder, string connectionString, bool includeSecond)
     {
         builder.WithDatabase<DatabaseRegistrationTests.TestContext>(
             options => options.UseSqlite(connectionString),

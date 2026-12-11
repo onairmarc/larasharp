@@ -227,8 +227,7 @@ public class PublishMigrationCommandTests
                 _ => throw new InvalidOperationException("private-configuration-error"));
             Assert.NotEqual(0, result);
             Assert.Contains("inspect the reported paths for incomplete files before retrying", output.ToString());
-            Assert.Contains("configuration", output.ToString());
-            Assert.Contains(nameof(InvalidOperationException), output.ToString());
+            Assert.Contains("Migration publication configuration failed: InvalidOperationException.", output.ToString());
             Assert.DoesNotContain("private-configuration-error", output.ToString());
         }
         finally
