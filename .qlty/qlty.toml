@@ -42,6 +42,10 @@ exclude_patterns = [
     "**/templates/**",
     "**/testdata/**",
     "**/vendor/**",
+    # TimestampedMigrationAttribute keeps FluentMigrator's positional year, month, day, hour, minute, optional second, and migration id.
+    # Attribute arguments must be compile-time constants, so DateTime is not legal and a parsed string would change the declaration shape.
+    # qlty-ignore comments do not suppress built-in function-parameters smells on this CLI, so this file is excluded instead of raising the global threshold.
+    "Laravel/Database/TimestampedMigrationAttribute.cs",
 ]
 
 test_patterns = [

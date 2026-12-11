@@ -1,8 +1,10 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Laravel.Database.Internal;
@@ -13,7 +15,11 @@ internal static class MigrationPublisher
         PublishAsync(services, packageId, projectDirectory,
             path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None));
 
-    internal static async Task PublishAsync(IServiceCollection services, string packageId, string projectDirectory, Func<string, Stream> createFile)
+    internal static Task PublishAsync(IServiceCollection services, string packageId, string projectDirectory, Func<string, Stream> createFile) =>
+        PublishAsync(services, packageId, projectDirectory, createFile, null);
+
+    internal static async Task PublishAsync(
+        IServiceCollection services, string packageId, string projectDirectory, Func<string, Stream> createFile, DateTime? publishedAt)
     {
         ValidateComponent(packageId);
         if (packageId == "application")
@@ -33,33 +39,59 @@ internal static class MigrationPublisher
             .SingleOrDefault(item => item?.PackageId == packageId)
             ?? throw new InvalidOperationException("The selected package has no migration sources.");
 
-        var directory = Path.Combine(project, "Migrations", "Packages", packageId);
+        var directory = Path.Combine(project, "Database", "Migrations", "Packages", packageId);
         CheckPath(directory);
-        var packageVersions = package.MigrationTypes
-            .Select(type => type.GetCustomAttribute<MigrationVersionAttribute>())
-            .OfType<MigrationVersionAttribute>()
+        var packageTypes = package.MigrationTypes
+            .Select(type => (Type: type, Metadata: type.GetCustomAttribute<MigrationVersionAttribute>()))
+            .Where(item => item.Metadata is not null)
             .ToArray();
-        if (packageVersions.GroupBy(metadata => metadata.Version).Any(group => group.Count() > 1) ||
-            packageVersions.GroupBy(metadata => metadata.MigrationId).Any(group => group.Count() > 1))
+        if (packageTypes.GroupBy(item => item.Metadata!.Version).Any(group => group.Count() > 1) ||
+            packageTypes.GroupBy(item => item.Metadata!.MigrationId).Any(group => group.Count() > 1))
             throw new InvalidOperationException("The package has conflicting migration identities.");
 
+        var stamp = publishedAt ?? DateTime.UtcNow;
+        stamp = new DateTime(stamp.Year, stamp.Month, stamp.Day, stamp.Hour, stamp.Minute, stamp.Second, DateTimeKind.Utc);
         var outputs = new List<(string Path, byte[] Bytes)>();
-        foreach (var source in registration.Sources)
+        foreach (var source in registration.Sources.OrderBy(item => item.Version))
         {
             ValidateComponent(source.MigrationId);
-            if (!packageVersions.Any(metadata => metadata.Version == source.Version && metadata.MigrationId == source.MigrationId))
+            var match = packageTypes.SingleOrDefault(item =>
+                item.Metadata!.Version == source.Version && item.Metadata.MigrationId == source.MigrationId);
+            if (match.Type is null)
                 throw new InvalidOperationException($"Migration source {source.Version}/{source.MigrationId} does not match the package.");
-
-            var path = Path.Combine(directory, $"{source.Version}_{source.MigrationId}.cs");
-            CheckPath(path);
-            CheckOutputPath(path);
 
             var input = source.ResourceAssembly.GetManifestResourceStream(source.ResourceName)
                 ?? throw new InvalidOperationException("A migration source resource is missing.");
             using var buffer = new MemoryStream();
             await UseStreamAsync(input, stream => stream.CopyToAsync(buffer));
-            var bytes = buffer.ToArray();
-            _ = new UTF8Encoding(false, true).GetString(bytes);
+            var text = new UTF8Encoding(false, true).GetString(buffer.ToArray());
+            var name = match.Type.Name;
+            ValidateTypeName(name);
+            string path;
+            byte[] bytes;
+            if (!IsMigrationSource(text))
+            {
+                path = Path.Combine(directory, $"{source.Version}_{name}.cs");
+                bytes = new UTF8Encoding(false).GetBytes(text);
+            }
+            else
+            {
+                var marker = $"PublishedMigration<{AttributeTypeName(match.Type)}>";
+                var existing = FindPublished(directory, marker);
+                if (existing is not null)
+                {
+                    Console.WriteLine($"Skipped: {existing}");
+                    continue;
+                }
+
+                stamp = stamp.AddSeconds(1);
+                var version = long.Parse(stamp.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                path = Path.Combine(directory, $"{version}_{name}.cs");
+                bytes = new UTF8Encoding(false).GetBytes(Rewrite(text, match.Type, version, source.MigrationId));
+            }
+
+            CheckPath(path);
+            CheckOutputPath(path);
             outputs.Add((path, bytes));
         }
 
@@ -68,8 +100,9 @@ internal static class MigrationPublisher
         {
             var directories = new[]
             {
-                Path.Combine(project, "Migrations"),
-                Path.Combine(project, "Migrations", "Packages"),
+                Path.Combine(project, "Database"),
+                Path.Combine(project, "Database", "Migrations"),
+                Path.Combine(project, "Database", "Migrations", "Packages"),
                 directory
             };
 
@@ -131,6 +164,78 @@ internal static class MigrationPublisher
 
         if (failure is not null)
             ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    private static readonly Regex PublishedAttribute = new(
+        @"\[\s*PublishedMigration\s*(?:<[^>\]]+>|\([^)\]]*\))\s*\]", RegexOptions.CultureInvariant);
+
+    private static readonly Regex VersionAttribute = new(
+        @"\[\s*(?:MigrationVersion|TimestampedMigration)\s*\([^]]*\)\s*\]", RegexOptions.CultureInvariant);
+
+    private static string? FindPublished(string directory, string marker)
+    {
+        if (!Directory.Exists(directory))
+            return null;
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*.cs"))
+        {
+            try
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                    continue;
+                if (File.ReadAllText(file).Contains(marker, StringComparison.Ordinal))
+                    return file;
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsMigrationSource(string source) =>
+        source.Contains("[MigrationVersion", StringComparison.Ordinal) ||
+        source.Contains("[TimestampedMigration", StringComparison.Ordinal) ||
+        source.Contains("[PublishedMigration", StringComparison.Ordinal);
+
+    private static string Rewrite(string source, Type packageType, long version, string migrationId)
+    {
+        var attribute = $"[PublishedMigration<{AttributeTypeName(packageType)}>]";
+        var versionAttribute = $"[MigrationVersion({version.ToString(CultureInfo.InvariantCulture)}, \"{migrationId}\")]";
+        var rewritten = PublishedAttribute.Replace(source, attribute);
+        if (!rewritten.Contains(attribute, StringComparison.Ordinal))
+        {
+            var classAt = rewritten.IndexOf("class ", StringComparison.Ordinal);
+            if (classAt < 0)
+                throw new InvalidOperationException("Migration source has no class declaration.");
+
+            rewritten = rewritten.Insert(classAt, attribute + Environment.NewLine);
+        }
+
+        if (!VersionAttribute.IsMatch(rewritten))
+            throw new InvalidOperationException("Migration source has no migration version.");
+
+        return VersionAttribute.Replace(rewritten, versionAttribute, 1)
+            .Replace("internal sealed class ", "public sealed class ", StringComparison.Ordinal)
+            .Replace("internal class ", "public class ", StringComparison.Ordinal);
+    }
+
+    private static string AttributeTypeName(Type type) =>
+        type.DeclaringType is { } parent ? AttributeTypeName(parent) + "." + type.Name : type.FullName ?? type.Name;
+
+    private static void ValidateTypeName(string name)
+    {
+        if (name.Length is 0 or > 200 || name.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '_'))
+            throw new ArgumentException("Invalid publication path component.");
+
+        var device = name.ToLowerInvariant();
+        var numberedDevice = device.Length == 4 && device[3] is >= '1' and <= '9' && device[..3] is "com" or "lpt";
+        if (device is "con" or "prn" or "aux" or "nul" || numberedDevice)
+            throw new ArgumentException("Reserved publication path component.");
     }
 
     private static void ValidateComponent(string component)

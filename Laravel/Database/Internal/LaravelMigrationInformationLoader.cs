@@ -18,36 +18,27 @@ internal sealed class LaravelMigrationCatalog(IReadOnlyList<Type> types, IReadOn
 
     public string Origin(Type type, MigrationVersionAttribute metadata)
     {
-        var published = type.GetCustomAttribute<PublishedMigrationAttribute>();
-        var origin = published?.PackageId ?? "application";
-        if (published is not null && (!MigrationServiceCollectionExtensions.IsValidId(origin) || origin == "application"))
-            throw Failure($"Migration {type.FullName} has an invalid published package ID.",
+        var published = type.GetCustomAttributes().OfType<PublishedMigrationAttribute>().ToArray();
+        if (published.Length > 1)
+            throw Failure($"Migration {type.FullName} replaces more than one package migration.",
                 new MigrationFailureContext(metadata.Version, null, metadata.MigrationId));
 
-        var package = published is null ? null : packages.SingleOrDefault(item => item.PackageId == origin);
-        if (package is not null && !package.MigrationTypes.Any(candidate =>
-            candidate.GetCustomAttribute<MigrationVersionAttribute>() is { } packageVersion &&
-            packageVersion.Version == metadata.Version && packageVersion.MigrationId == metadata.MigrationId))
-            throw Failure($"Published migration {origin}/{metadata.MigrationId} at version {metadata.Version} does not match its package.",
-                new MigrationFailureContext(metadata.Version, origin, metadata.MigrationId));
+        if (published.Length == 1)
+            return PackageOrigin(published[0].PackageMigration, metadata);
 
-        foreach (var registration in packages)
-        {
-            foreach (var candidate in registration.MigrationTypes)
-            {
-                var packageVersion = candidate.GetCustomAttribute<MigrationVersionAttribute>();
-                if (packageVersion is null)
-                    continue;
+        var package = packages.SingleOrDefault(item => item.MigrationTypes.Contains(type));
+        return package is null ? "application" : PackageOrigin(type, metadata, package);
+    }
 
-                var sameIdentity = registration.PackageId == origin && packageVersion.MigrationId == metadata.MigrationId;
-                var sameVersion = packageVersion.Version == metadata.Version;
-                if ((sameVersion && !sameIdentity) || (sameIdentity && !sameVersion))
-                    throw Failure($"Migration {origin}/{metadata.MigrationId} at version {metadata.Version} conflicts with a package migration.",
-                        new MigrationFailureContext(metadata.Version, origin, metadata.MigrationId));
-            }
-        }
+    private string PackageOrigin(Type packageType, MigrationVersionAttribute metadata, MigrationPackageRegistration? registration = null)
+    {
+        registration ??= packages.SingleOrDefault(item => item.MigrationTypes.Contains(packageType));
+        var origin = registration?.PackageId ?? packageType.Assembly.GetName().Name?.ToLowerInvariant();
+        if (!MigrationServiceCollectionExtensions.IsValidId(origin) || origin == "application")
+            throw Failure($"Migration {packageType.FullName} has an invalid package ID.",
+                new MigrationFailureContext(metadata.Version, null, metadata.MigrationId));
 
-        return origin;
+        return origin!;
     }
 
     private static InvalidOperationException Failure(string message, MigrationFailureContext context)

@@ -84,7 +84,7 @@ public class PublishedMigrationTests
 
         await using var sql = anchor.CreateCommand();
         sql.CommandText = "SELECT origin FROM migration_identities WHERE version = 20261211001";
-        Assert.Equal("example-package", await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(registerPackage ? "example-package" : "laravel.tests", await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
         sql.CommandText = "SELECT COUNT(*) FROM migrations WHERE Version = 20261211001";
         Assert.Equal(1L, await sql.ExecuteScalarAsync(TestContext.Current.CancellationToken));
 
@@ -158,7 +158,7 @@ public class PublishedMigrationTests
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
-        var original = typeof(ExamplePackageServiceProvider).Assembly.GetType("Laravel.ExamplePackage.Database.CreatePackageWidgets", throwOnError: true)!;
+        var original = typeof(ExamplePackageServiceProvider).Assembly.GetType("Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets", throwOnError: true)!;
         var first = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
             options => options.UseSqlite(connectionString),
             options =>
@@ -176,7 +176,7 @@ public class PublishedMigrationTests
                 options.UseProvider(new SqliteMigrationProvider(), connectionString);
                 options.AddMigration<PublishedPackageWidgets>();
             });
-        renamed.NativeBuilder.Services.AddPackageMigrations("laravel.examplepackage", typeof(RenamedPackageWidgets));
+        renamed.NativeBuilder.Services.AddPackageMigrations("laravel.examplepackage", original);
         await using var renamedApp = await renamed.BuildAsync();
 
         await renamedApp.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
@@ -203,7 +203,7 @@ public class PublishedMigrationTests
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         await using var anchor = new SqliteConnection(connectionString);
         await anchor.OpenAsync(TestContext.Current.CancellationToken);
-        var original = typeof(ExamplePackageServiceProvider).Assembly.GetType("Laravel.ExamplePackage.Database.CreatePackageWidgets", throwOnError: true)!;
+        var original = typeof(ExamplePackageServiceProvider).Assembly.GetType("Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets", throwOnError: true)!;
         var builder = Application.Configure([]).WithDatabase<DatabaseRegistrationTests.TestContext>(
             options => options.UseSqlite(connectionString),
             options =>
@@ -211,7 +211,7 @@ public class PublishedMigrationTests
                 options.UseProvider(new SqliteMigrationProvider(), connectionString);
                 options.AddMigration<PublishedPackageWidgets>();
             });
-        builder.NativeBuilder.Services.AddPackageMigrations("other-package", original);
+        builder.NativeBuilder.Services.AddPackageMigrations("other-package", typeof(RenamedPackageWidgets));
         await using var app = await builder.BuildAsync();
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -237,10 +237,7 @@ public class PublishedMigrationTests
                 options.AddMigration<PublishedItems>();
                 options.AddMigration<DuplicatePublishedItems>();
             });
-        await using var app = await builder.BuildAsync();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => builder.BuildAsync());
 
         await using var sql = anchor.CreateCommand();
         sql.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('published_items', 'duplicate_published_items', 'migration_identities')";

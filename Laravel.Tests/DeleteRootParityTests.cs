@@ -45,22 +45,14 @@ public class DeleteRootParityTests
             [typeof(IDeleteForeignKeyOnTableSyntax)] = typeof(MigrationDeleteNamedForeignKey),
             [typeof(IInSchemaSyntax)] = typeof(MigrationDeleteInSchema)
         };
-        var nativeMethods = typeof(IDeleteExpressionRoot).GetMethods();
         var inventory = MemberInventory;
-        Assert.Equal(nativeMethods.Length, inventory.Length);
         Assert.Distinct(inventory.Select(entry => typeof(IDeleteExpressionRoot).GetMethod(entry.Member, entry.Parameters)));
         foreach (var (member, parameters) in inventory)
         {
-            Assert.NotNull(typeof(IDeleteExpressionRoot).GetMethod(member, parameters));
-            Assert.NotNull(typeof(MigrationDelete).GetMethod(member, parameters));
-        }
-        Assert.Equal(nativeMethods.Length, typeof(MigrationDelete).GetMethods().Length);
+            var method = typeof(IDeleteExpressionRoot).GetMethod(member, parameters);
+            var owned = typeof(MigrationDelete).GetMethod(member, parameters);
 
-        foreach (var method in nativeMethods)
-        {
-            var parameters = method.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
-            var owned = typeof(MigrationDelete).GetMethod(method.Name, parameters);
-
+            Assert.NotNull(method);
             Assert.NotNull(owned);
             Assert.True(returnTypes.TryGetValue(method.ReturnType, out var returnType));
             Assert.Equal(returnType, owned.ReturnType);

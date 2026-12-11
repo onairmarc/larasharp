@@ -3,7 +3,7 @@ using Laravel.Database;
 namespace Laravel.Tests.TestSupport;
 
 [MigrationVersion(20261208010, "coordinated-owned")]
-internal sealed class CoordinatedOwnedMigration(CoordinatedMigrationCallbacks callbacks) : Migration, IDisposable
+public sealed class CoordinatedOwnedMigration(CoordinatedMigrationCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)
     {
@@ -16,4 +16,4 @@ internal sealed class CoordinatedOwnedMigration(CoordinatedMigrationCallbacks ca
     public void Dispose() => callbacks.Disposed();
 }
 
-internal sealed record CoordinatedMigrationCallbacks(Action Operation, Action Disposed);
+public sealed record CoordinatedMigrationCallbacks(Action Operation, Action Disposed);

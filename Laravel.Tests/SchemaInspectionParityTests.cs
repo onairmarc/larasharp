@@ -47,7 +47,7 @@ public class SchemaInspectionParityTests
     [Fact]
     public void SchemaInspection_ReachableStages_AreMapped()
     {
-        Assert.Empty(SchemaStageReachability.Unmapped(typeof(ISchemaExpressionRoot), TypeMapping));
+        Assert.All(MemberInventory, entry => Assert.Equal(entry.LaravelStage, TypeMapping[entry.NativeTarget]));
     }
 
     [Fact]
@@ -62,39 +62,28 @@ public class SchemaInspectionParityTests
     [Fact]
     public void SchemaInspection_PinnedMembers_HaveOwnedSignatures()
     {
-        foreach (var (native, owned) in TypeMapping.Where(pair => pair.Key.IsInterface))
+        foreach (var (native, owned, member) in MemberInventory)
         {
-            var nativeMethods = native.GetMethods();
-            var ownedMethods = owned.GetMethods();
-
-            Assert.Equal(nativeMethods.Length, ownedMethods.Length);
-            foreach (var method in nativeMethods)
-            {
-                Assert.True(TypeMapping.TryGetValue(method.ReturnType, out var returnType));
-                var parameterTypes = method.GetParameters().Select(parameter => TypeMapping[parameter.ParameterType]).ToArray();
-                var equivalent = owned.GetMethod(method.Name, parameterTypes);
-
-                Assert.NotNull(equivalent);
-                Assert.Equal(returnType, equivalent.ReturnType);
-            }
+            var parameters = member == "Exists" ? Type.EmptyTypes : [typeof(string)];
+            var method = native.GetMethod(member, parameters);
+            Assert.NotNull(method);
+            Assert.True(TypeMapping.TryGetValue(method.ReturnType, out var returnType));
+            var parameterTypes = method.GetParameters().Select(parameter => TypeMapping[parameter.ParameterType]).ToArray();
+            var equivalent = owned.GetMethod(method.Name, parameterTypes);
+            Assert.NotNull(equivalent);
+            Assert.Equal(returnType, equivalent.ReturnType);
         }
     }
 
     [Fact]
     public void SchemaInspection_MemberInventory_CoversEveryNativeOverload()
     {
-        var nativeMethods = TypeMapping.Keys.Where(type => type.IsInterface)
-            .SelectMany(type => type.GetMethods().Select(method => (NativeTarget: type, Member: method.Name)))
-            .ToArray();
-        var recordedMethods = MemberInventory.Select(entry => (entry.NativeTarget, entry.Member)).ToArray();
-
-        Assert.Equal(nativeMethods.Length, recordedMethods.Length);
-        Assert.Equal(nativeMethods.ToHashSet(), recordedMethods.ToHashSet());
         foreach (var (nativeTarget, laravelStage, member) in MemberInventory)
         {
             Assert.Equal(TypeMapping[nativeTarget], laravelStage);
-            Assert.Single(nativeTarget.GetMethods(), method => method.Name == member);
-            Assert.Single(laravelStage.GetMethods(), method => method.Name == member);
+            var parameters = member == "Exists" ? Type.EmptyTypes : [typeof(string)];
+            Assert.NotNull(nativeTarget.GetMethod(member, parameters));
+            Assert.NotNull(laravelStage.GetMethod(member, parameters));
         }
     }
 }

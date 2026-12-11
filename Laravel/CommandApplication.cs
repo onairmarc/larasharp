@@ -23,6 +23,11 @@ public sealed class CommandApplication(string[] args, Action<ApplicationBuilder>
         _publicationError = publicationError;
     }
 
+    internal CommandApplication(string[] args, Action<ApplicationBuilder> configure, TextWriter publicationError) : this(args, configure)
+    {
+        _publicationError = publicationError;
+    }
+
     public async Task<int> RunAsync()
     {
         if (Interlocked.Exchange(ref _started, 1) != 0)

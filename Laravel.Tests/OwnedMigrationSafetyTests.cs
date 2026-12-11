@@ -1,6 +1,6 @@
 using Laravel.Database;
 using Laravel.Tests.TestSupport;
-using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp.Database.Migrations;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,7 +70,7 @@ public class OwnedMigrationSafetyTests
     }
 
     [Fact]
-    public async Task MigrateUp_ScannedPackageMigration_IsExcludedFromCatalogAndReservations()
+    public async Task MigrateUp_ScannedPackageMigration_RunsOnceUnderPackageOrigin()
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         await using var anchor = new SqliteConnection(connectionString);
@@ -89,9 +89,9 @@ public class OwnedMigrationSafetyTests
 
         await using var command = anchor.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'items'";
-        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-        command.CommandText = "SELECT COUNT(*) FROM migration_identities";
-        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        command.CommandText = "SELECT origin FROM migration_identities WHERE version = 20261208001";
+        Assert.Equal("example", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -311,8 +311,8 @@ public class OwnedMigrationSafetyTests
         await app.NativeApp.Services.GetRequiredService<MigrationCoordinator>().MigrateUpAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-        command.CommandText = "SELECT COUNT(*) FROM migration_identities WHERE version = 20261208002";
-        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        command.CommandText = "SELECT COUNT(*) FROM migration_identities WHERE version = 20261208002 AND origin = 'example'";
+        Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -459,7 +459,7 @@ public class OwnedMigrationSafetyTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task MigrateUp_PackageRegistration_DoesNotExecuteOrReservePackageMigrations(bool registerFirst)
+    public async Task MigrateUp_PackageRegistration_ExecutesAndReservesPackageMigrations(bool registerFirst)
     {
         var connectionString = $"Data Source={Guid.NewGuid():N};Mode=Memory;Cache=Shared";
         await using var anchor = new SqliteConnection(connectionString);
@@ -476,9 +476,9 @@ public class OwnedMigrationSafetyTests
 
         await using var command = anchor.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'owned_second'";
-        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
-        command.CommandText = "SELECT COUNT(*) FROM migration_identities WHERE version = 20261208002";
-        Assert.Equal(0L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1L, await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        command.CommandText = "SELECT origin FROM migration_identities WHERE version = 20261208002";
+        Assert.Equal("example", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]

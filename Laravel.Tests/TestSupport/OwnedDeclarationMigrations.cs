@@ -2,12 +2,12 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-internal sealed class ThrowingOwnedConstraintAttribute()
+public sealed class ThrowingOwnedConstraintAttribute()
     : FluentMigrator.Runner.Constraints.MigrationConstraintAttribute(_ => throw new InvalidOperationException("constraint failed"));
 
 [MigrationVersion(20261210009, "constraint-failure")]
 [ThrowingOwnedConstraint]
-internal sealed class ConstraintFailureMigration : Migration
+public sealed class ConstraintFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("constraint_failure").Int64("id");
 
@@ -16,7 +16,7 @@ internal sealed class ConstraintFailureMigration : Migration
 
 [MigrationVersion(20261210008, "constrained-owned")]
 [FluentMigrator.Runner.Constraints.CurrentVersionMigrationConstraint(20261210001)]
-internal sealed class ConstrainedOwnedMigration : Migration
+public sealed class ConstrainedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("constrained_owned").Int64("id");
 
@@ -24,13 +24,13 @@ internal sealed class ConstrainedOwnedMigration : Migration
 }
 
 [MigrationVersion(20261210005, "automatic-owned-script")]
-internal sealed class AutomaticOwnedScript : AutoScriptMigration;
+public sealed class AutomaticOwnedScript : AutoScriptMigration;
 
 [MigrationVersion(20261210006, "missing-owned-script")]
-internal sealed class MissingOwnedScript : AutoScriptMigration;
+public sealed class MissingOwnedScript : AutoScriptMigration;
 
 [MigrationMaintenance(MigrationStage.BeforeAll)]
-internal sealed class BeforeAllOwnedMaintenance : Migration
+public sealed class BeforeAllOwnedMaintenance : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("CREATE TABLE declaration_events (name TEXT)");
 
@@ -38,7 +38,7 @@ internal sealed class BeforeAllOwnedMaintenance : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
-internal sealed class BeforeProfilesOwnedMaintenance : Migration
+public sealed class BeforeProfilesOwnedMaintenance : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO declaration_events VALUES ('maintenance')");
 
@@ -46,7 +46,7 @@ internal sealed class BeforeProfilesOwnedMaintenance : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
-internal sealed class AlphaOrderedMaintenance : Migration
+public sealed class AlphaOrderedMaintenance : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO declaration_events VALUES ('alpha')");
 
@@ -54,7 +54,7 @@ internal sealed class AlphaOrderedMaintenance : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
-internal sealed class ZebraOrderedMaintenance : Migration
+public sealed class ZebraOrderedMaintenance : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO declaration_events VALUES ('zebra')");
 
@@ -62,7 +62,7 @@ internal sealed class ZebraOrderedMaintenance : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
-internal sealed class TransactionalFailingMaintenance : Migration
+public sealed class TransactionalFailingMaintenance : Migration
 {
     public override void Up(MigrationOperations operations)
     {
@@ -74,7 +74,7 @@ internal sealed class TransactionalFailingMaintenance : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles, TransactionBehavior = MigrationTransactionBehavior.None)]
-internal sealed class NontransactionalFailingMaintenance : Migration
+public sealed class NontransactionalFailingMaintenance : Migration
 {
     public override void Up(MigrationOperations operations)
     {
@@ -87,7 +87,7 @@ internal sealed class NontransactionalFailingMaintenance : Migration
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
 [MigrationTags(MigrationTagBehavior.RequireAny, "blue")]
-internal sealed class TaggedOwnedMaintenance : Migration
+public sealed class TaggedOwnedMaintenance : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("CREATE TABLE tagged_maintenance (id INTEGER)");
 
@@ -95,7 +95,7 @@ internal sealed class TaggedOwnedMaintenance : Migration
 }
 
 [MigrationProfile("demo")]
-internal sealed class DemoOwnedProfile : Migration
+public sealed class DemoOwnedProfile : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO declaration_events VALUES ('profile')");
 
@@ -103,7 +103,7 @@ internal sealed class DemoOwnedProfile : Migration
 }
 
 [MigrationProfile("other")]
-internal sealed class OtherOwnedProfile : Migration
+public sealed class OtherOwnedProfile : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO declaration_events VALUES ('other')");
 
@@ -111,7 +111,7 @@ internal sealed class OtherOwnedProfile : Migration
 }
 
 [MigrationProfile("failure")]
-internal sealed class FailingOwnedProfile : Migration
+public sealed class FailingOwnedProfile : Migration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("INSERT INTO missing_profile_table VALUES (1)");
 
@@ -121,7 +121,7 @@ internal sealed class FailingOwnedProfile : Migration
 [MigrationVersion(20261210004, "tagged-owned")]
 [MigrationTags(MigrationTagBehavior.RequireAny, "blue", "green")]
 [FluentMigrator.Tags(FluentMigrator.TagBehavior.RequireAny, "blue", "green")]
-internal sealed class TaggedOwnedMigration : Migration
+public sealed class TaggedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("tagged_owned").Int64("id");
 
@@ -131,7 +131,7 @@ internal sealed class TaggedOwnedMigration : Migration
 [MigrationVersion(20261210007, "all-tagged-owned")]
 [MigrationTags(MigrationTagBehavior.RequireAll, "blue", "green")]
 [FluentMigrator.Tags(FluentMigrator.TagBehavior.RequireAll, "blue", "green")]
-internal sealed class AllTaggedOwnedMigration : Migration
+public sealed class AllTaggedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) { }
 
@@ -140,7 +140,7 @@ internal sealed class AllTaggedOwnedMigration : Migration
 
 [TimestampedMigration(2026, 12, 10, 8, 9, 7, "timestamped-owned")]
 [MigrationTrait("category", "example")]
-internal sealed class TimestampedOwnedMigration : Migration
+public sealed class TimestampedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("timestamped_owned").Int64("id");
 
@@ -148,19 +148,19 @@ internal sealed class TimestampedOwnedMigration : Migration
 }
 
 [MigrationVersion(20261210001, "automatic-reversal")]
-internal sealed class AutomaticReversalMigration : AutoReversingMigration
+public sealed class AutomaticReversalMigration : AutoReversingMigration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("automatic_reversal").Int64("id");
 }
 
 [MigrationVersion(20261210002, "irreversible-reversal")]
-internal sealed class IrreversibleReversalMigration : AutoReversingMigration
+public sealed class IrreversibleReversalMigration : AutoReversingMigration
 {
     public override void Up(MigrationOperations operations) => operations.Execute.Sql("CREATE TABLE irreversible_reversal (id INTEGER)");
 }
 
 [MigrationVersion(20261210003, "forward-only")]
-internal sealed class ForwardOnlyOwnedMigration : ForwardOnlyMigration
+public sealed class ForwardOnlyOwnedMigration : ForwardOnlyMigration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("forward_only_owned").Int64("id");
 }

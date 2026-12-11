@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-internal sealed class OwnedMigrationLifetime
+public sealed class OwnedMigrationLifetime
 {
     public int Activations { get; set; }
 
@@ -10,7 +10,7 @@ internal sealed class OwnedMigrationLifetime
 }
 
 [MigrationVersion(20261208005, "owned-lifetime")]
-internal sealed class OwnedLifetimeMigration : Migration, IDisposable
+public sealed class OwnedLifetimeMigration : Migration, IDisposable
 {
     private readonly OwnedMigrationLifetime _lifetime;
 

@@ -243,13 +243,13 @@ public class MigrationRunnerTests
         }
     }
 
-    private sealed class TestMigrationSource(params Type[] types) : IMigrationSourceItem
+    public sealed class TestMigrationSource(params Type[] types) : IMigrationSourceItem
     {
         public IEnumerable<Type> MigrationTypeCandidates => types;
     }
 
     [Migration(1)]
-    private sealed class FirstMigration : Migration
+    public sealed class FirstMigration : Migration
     {
         public override void Up()
         {
@@ -260,21 +260,21 @@ public class MigrationRunnerTests
     }
 
     [Migration(2)]
-    private sealed class SecondMigration : Migration
+    public sealed class SecondMigration : Migration
     {
         public override void Up() => Execute.Sql("INSERT INTO migration_order VALUES ('up2')");
         public override void Down() => Execute.Sql("INSERT INTO migration_order VALUES ('down2')");
     }
 
     [Migration(1)]
-    private sealed class DuplicateMigration : Migration
+    public sealed class DuplicateMigration : Migration
     {
         public override void Up() { }
         public override void Down() { }
     }
 
     [Migration(3)]
-    private sealed class PartialFailureMigration : Migration
+    public sealed class PartialFailureMigration : Migration
     {
         public override void Up()
         {
@@ -285,7 +285,7 @@ public class MigrationRunnerTests
     }
 
     [Migration(4)]
-    private sealed class PartialDownFailureMigration : Migration
+    public sealed class PartialDownFailureMigration : Migration
     {
         public override void Up() => Create.Table("partial_down").WithColumn("id").AsInt32();
         public override void Down()

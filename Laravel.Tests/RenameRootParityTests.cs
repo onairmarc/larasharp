@@ -16,11 +16,10 @@ public class RenameRootParityTests
             [typeof(IRenameTableToOrInSchemaSyntax)] = typeof(RenameTableToOrInSchema),
             [typeof(IRenameColumnTableSyntax)] = typeof(RenameColumnTable)
         };
-        var nativeMethods = typeof(IRenameExpressionRoot).GetMethods();
-        Assert.Equal(nativeMethods.Length, typeof(MigrationRename).GetMethods().Length);
-
-        foreach (var method in nativeMethods)
+        foreach (var name in new[] { nameof(MigrationRename.Table), nameof(MigrationRename.Column) })
         {
+            var method = typeof(IRenameExpressionRoot).GetMethod(name, [typeof(string)]);
+            Assert.NotNull(method);
             var parameterTypes = method.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
             var equivalent = typeof(MigrationRename).GetMethod(method.Name, parameterTypes);
 

@@ -1,10 +1,9 @@
 using Laravel.Database;
 
-namespace Application.Migrations.Packages.ExamplePackage;
+namespace Laravel.ExamplePackage.Database.Migrations;
 
-[PublishedMigration("laravel.examplepackage")]
 [MigrationVersion(20261211002, "create-package-widgets")]
-internal sealed class PublishedCreatePackageWidgets : Migration
+public sealed class CreatePackageWidgets : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("package_widgets").Int64("id").PrimaryKey();
 

@@ -40,7 +40,7 @@ public sealed class OwnedDataOperationsMigration : Migration
             command.Parameters.Add(parameter);
             command.ExecuteNonQuery();
         }, "insert parameterized value");
-        operations.Execute.EmbeddedScript("data-operations.sql");
+        operations.IfDatabase("sqlite").Execute.EmbeddedScript("data-operations.sql");
         operations.Execute.EmbeddedScript("embedded-parameters.sql", new Dictionary<string, string> { ["id"] = "9" });
         operations.Execute.Script(Path.Combine(AppContext.BaseDirectory, "TestSupport", "script-operations.sql"),
             new Dictionary<string, string> { ["id"] = "10" });

@@ -14,6 +14,26 @@ namespace Laravel.Tests;
 public class OwnedSchemaInspectionTests
 {
     [Fact]
+    public void SchemaInspection_Exists_QueriesOnlyWhenCalled()
+    {
+        var query = new RecordingQuerySchema();
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var context = new MigrationContext(query, services, "");
+        var schema = new Laravel.Database.Internal.SchemaOperations(
+            new FluentMigrator.Builders.Schema.SchemaExpressionRoot(context));
+
+        var named = schema.Schema("app");
+        var sequence = named.Sequence("orders");
+
+        Assert.Empty(query.Schemas);
+        Assert.Empty(query.Sequences);
+        Assert.True(named.Exists());
+        Assert.True(sequence.Exists());
+        Assert.Equal(["app"], query.Schemas);
+        Assert.Equal([("app", "orders")], query.Sequences);
+    }
+
+    [Fact]
     public async Task SchemaInspection_DelegatesNamesAndResultsToQuerySchema()
     {
         var results = new ProviderInspectionResults();

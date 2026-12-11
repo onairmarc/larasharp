@@ -1,6 +1,13 @@
 # Laravel library
 
 The library provides Laravel-inspired application setup while retaining native ASP.NET Core hosting and routing.
+Insert, update, delete, create, alter, rename, inspection, execution, and conditional migration stages are generated during the library build from its pinned
+FluentMigrator references. Applications use the compiled stages; the packaged analyzer does not regenerate them. Shared generic column type and option contracts
+and their adapters are generated too. The [generator guide](../Laravel.Generators/README.md) describes the baseline, diagnostics, and dependency-upgrade checks.
+
+Migration convenience operations retain their own expression semantics. The migration adapter owns operation roots, expression collection, reversal, automatic
+scripts, and failure context. Embedded scripts use the migration declaration's assembly and the shared expression collection; schema `Exists` queries execute when
+called. Mutable index columns, column data types, and system methods retain their native conversion seams, and connection callbacks receive native arguments.
 
 ## Structure
 
@@ -78,9 +85,13 @@ runner resolved directly from DI bypasses coordinator safety.
 Packages register migration types and embedded source descriptors in their provider's `Register` method. The default package ID is the assembly simple name in
 lowercase; use the original explicit ID if the assembly is renamed. The application opts in with `WithProvider<T>()`. Publication calls `Register`, not `Boot`,
 and does not build or start the host. Run `migrate:publish --package <package-id> --project <project-directory>`, then rebuild with the published files included
-in the application migration assembly. Projects with default compile items disabled must include them explicitly.
+in the application migration assembly. Application and package migrations live in `Database/Migrations`. Publication writes each package migration to
+`Database/Migrations/Packages/<package-id>/{timestamp}_{ClassName}.cs`, stamps the version to the current UTC time, and annotates the class with
+`[PublishedMigration<T>]`. A selected published class replaces `T`. Package classes that are not replaced run directly. Migration classes must be public.
+Projects with default compile items disabled must include them explicitly.
 
-Publication skips existing files. If it fails, inspect every reported created path and remove unwanted partial output manually before retrying; the command never
+Publication skips a package migration when `Database/Migrations/Packages/<package-id>` already contains `[PublishedMigration<T>]` for that class.
+Other outputs skip an existing file at the destination path. If it fails, the command writes "Migration publication failed. If files were created, inspect the reported paths for incomplete files before retrying." to standard error and returns exit code 1. That sentence is the command result, not an unhandled crash. Tests that expect this failure capture the sentence, so a passing `dotnet test` run does not print it. Inspect every reported created path and remove unwanted partial output manually before retrying; the command never
 cleans up outputs. Review published `Down` methods against the deployed schema. Do not change the effects of an applied migration; add a new migration instead.
 
 Use `[TimestampedMigration(2026, 12, 10, 8, 30, "create-items")]` for a date-based version. An optional seconds argument comes before the migration ID.
@@ -119,7 +130,7 @@ Owned migrations can rename a table or column through `operations.Rename`. For e
 database provider. Provider support and errors come from FluentMigrator; SQLite and other databases do not necessarily support the same operations.
 Renaming retains the table's data, but dropping a table in a rollback destroys its data. Back up data before destructive migrations or rollbacks.
 
-Create a table with `operations.Create.Table("items").WithColumn("id").AsInt64().PrimaryKey().Identity()`. Chain `WithColumn` to add more
+Create a table with `operations.CreateTable("items").Id().String("name")`. `Id()` adds a `bigint` primary-key identity column named `id`. Call `StartingValue` when that identity should begin at a value other than the provider default. `String(name)` adds a required string of length 255; pass a length when it should differ, and call `Nullable()` when the column may be empty. The same identity column can be written as `operations.Create.Table("items").WithColumn("id").AsInt64().PrimaryKey().Identity()`. Chain `WithColumn` to add more
 columns, and use column options such as `NotNullable()` and `WithDefaultValue("unknown")` where supported by the provider.
 Add a column with `operations.Create.Column("name").OnTable("items").AsString(80).Nullable()`, or use
 `operations.Alter.Table("items").AddColumn("name").AsString(80).Nullable()`. Changing an existing column with

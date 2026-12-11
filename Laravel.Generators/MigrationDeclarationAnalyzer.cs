@@ -12,7 +12,7 @@ public sealed class MigrationDeclarationAnalyzer : DiagnosticAnalyzer
         "LARAVEL003", "Invalid migration identity", "Migration declaration has an invalid {0}", "Laravel", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor Duplicate = new(
-        "LARAVEL004", "Duplicate published migration identity", "Published migration identity '{0}/{1}' is duplicated",
+        "LARAVEL004", "Duplicate published migration", "Published migration '{0}' is replaced more than once",
         "Laravel", DiagnosticSeverity.Error, true, customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Invalid, Duplicate);
@@ -23,44 +23,47 @@ public sealed class MigrationDeclarationAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            var published = new ConcurrentBag<(INamedTypeSymbol Symbol, string Origin, string Id)>();
+            var published = new ConcurrentBag<(INamedTypeSymbol Symbol, string Target)>();
             start.RegisterSymbolAction(symbolContext => AnalyzeSymbol(symbolContext, published), SymbolKind.NamedType);
             start.RegisterCompilationEndAction(end =>
             {
-                foreach (var group in published.GroupBy(item => (item.Origin, item.Id)).Where(group => group.Count() > 1))
+                foreach (var group in published.GroupBy(item => item.Target).Where(group => group.Count() > 1))
                 {
                     foreach (var item in group)
-                        end.ReportDiagnostic(Diagnostic.Create(Duplicate, item.Symbol.Locations.FirstOrDefault(), item.Origin, item.Id));
+                        end.ReportDiagnostic(Diagnostic.Create(Duplicate, item.Symbol.Locations.FirstOrDefault(), item.Target));
                 }
             });
         });
     }
 
-    private static void AnalyzeSymbol(SymbolAnalysisContext context, ConcurrentBag<(INamedTypeSymbol Symbol, string Origin, string Id)> published)
+    private static void AnalyzeSymbol(SymbolAnalysisContext context, ConcurrentBag<(INamedTypeSymbol Symbol, string Target)> published)
     {
         var symbol = (INamedTypeSymbol)context.Symbol;
         var attributes = symbol.GetAttributes();
         var version = attributes.FirstOrDefault(attribute => IsVersion(attribute.AttributeClass));
-        var publication = attributes.FirstOrDefault(attribute =>
-            attribute.AttributeClass?.ToDisplayString() == "Laravel.Database.PublishedMigrationAttribute");
+        var publication = attributes.FirstOrDefault(attribute => IsPublished(attribute.AttributeClass));
         var versionType = version?.AttributeClass?.ToDisplayString();
         var knownVersion = versionType is "Laravel.Database.MigrationVersionAttribute" or "Laravel.Database.TimestampedMigrationAttribute";
         var id = knownVersion ? version!.ConstructorArguments.LastOrDefault().Value as string : null;
-        var origin = publication?.ConstructorArguments.FirstOrDefault().Value as string;
         if (knownVersion && !ValidId(id))
             context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "migration ID"));
+        if (IsMigration(symbol) && symbol.DeclaredAccessibility != Accessibility.Public)
+            context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "visibility"));
         if (publication is null)
             return;
 
-        if (!ValidId(origin) || origin == "application" || version is null || !IsMigration(symbol))
+        var target = publication.AttributeClass?.TypeArguments.FirstOrDefault() as INamedTypeSymbol;
+        if (version is null || !IsMigration(symbol) || target is null || !IsMigration(target))
         {
             context.ReportDiagnostic(Diagnostic.Create(Invalid, symbol.Locations.FirstOrDefault(), "published attribute"));
             return;
         }
 
-        if (ValidId(id))
-            published.Add((symbol, origin!, id!));
+        published.Add((symbol, target.ToDisplayString()));
     }
+
+    private static bool IsPublished(INamedTypeSymbol? type) =>
+        type?.OriginalDefinition.ToDisplayString() == "Laravel.Database.PublishedMigrationAttribute<TPackageMigration>";
 
     private static bool IsVersion(INamedTypeSymbol? type)
     {

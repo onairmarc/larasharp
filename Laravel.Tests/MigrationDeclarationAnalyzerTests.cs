@@ -19,16 +19,14 @@ public class MigrationDeclarationAnalyzerTests
     [InlineData("[TimestampedMigration(2026, 12, 10, 8, 30, \"Invalid\")]", 1)]
     [InlineData("[ReorderedMigration(\"valid-id\", 1)]", 0)]
     [InlineData("[FixedMigration(1)]", 0)]
-    [InlineData("[PublishedMigration(\"package\")][ReorderedMigration(\"valid-id\", 1)]", 0)]
-    [InlineData("[PublishedMigration(\"application\")][MigrationVersion(1, \"valid-id\")]", 1)]
-    [InlineData("[PublishedMigration(\"Bad\")][MigrationVersion(1, \"valid-id\")]", 1)]
-    [InlineData("[PublishedMigration(\"package\")]", 1)]
+    [InlineData("[PublishedMigration<Example>][MigrationVersion(1, \"valid-id\")]", 0)]
+    [InlineData("[PublishedMigration<Example>]", 1)]
     public async Task Analyzer_InvalidIdentity_ReportsDiagnostic(string attributes, int expected)
     {
         var source = $$"""
                        using Laravel.Database;
                        {{attributes}}
-                       class Example : Migration
+                       public class Example : Migration
                        {
                            public override void Up(MigrationOperations operations) { }
                            public override void Down(MigrationOperations operations) { }
@@ -51,15 +49,20 @@ public class MigrationDeclarationAnalyzerTests
     {
         const string source = """
                               using Laravel.Database;
-                              [PublishedMigration("package")][MigrationVersion(1, "same")]
-                              partial class First : Migration
+                              public class PackageCreate : Migration
                               {
                                   public override void Up(MigrationOperations operations) { }
                                   public override void Down(MigrationOperations operations) { }
                               }
-                              partial class First { }
-                              [PublishedMigration("package")][MigrationVersion(2, "same")]
-                              class Second : Migration
+                              [PublishedMigration<PackageCreate>][MigrationVersion(1, "same")]
+                              public partial class First : Migration
+                              {
+                                  public override void Up(MigrationOperations operations) { }
+                                  public override void Down(MigrationOperations operations) { }
+                              }
+                              public partial class First { }
+                              [PublishedMigration<PackageCreate>][MigrationVersion(2, "same")]
+                              public class Second : Migration
                               {
                                   public override void Up(MigrationOperations operations) { }
                                   public override void Down(MigrationOperations operations) { }
@@ -79,14 +82,14 @@ public class MigrationDeclarationAnalyzerTests
         const string source = """
                               using Laravel.Database;
                               class CustomVersionAttribute(string id, string label) : MigrationVersionAttribute(1, id);
-                              [PublishedMigration("package")][CustomVersion("first", "same")]
-                              class First : Migration
+                              [PublishedMigration<First>][CustomVersion("first", "same")]
+                              public class First : Migration
                               {
                                   public override void Up(MigrationOperations operations) { }
                                   public override void Down(MigrationOperations operations) { }
                               }
-                              [PublishedMigration("package")][CustomVersion("second", "same")]
-                              class Second : Migration
+                              [PublishedMigration<Second>][CustomVersion("second", "same")]
+                              public class Second : Migration
                               {
                                   public override void Up(MigrationOperations operations) { }
                                   public override void Down(MigrationOperations operations) { }

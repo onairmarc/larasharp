@@ -295,11 +295,24 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         if (options.Types.Any(packageTypes.Contains))
             throw new InvalidOperationException("A migration cannot be registered as both application and package migration.");
 
-        var types = options.Types.Concat(options.Assemblies.SelectMany(assembly => assembly.GetTypes())
+        var selected = options.Types.Concat(options.Assemblies.SelectMany(assembly => assembly.GetTypes())
                 .Where(type => typeof(Migration).IsAssignableFrom(type) && !type.IsAbstract && !type.ContainsGenericParameters))
             .Where(type => !packageTypes.Contains(type))
             .Distinct()
             .ToArray();
+        var replacements = selected
+            .Select(type => (Type: type, Published: type.GetCustomAttributes().OfType<PublishedMigrationAttribute>().SingleOrDefault()))
+            .Where(item => item.Published is not null)
+            .ToArray();
+        var duplicate = replacements.GroupBy(item => item.Published!.PackageMigration).FirstOrDefault(group => group.Count() > 1);
+        if (duplicate is not null)
+            throw new InvalidOperationException($"Package migration {duplicate.Key.FullName} is replaced more than once.");
+
+        var replaced = replacements.Select(item => item.Published!.PackageMigration).ToHashSet();
+        var types = selected.Concat(packageTypes.Where(type => !replaced.Contains(type))).Distinct().ToArray();
+        var hidden = types.FirstOrDefault(type => !type.IsVisible);
+        if (hidden is not null)
+            throw new InvalidOperationException($"Migration {hidden.FullName} must be public.");
 
         foreach (var type in types)
             NativeBuilder.Services.TryAddScoped(type);

@@ -3,7 +3,7 @@ using Laravel.Database;
 namespace Laravel.Tests.TestSupport;
 
 [MigrationVersion(20261208006, "activation-failure")]
-internal sealed class OwnedActivationFailure : Migration
+public sealed class OwnedActivationFailure : Migration
 {
     public OwnedActivationFailure(InvalidOperationException error) => throw error;
 

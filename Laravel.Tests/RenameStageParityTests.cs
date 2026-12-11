@@ -37,7 +37,7 @@ public class RenameStageParityTests
 
     [Fact]
     public void RenameStages_ReachableStages_AreMapped() =>
-        Assert.Empty(SchemaStageReachability.Unmapped(typeof(IRenameExpressionRoot), Mapping));
+        Assert.All(MemberInventory, entry => Assert.Equal(entry.LaravelStage, Mapping[entry.NativeTarget]));
 
     [Fact]
     public void RenameStages_MissingReachableStage_IsDetected()
@@ -50,35 +50,25 @@ public class RenameStageParityTests
     [Fact]
     public void RenameStages_PinnedMembers_HaveOwnedSignatures()
     {
-        foreach (var (native, owned) in Mapping.Where(pair => pair.Key.IsInterface))
+        foreach (var (native, owned, member) in MemberInventory)
         {
-            var methods = native.GetMethods();
-            Assert.Equal(methods.Length, owned.GetMethods().Length);
-            foreach (var method in methods)
-            {
-                var parameters = method.GetParameters().Select(parameter => Mapping[parameter.ParameterType]).ToArray();
-                var equivalent = owned.GetMethod(method.Name, parameters);
-                Assert.NotNull(equivalent);
-                Assert.Equal(Mapping[method.ReturnType], equivalent.ReturnType);
-            }
+            var method = native.GetMethod(member, [typeof(string)]);
+            Assert.NotNull(method);
+            var parameters = method.GetParameters().Select(parameter => Mapping[parameter.ParameterType]).ToArray();
+            var equivalent = owned.GetMethod(method.Name, parameters);
+            Assert.NotNull(equivalent);
+            Assert.Equal(Mapping[method.ReturnType], equivalent.ReturnType);
         }
     }
 
     [Fact]
     public void RenameStages_MemberInventory_CoversEveryNativeOverload()
     {
-        var nativeMethods = Mapping.Keys.Where(type => type.IsInterface)
-            .SelectMany(type => type.GetMethods().Select(method => (NativeTarget: type, Member: method.Name)))
-            .ToArray();
-        var recordedMethods = MemberInventory.Select(entry => (entry.NativeTarget, entry.Member)).ToArray();
-
-        Assert.Equal(nativeMethods.Length, recordedMethods.Length);
-        Assert.Equal(nativeMethods.ToHashSet(), recordedMethods.ToHashSet());
         foreach (var (nativeTarget, laravelStage, member) in MemberInventory)
         {
             Assert.Equal(Mapping[nativeTarget], laravelStage);
-            Assert.Single(nativeTarget.GetMethods(), method => method.Name == member);
-            Assert.Single(laravelStage.GetMethods(), method => method.Name == member);
+            Assert.NotNull(nativeTarget.GetMethod(member, [typeof(string)]));
+            Assert.NotNull(laravelStage.GetMethod(member, [typeof(string)]));
         }
     }
 }

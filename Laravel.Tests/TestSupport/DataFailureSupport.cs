@@ -10,10 +10,10 @@ internal sealed class FailingDataGenerator(Exception failure) : SQLiteGenerator
         expression.TableName == "generator_target" ? throw failure : base.Generate(expression);
 }
 
-internal sealed record DataFailureCallbacks(Exception OperationError, Exception CleanupError, Action OnOperation, Action OnCleanup);
+public sealed record DataFailureCallbacks(Exception OperationError, Exception CleanupError, Action OnOperation, Action OnCleanup);
 
 [MigrationVersion(20261210009, "data-generator-failure")]
-internal sealed class GeneratorFailureMigration : Migration
+public sealed class GeneratorFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
     {
@@ -25,7 +25,7 @@ internal sealed class GeneratorFailureMigration : Migration
 }
 
 [MigrationVersion(20261210010, "data-operation-cleanup-failure")]
-internal sealed class DataOperationCleanupFailureMigration(DataFailureCallbacks callbacks) : Migration, IDisposable
+public sealed class DataOperationCleanupFailureMigration(DataFailureCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)
     {
@@ -66,7 +66,7 @@ internal sealed class DataFailureLease : IMigrationLockProvider, IMigrationLockL
 }
 
 [MigrationVersion(20261210011, "data-secret-failure")]
-internal sealed class SecretCallbackFailureMigration : Migration
+public sealed class SecretCallbackFailureMigration : Migration
 {
     public override void Up(MigrationOperations operations)
     {

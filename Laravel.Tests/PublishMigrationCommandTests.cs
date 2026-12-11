@@ -1,5 +1,7 @@
 using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Database.Migrations;
 using Laravel.Database;
+using Laravel.Database.Internal;
 using Laravel.Tests.TestSupport;
 using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Configuration;
@@ -19,19 +21,21 @@ public class PublishMigrationCommandTests
         try
         {
             var args = new[] { "migrate:publish", "--package", "laravel.examplepackage", "--project", project };
-            var command = Application.ConfigureCommands(args, builder => builder.WithProvider<ExamplePackageServiceProvider>());
+            var command = PublishCommand.Create(args, builder => builder.WithProvider<ExamplePackageServiceProvider>());
 
             var result = await command.RunAsync();
             Assert.True(result == 0, command.Error?.ToString());
-            var output = Path.Combine(project, "Migrations", "Packages", "laravel.examplepackage", "20261211002_create-package-widgets.cs");
+            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "laravel.examplepackage");
+            var output = Directory.GetFiles(directory, "*_CreatePackageWidgets.cs").Single();
             var source = await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken);
-            Assert.Contains("[PublishedMigration(\"laravel.examplepackage\")]", source);
+            Assert.Contains("[PublishedMigration<Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets>]", source);
+            Assert.DoesNotContain("20261211002", source);
             var compilation = ServiceRegistryCompilation.Generate(source).Compilation;
             Assert.Empty(compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
-            await File.WriteAllTextAsync(output, "unchanged", TestContext.Current.CancellationToken);
 
-            Assert.Equal(0, await Application.ConfigureCommands(args, builder => builder.WithProvider<ExamplePackageServiceProvider>()).RunAsync());
-            Assert.Equal("unchanged", await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
+            Assert.Equal(0, await PublishCommand.Create(args, builder => builder.WithProvider<ExamplePackageServiceProvider>()).RunAsync());
+            Assert.Equal(source, await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
+            Assert.Single(Directory.GetFiles(directory, "*.cs"));
         }
         finally
         {
@@ -46,7 +50,7 @@ public class PublishMigrationCommandTests
     {
         var configured = false;
 
-        var result = await Application.ConfigureCommands([command, option], _ => configured = true).RunAsync();
+        var result = await PublishCommand.Create([command, option], _ => configured = true).RunAsync();
 
         Assert.Equal(option == "--help", result == 0);
         Assert.False(configured);
@@ -70,7 +74,7 @@ public class PublishMigrationCommandTests
             _ => ["migrate:publish", "--package", "package", "--project", "project", "--project", "other"]
         };
 
-        var result = await Application.ConfigureCommands(arguments, _ => configured = true).RunAsync();
+        var result = await PublishCommand.Create(arguments, _ => configured = true).RunAsync();
 
         Assert.NotEqual(0, result);
         Assert.False(configured);
@@ -90,12 +94,12 @@ public class PublishMigrationCommandTests
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
         {
-            var command = Application.ConfigureCommands(
+            var command = PublishCommand.Create(
                 ["migrate:publish", "--package", packageId, "--project", project], _ => { });
 
             Assert.NotEqual(0, await command.RunAsync());
             Assert.NotNull(command.Error);
-            Assert.False(Directory.Exists(Path.Combine(project, "Migrations")));
+            Assert.False(Directory.Exists(Path.Combine(project, "Database", "Migrations")));
         }
         finally
         {
@@ -111,7 +115,7 @@ public class PublishMigrationCommandTests
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
         {
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -120,7 +124,7 @@ public class PublishMigrationCommandTests
 
             Assert.NotEqual(0, await command.RunAsync());
             Assert.NotNull(command.Error);
-            Assert.False(Directory.Exists(Path.Combine(project, "Migrations")));
+            Assert.False(Directory.Exists(Path.Combine(project, "Database", "Migrations")));
         }
         finally
         {
@@ -132,7 +136,7 @@ public class PublishMigrationCommandTests
     public async Task Publish_ConfigurationFailure_IsRecorded()
     {
         var error = new InvalidOperationException("configuration failed");
-        var command = Application.ConfigureCommands(
+        var command = PublishCommand.Create(
             ["migrate:publish", "--package", "package", "--project", "project"], _ => throw error);
 
         Assert.NotEqual(0, await command.RunAsync());
@@ -142,7 +146,7 @@ public class PublishMigrationCommandTests
     [Fact]
     public async Task Publish_ProviderRegistrationFailure_IsRecordedWithoutBoot()
     {
-        var command = Application.ConfigureCommands(
+        var command = PublishCommand.Create(
             ["migrate:publish", "--package", "package", "--project", "project"], builder => builder.WithProvider<FailingPublicationProvider>());
 
         Assert.NotEqual(0, await command.RunAsync());
@@ -162,7 +166,7 @@ public class PublishMigrationCommandTests
             var readError = new IOException("read failed");
             var disposeError = new IOException("dispose failed");
             var assembly = new FailingMigrationResourceAssembly(readError, disposeError);
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -172,7 +176,7 @@ public class PublishMigrationCommandTests
             Assert.NotEqual(0, await command.RunAsync());
             var error = Assert.IsType<AggregateException>(command.Error);
             Assert.Equal([readError, disposeError], error.InnerExceptions);
-            Assert.False(Directory.Exists(Path.Combine(project, "Migrations")));
+            Assert.False(Directory.Exists(Path.Combine(project, "Database", "Migrations")));
         }
         finally
         {
@@ -188,7 +192,7 @@ public class PublishMigrationCommandTests
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
         {
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -197,7 +201,7 @@ public class PublishMigrationCommandTests
 
             Assert.NotEqual(0, await command.RunAsync());
             Assert.IsType<System.Text.DecoderFallbackException>(command.Error);
-            Assert.False(Directory.Exists(Path.Combine(project, "Migrations")));
+            Assert.False(Directory.Exists(Path.Combine(project, "Database", "Migrations")));
         }
         finally
         {
@@ -216,10 +220,11 @@ public class PublishMigrationCommandTests
         try
         {
             var target = Path.Combine(project, "target");
+            Directory.CreateDirectory(Path.Combine(project, "Database"));
             if (!dangling)
                 Directory.CreateDirectory(target);
-            Directory.CreateSymbolicLink(Path.Combine(project, "Migrations"), target);
-            var command = Application.ConfigureCommands(
+            Directory.CreateSymbolicLink(Path.Combine(project, "Database", "Migrations"), target);
+            var command = PublishCommand.Create(
                 ["migrate:publish", "--package", "laravel.examplepackage", "--project", project],
                 builder => builder.WithProvider<ExamplePackageServiceProvider>());
 
@@ -239,7 +244,7 @@ public class PublishMigrationCommandTests
     public async Task Publish_SymbolicLinkTarget_RejectsWithoutOverwriting(bool dangling)
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
-        var directory = Path.Combine(project, "Migrations", "Packages", "laravel.examplepackage");
+        var directory = Path.Combine(project, "Database", "Migrations", "Packages", "laravel.examplepackage");
         Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
@@ -247,14 +252,19 @@ public class PublishMigrationCommandTests
             var target = Path.Combine(project, "target.txt");
             if (!dangling)
                 await File.WriteAllTextAsync(target, "original", TestContext.Current.CancellationToken);
-            var output = Path.Combine(directory, "20261211002_create-package-widgets.cs");
+            var output = Path.Combine(directory, "20261210083001_CreatePackageWidgets.cs");
             File.CreateSymbolicLink(output, target);
-            var command = Application.ConfigureCommands(
-                ["migrate:publish", "--package", "laravel.examplepackage", "--project", project],
-                builder => builder.WithProvider<ExamplePackageServiceProvider>());
+            var services = new ServiceCollection();
+            services.AddPackageMigrations(typeof(CreatePackageWidgets));
+            services.AddPackageMigrationSources("laravel.examplepackage",
+                new MigrationSource(20261211002, "create-package-widgets", typeof(CreatePackageWidgets).Assembly,
+                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
 
-            Assert.NotEqual(0, await command.RunAsync());
-            Assert.IsType<InvalidOperationException>(command.Error);
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
+                services, "laravel.examplepackage", project,
+                path => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None),
+                new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Utc)));
+            Assert.IsType<InvalidOperationException>(error.InnerException ?? error);
             if (dangling)
                 Assert.False(File.Exists(target));
             else
@@ -275,7 +285,7 @@ public class PublishMigrationCommandTests
         try
         {
             var assembly = new MultipleMigrationResourceAssembly();
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -284,9 +294,9 @@ public class PublishMigrationCommandTests
             });
 
             Assert.Equal(0, await command.RunAsync());
-            var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
-            Assert.Equal("first source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211001_published-items.cs"), TestContext.Current.CancellationToken));
-            Assert.Equal("second source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211003_published-other.cs"), TestContext.Current.CancellationToken));
+            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
+            Assert.Equal("first source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211001_PackagePublishedItems.cs"), TestContext.Current.CancellationToken));
+            Assert.Equal("second source", await File.ReadAllTextAsync(Path.Combine(directory, "20261211003_PackagePublishedOther.cs"), TestContext.Current.CancellationToken));
         }
         finally
         {
@@ -303,7 +313,7 @@ public class PublishMigrationCommandTests
         try
         {
             var assembly = new MultipleMigrationResourceAssembly();
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -313,7 +323,7 @@ public class PublishMigrationCommandTests
 
             Assert.NotEqual(0, await command.RunAsync());
             Assert.IsType<InvalidOperationException>(command.Error);
-            Assert.False(Directory.Exists(Path.Combine(project, "Migrations")));
+            Assert.False(Directory.Exists(Path.Combine(project, "Database", "Migrations")));
         }
         finally
         {
@@ -325,19 +335,19 @@ public class PublishMigrationCommandTests
     public async Task Publish_ExistingOutput_OnlySkipsRegularFile()
     {
         var project = Path.Combine(Path.GetTempPath(), $"laravel-publish-{Guid.NewGuid():N}");
-        var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
+        var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
         Directory.CreateDirectory(directory);
         await File.WriteAllTextAsync(Path.Combine(project, "Example.csproj"), "<Project />", TestContext.Current.CancellationToken);
         try
         {
-            var existing = Path.Combine(directory, "20261211003_published-other.cs");
+            var existing = Path.Combine(directory, "20261211003_PackagePublishedOther.cs");
             if (OperatingSystem.IsWindows())
                 await File.WriteAllTextAsync(existing, "existing", TestContext.Current.CancellationToken);
             else
                 Assert.Equal(0, UnixSpecialFiles.CreateFifo(existing, 384));
 
             var assembly = new MultipleMigrationResourceAssembly();
-            var command = Application.ConfigureCommands(["migrate:publish", "--package", "example-package", "--project", project], builder =>
+            var command = PublishCommand.Create(["migrate:publish", "--package", "example-package", "--project", project], builder =>
             {
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems), typeof(PackagePublishedOther));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
@@ -347,7 +357,7 @@ public class PublishMigrationCommandTests
 
             var result = await command.RunAsync();
 
-            var first = Path.Combine(directory, "20261211001_published-items.cs");
+            var first = Path.Combine(directory, "20261211001_PackagePublishedItems.cs");
             if (OperatingSystem.IsWindows())
             {
                 Assert.Equal(0, result);
@@ -379,7 +389,7 @@ public class PublishMigrationCommandTests
         {
             var events = new MigrationProviderEvents();
             string? forwarded = null;
-            var command = Application.ConfigureCommands(
+            var command = PublishCommand.Create(
                 ["migrate:publish", "--package", "laravel.examplepackage", "--project", project, "--", "Example=forwarded"], builder =>
                 {
                     forwarded = builder.NativeBuilder.Configuration["Example"];

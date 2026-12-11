@@ -1,5 +1,5 @@
 using Laravel.Database;
-using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

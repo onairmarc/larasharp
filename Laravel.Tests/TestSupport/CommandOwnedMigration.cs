@@ -2,10 +2,10 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-internal sealed record CommandMigrationCallbacks(Action OnUp, Action OnDispose);
+public sealed record CommandMigrationCallbacks(Action OnUp, Action OnDispose);
 
 [MigrationVersion(20261208001, "command-owned")]
-internal sealed class CommandOwnedMigration(CommandMigrationCallbacks callbacks) : Migration, IDisposable
+public sealed class CommandOwnedMigration(CommandMigrationCallbacks callbacks) : Migration, IDisposable
 {
     public override void Up(MigrationOperations operations)
     {

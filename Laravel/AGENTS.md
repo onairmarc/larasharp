@@ -31,6 +31,11 @@ This project provides Laravel-inspired application setup and route definitions o
 - Generated scoped defaults apply only to assemblies selected through `WithRoutes<T>()`, before native host build; explicit concrete registrations win.
 - Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
 - The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.
+- The library build generates insert, update, delete, create, alter, rename, inspection, execution, and conditional migration stages.
+  Consumer builds use the library's compiled stages. See the [generator guide](../Laravel.Generators/README.md) for the baseline, diagnostics, and upgrade checks.
+- Shared generic column type and option contracts and forwarding adapters are generated; column data types and system methods retain their conversion seams.
+- Embedded-script execution retains its handwritten assembly-selection seam and shared expression collection. Schema `Exists` queries remain deferred.
+- Preserve migration convenience expressions, adapter-owned roots and reversal, mutable index conversions, and native connection callbacks.
 - `WithDatabase<TContext>()` registers one scoped native EF Core context. SQLite requires `ConnectionStrings:DefaultConnection` unless a provider callback is supplied.
 - Configure migrations with Laravel-owned options in a selected provider's `Register`; provider `Boot` precedes command and startup execution.
 - FluentMigrator's native scoped runner orders migrations by numeric version and manages `migrations` history, not Laravel PHP history or old `VersionInfo` data.

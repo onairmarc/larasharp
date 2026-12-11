@@ -31,8 +31,8 @@ public sealed class MigrationOptions
     public void AddMigration<TMigration>() where TMigration : Migration
     {
         ThrowIfFrozen();
-        if (typeof(TMigration).IsAbstract || typeof(TMigration).ContainsGenericParameters)
-            throw new ArgumentException("Application migrations must be non-abstract, closed migration types.");
+        if (typeof(TMigration).IsAbstract || typeof(TMigration).ContainsGenericParameters || !typeof(TMigration).IsVisible)
+            throw new ArgumentException("Application migrations must be public, non-abstract, closed migration types.");
 
         _types.Add(typeof(TMigration));
     }

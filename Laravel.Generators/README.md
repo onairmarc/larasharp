@@ -1,4 +1,26 @@
-# Service registry generator
+# Generators
+
+`MigrationAdapterGenerator` reads the pinned FluentMigrator 8.0.1 symbols and generates the mapped insert, update, delete, create, alter, rename, schema inspection,
+execution, and conditional stages in the library build. It emits the Laravel-owned interfaces and their fully qualified native adapters together, including shared
+generic column types and options. All mapped families are emitted without a configuration switch. The generator runs only when `MigrationOperations` is declared
+in the compilation's source. Consumer compilations use the library's compiled types and receive no migration adapter sources or diagnostics.
+
+`MigrationAdapterContract` records the mapped stages and pinned signatures. `LARAVEL100` is an error for a missing stage; `LARAVEL102` is an error for a missing
+or incompatible pinned signature. Supported additions on mapped stages are generated; unsupported additional methods and inherited method collisions are omitted
+with informational `LARAVEL101` diagnostics. The frozen `Laravel.Tests/TestSupport/MigrationPublicApi.txt` is an independent required subset of the public API.
+
+When upgrading FluentMigrator, inspect the new native signatures and generator diagnostics, review the mappings and conversions, and run the generator and migration
+tests. Do not update the baseline automatically: change the pinned signatures and frozen public API fixture deliberately only when the supported baseline changes.
+Check inherited members, overloads, defaults, and returned stages as well as the package consumer build.
+
+The handwritten seams preserve behavior that a mechanical forward cannot supply:
+
+- `MigrationOperations`, `MigrationTable`, and `MigrationColumn` provide convenience operations that create and modify expressions directly.
+- `LaravelMigrationAdapter` owns expression collection, automatic scripts and reversal, failure context, the migration assembly, and native operation roots.
+- `ExecuteOperations.EmbeddedRoot` and `ResourceServices` select the declaring migration's assembly while sharing the original expression collection.
+- Schema `Exists` queries execute when called, not when their stages are constructed.
+- `IndexColumn` exposes mutable native column properties and converts the direction enum. `ColumnDataTypeAdapter` shares property changes with the owned data type.
+- Native connection callbacks keep their native connection and transaction arguments; system method values convert to the native enum.
 
 This incremental generator emits an assembly-level registry for eligible middleware and marked controllers in the consuming compilation. The Laravel package
 ships the generator under `analyzers/dotnet/cs`; it is not a runtime dependency. The example project references it as an analyzer during local builds.
@@ -17,9 +39,9 @@ local pending callback-group builder or route variable. The warning appears in t
 flow or method boundaries.
 The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
-`LARAVEL003` reports malformed migration IDs on the built-in version attributes and invalid published migration attributes. `LARAVEL004` reports duplicate published
-identities using those built-in attributes in the current compilation. Custom version-attribute subclasses are checked at runtime because their constructor arguments
-may not reveal the migration ID. Runtime registration and reservation checks remain authoritative across assemblies and packages; the analyzer does not discover packages.
+`LARAVEL003` reports malformed migration IDs, non-public migration classes, and invalid `[PublishedMigration<T>]` attributes. `LARAVEL004` reports two published
+classes that replace the same package migration. Runtime registration and reservation checks remain authoritative across assemblies and packages; the analyzer does
+not discover packages.
 
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.
 To check compiler rejection, run `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`.

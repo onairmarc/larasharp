@@ -25,17 +25,18 @@ public class MigrationPublicationFailureTests
             services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
             services.AddPackageMigrationSources("example-package",
                 new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                    "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
+                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
             var operationError = new IOException("operation failed");
             var disposeError = new IOException("disposal failed");
-            var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
-            var output = Path.Combine(directory, "20261211001_published-items.cs");
+            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
+            var output = Path.Combine(directory, "20261210083001_PackagePublishedItems.cs");
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(services, "example-package", project,
-                path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew), failure, operationError, disposeError)));
+                path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew), failure, operationError, disposeError),
+                new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Utc)));
 
-            Assert.Contains(Path.Combine(project, "Migrations"), error.Message);
-            Assert.Contains(Path.Combine(project, "Migrations", "Packages"), error.Message);
+            Assert.Contains(Path.Combine(project, "Database", "Migrations"), error.Message);
+            Assert.Contains(Path.Combine(project, "Database", "Migrations", "Packages"), error.Message);
             Assert.Contains(directory, error.Message);
             Assert.Contains(output, error.Message);
             Assert.True(File.Exists(output));
@@ -65,14 +66,14 @@ public class MigrationPublicationFailureTests
             services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
             services.AddPackageMigrationSources("example-package",
                 new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                    "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
-            var output = Path.Combine(project, "Migrations", "Packages", "example-package", "20261211001_published-items.cs");
+                    "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
+            var output = Path.Combine(project, "Database", "Migrations", "Packages", "example-package", "20261210083001_PackagePublishedItems.cs");
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(services, "example-package", project, path =>
             {
                 File.WriteAllText(path, "other process");
                 return new FileStream(path, FileMode.CreateNew);
-            }));
+            }, new DateTime(2026, 12, 10, 8, 30, 0, DateTimeKind.Utc)));
 
             Assert.IsType<IOException>(error.InnerException);
             Assert.Contains(Path.GetDirectoryName(output)!, error.Message);
@@ -99,9 +100,9 @@ public class MigrationPublicationFailureTests
             services.AddPackageMigrationSources("example-package",
                 new MigrationSource(20261211001, "published-items", assembly, "first.cs.txt"),
                 new MigrationSource(20261211003, "published-other", assembly, "second.cs.txt"));
-            var directory = Path.Combine(project, "Migrations", "Packages", "example-package");
-            var first = Path.Combine(directory, "20261211001_published-items.cs");
-            var second = Path.Combine(directory, "20261211003_published-other.cs");
+            var directory = Path.Combine(project, "Database", "Migrations", "Packages", "example-package");
+            var first = Path.Combine(directory, "20261211001_PackagePublishedItems.cs");
+            var second = Path.Combine(directory, "20261211003_PackagePublishedOther.cs");
             var error = new IOException("second write failed");
 
             var result = await Assert.ThrowsAsync<InvalidOperationException>(() => MigrationPublisher.PublishAsync(
@@ -138,7 +139,7 @@ public class MigrationPublicationFailureTests
                 builder.NativeBuilder.Services.AddPackageMigrations("example-package", typeof(PackagePublishedItems));
                 builder.NativeBuilder.Services.AddPackageMigrationSources("example-package",
                     new MigrationSource(20261211001, "published-items", typeof(ExamplePackageServiceProvider).Assembly,
-                        "Laravel.ExamplePackage.Database.CreatePackageWidgets.cs.txt"));
+                        "Laravel.ExamplePackage.Database.Migrations.CreatePackageWidgets.cs.txt"));
             }, path => new FaultingMigrationOutputStream(new FileStream(path, FileMode.CreateNew),
                 MigrationOutputFailure.WriteAndDispose, writeError, disposeError), outputError);
 
@@ -146,7 +147,7 @@ public class MigrationPublicationFailureTests
             var failure = Assert.IsType<InvalidOperationException>(command.Error);
             var combined = Assert.IsType<AggregateException>(failure.InnerException);
             Assert.Equal([writeError, disposeError], combined.InnerExceptions);
-            var output = Path.Combine(project, "Migrations", "Packages", "example-package", "20261211001_published-items.cs");
+            var output = Directory.GetFiles(Path.Combine(project, "Database", "Migrations", "Packages", "example-package"), "*_PackagePublishedItems.cs").Single();
             Assert.Contains(output, failure.Message);
             Assert.True(File.Exists(output));
             Assert.Equal(1, new FileInfo(output).Length);

@@ -2,10 +2,7 @@ using System.Data;
 using FluentMigrator.Expressions;
 using FluentMigrator.Infrastructure;
 using FluentMigrator.Model;
-using FluentMigrator.Builders;
 using FluentMigrator.Builders.Rename;
-using FluentMigrator.Builders.Rename.Column;
-using FluentMigrator.Builders.Rename.Table;
 
 namespace Laravel.Database.Internal;
 
@@ -97,70 +94,6 @@ internal sealed class LaravelMigrationAdapter(
             context.Expressions.Add(new DeleteTableExpression { TableName = name });
     }
 
-    private sealed class ConditionalOperations(
-        FluentMigrator.Builders.IfDatabase.IIfDatabaseExpressionRoot root,
-        System.Reflection.Assembly assembly) : MigrationIfDatabase
-    {
-        public MigrationAlter Alter => new AlterOperations(root.Alter);
-
-        public MigrationCreate Create => new CreateOperations(root.Create);
-
-        public MigrationDelete Delete => new DeleteOperations(root.Delete);
-
-        public MigrationRename Rename => new RenameOperations(root.Rename);
-
-        public MigrationInsert Insert => new InsertOperations(root.Insert);
-
-        public MigrationExecute Execute => new ExecuteOperations(root.Execute, assembly);
-
-        public MigrationSchema Schema => new SchemaOperations(root.Schema);
-
-        public MigrationUpdate Update => new UpdateOperations(root.Update);
-
-        public void Delegate(Action delegation) => root.Delegate(delegation);
-    }
-
-    private sealed class RenameOperations(IRenameExpressionRoot root) : MigrationRename
-    {
-        public RenameTableToOrInSchema Table(string oldName) => new RenameTable(root.Table(oldName));
-
-        public RenameColumnTable Column(string oldName) => new RenameColumn(root.Column(oldName));
-    }
-
-    private sealed class RenameTable(IRenameTableToOrInSchemaSyntax builder) : RenameTableToOrInSchema
-    {
-        public RenameTableTo InSchema(string schemaName) => new RenameTableTarget(builder.InSchema(schemaName));
-
-        public RenameInSchema To(string name) => new RenameDestination(builder.To(name));
-    }
-
-    private sealed class RenameTableTarget(IRenameTableToSyntax builder) : RenameTableTo
-    {
-        public RenameInSchema To(string name) => new RenameDestination(builder.To(name));
-    }
-
-    private sealed class RenameDestination(IInSchemaSyntax builder) : RenameInSchema
-    {
-        public void InSchema(string schemaName) => builder.InSchema(schemaName);
-    }
-
-    private sealed class RenameColumn(IRenameColumnTableSyntax builder) : RenameColumnTable
-    {
-        public RenameColumnToOrInSchema OnTable(string tableName) => new RenameColumnTableStage(builder.OnTable(tableName));
-    }
-
-    private sealed class RenameColumnTableStage(IRenameColumnToOrInSchemaSyntax builder) : RenameColumnToOrInSchema
-    {
-        public RenameColumnTo InSchema(string schemaName) => new RenameColumnTarget(builder.InSchema(schemaName));
-
-        public void To(string name) => builder.To(name);
-    }
-
-    private sealed class RenameColumnTarget(IRenameColumnToSyntax builder) : RenameColumnTo
-    {
-        public void To(string name) => builder.To(name);
-    }
-
     private sealed class Table(CreateTableExpression expression) : MigrationTable
     {
         public override MigrationColumn Int64(string name) => Add(name, DbType.Int64, null);
@@ -174,6 +107,7 @@ internal sealed class LaravelMigrationAdapter(
                 Name = name,
                 Type = type,
                 Size = size,
+                IsNullable = false,
                 TableName = expression.TableName,
                 ModificationType = ColumnModificationType.Create
             };
@@ -181,6 +115,8 @@ internal sealed class LaravelMigrationAdapter(
             return new Column(this, column);
         }
     }
+
+    internal const string IdentityStartingValue = "SqlServerIdentitySeed";
 
     private sealed class Column(Table table, ColumnDefinition column) : MigrationColumn
     {
@@ -193,6 +129,13 @@ internal sealed class LaravelMigrationAdapter(
         public override MigrationColumn Identity()
         {
             column.IsIdentity = true;
+            return this;
+        }
+
+        public override MigrationColumn StartingValue(int value)
+        {
+            column.IsIdentity = true;
+            column.AdditionalFeatures[IdentityStartingValue] = value;
             return this;
         }
 

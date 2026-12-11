@@ -91,7 +91,7 @@ public static class MigrationServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(migrationTypes);
         if (migrationTypes.Length == 0 || migrationTypes.Any(type => !IsValidMigrationType(type)))
-            throw new ArgumentException("Package migrations must be non-abstract, closed migration types.", nameof(migrationTypes));
+            throw new ArgumentException("Package migrations must be public, non-abstract, closed migration types.", nameof(migrationTypes));
     }
 
     private static bool IsValidMigrationType(Type? type)
@@ -102,7 +102,8 @@ public static class MigrationServiceCollectionExtensions
         return type is
         {
             IsAbstract: false,
-            ContainsGenericParameters: false
+            ContainsGenericParameters: false,
+            IsVisible: true
         };
     }
 }

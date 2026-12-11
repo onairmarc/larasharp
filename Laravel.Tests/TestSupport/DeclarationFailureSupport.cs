@@ -9,7 +9,7 @@ internal sealed class FailingConventionSet(Exception failure) : DefaultConventio
 }
 
 [MigrationProfile("activation-failure")]
-internal sealed class ActivationFailureProfile : Migration
+public sealed class ActivationFailureProfile : Migration
 {
     public ActivationFailureProfile(InvalidOperationException failure) => throw failure;
 
@@ -19,7 +19,7 @@ internal sealed class ActivationFailureProfile : Migration
 }
 
 [MigrationMaintenance(MigrationStage.BeforeProfiles)]
-internal sealed class ActivationFailureMaintenance : Migration
+public sealed class ActivationFailureMaintenance : Migration
 {
     public ActivationFailureMaintenance(InvalidOperationException failure) => throw failure;
 

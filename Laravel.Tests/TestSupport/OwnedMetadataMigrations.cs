@@ -2,7 +2,7 @@ using Laravel.Database;
 
 namespace Laravel.Tests.TestSupport;
 
-internal abstract class PartialOwnedMigration : Migration
+public abstract class PartialOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations)
     {
@@ -18,13 +18,13 @@ internal abstract class PartialOwnedMigration : Migration
 }
 
 [MigrationVersion(20261208020, "owned-transactional")]
-internal sealed class TransactionalOwnedMigration : PartialOwnedMigration;
+public sealed class TransactionalOwnedMigration : PartialOwnedMigration;
 
 [MigrationVersion(20261208020, "owned-nontransactional", TransactionBehavior = MigrationTransactionBehavior.None)]
-internal sealed class NontransactionalOwnedMigration : PartialOwnedMigration;
+public sealed class NontransactionalOwnedMigration : PartialOwnedMigration;
 
 [MigrationVersion(20261208021, "owned-described", Description = "Owned metadata description")]
-internal sealed class DescribedOwnedMigration : Migration
+public sealed class DescribedOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("owned_described").Int64("id");
 
@@ -32,14 +32,14 @@ internal sealed class DescribedOwnedMigration : Migration
 }
 
 [MigrationVersion(20261208022, "owned-breaking", IsBreakingChange = true)]
-internal sealed class BreakingOwnedMigration : Migration
+public sealed class BreakingOwnedMigration : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("owned_breaking").Int64("id");
 
     public override void Down(MigrationOperations operations) => operations.DropTable("owned_breaking");
 }
 
-internal abstract class PartialOwnedRollback : Migration
+public abstract class PartialOwnedRollback : Migration
 {
     public override void Up(MigrationOperations operations) => operations.CreateTable("owned_rollback_partial").Int64("id");
 
@@ -51,7 +51,7 @@ internal abstract class PartialOwnedRollback : Migration
 }
 
 [MigrationVersion(20261208023, "owned-rollback-transactional")]
-internal sealed class TransactionalOwnedRollback : PartialOwnedRollback;
+public sealed class TransactionalOwnedRollback : PartialOwnedRollback;
 
 [MigrationVersion(20261208023, "owned-rollback-nontransactional", TransactionBehavior = MigrationTransactionBehavior.None)]
-internal sealed class NontransactionalOwnedRollback : PartialOwnedRollback;
+public sealed class NontransactionalOwnedRollback : PartialOwnedRollback;

@@ -30,13 +30,13 @@ internal sealed class OrderedMigrationConfiguration(string connectionString, Ord
 }
 
 [MigrationVersion(20261209003, "ordered-pending")]
-internal sealed class OrderedPendingMigration : Migration
+public sealed class OrderedPendingMigration : Migration
 {
     public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Pending migration must not execute.");
     public override void Down(MigrationOperations operations) => throw new InvalidOperationException("Pending migration must not execute.");
 }
 
-internal sealed class OrderedMigrationProbe : IMigrationLockProvider, IMigrationParameterSyntax
+public sealed class OrderedMigrationProbe : IMigrationLockProvider, IMigrationParameterSyntax
 {
     public bool Held { get; private set; }
     public int IdentityChecks { get; private set; }
@@ -85,7 +85,7 @@ internal sealed class OrderedMigrationProbe : IMigrationLockProvider, IMigration
 }
 
 [MigrationVersion(20261209001, "ordered-app")]
-internal sealed class OrderedApplicationMigration(OrderedMigrationProbe probe) : Migration
+public sealed class OrderedApplicationMigration(OrderedMigrationProbe probe) : Migration
 {
     public override void Up(MigrationOperations operations)
     {
@@ -101,15 +101,15 @@ internal sealed class OrderedApplicationMigration(OrderedMigrationProbe probe) :
 }
 
 [MigrationVersion(20261209002, "ordered-package")]
-internal sealed class OrderedPackageMigration : Migration
+public sealed class OrderedPackageMigration : Migration
 {
     public override void Up(MigrationOperations operations) => throw new InvalidOperationException("Package declaration must not execute.");
     public override void Down(MigrationOperations operations) => throw new InvalidOperationException("Package declaration must not execute.");
 }
 
-[PublishedMigration("ordered-package")]
+[PublishedMigration<OrderedPackageMigration>]
 [MigrationVersion(20261209002, "ordered-package")]
-internal sealed class OrderedPublishedMigration(OrderedMigrationProbe probe) : Migration
+public sealed class OrderedPublishedMigration(OrderedMigrationProbe probe) : Migration
 {
     public override void Up(MigrationOperations operations)
     {
