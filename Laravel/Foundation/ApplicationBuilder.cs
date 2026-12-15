@@ -1,7 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Laravel.Database.Internal;
+using Laravel.Database.Models;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Laravel.Foundation;
@@ -13,10 +18,43 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly List<Assembly> _routeAssemblies = [];
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
+    private bool _databaseRegistered;
     private Exception? _providerFailure;
     private int _registeringProviders;
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
+
+    public ApplicationBuilder WithDatabase<TContext>(
+        Action<DbContextOptionsBuilder>? configure = null,
+        Action<ModelOptions>? models = null) where TContext : DbContext
+    {
+        ThrowIfUnavailable();
+        if (_databaseRegistered || NativeBuilder.Services.Any(service =>
+                service.ServiceType == typeof(TContext) || service.ServiceType == typeof(DbContextOptions<TContext>)))
+            throw new InvalidOperationException("A database has already been registered.");
+
+        var modelOptions = new ModelOptions();
+        models?.Invoke(modelOptions);
+        var registries = modelOptions.Freeze();
+        var modelList = modelOptions.Models;
+
+        if (configure is null)
+        {
+            var connectionString = NativeBuilder.Configuration.GetConnectionString("DefaultConnection");
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be set.");
+            configure = options => options.UseSqlite(connectionString);
+        }
+
+        NativeBuilder.Services.AddDbContext<TContext>(options =>
+        {
+            configure(options);
+            options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList));
+        });
+        _databaseRegistered = true;
+        return this;
+    }
 
     public ApplicationBuilder WithProvider<TProvider>() where TProvider : ServiceProvider, new()
     {
