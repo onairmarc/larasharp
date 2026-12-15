@@ -24,6 +24,15 @@ Text literals must not be null or contain NUL characters, but may be empty. Bina
 
 This type only builds and validates expression trees; this version of the library does not provide a schema migration API or execute these expressions.
 
+### Migration metadata
+
+`Laravel.Database.Migrations` exposes version, maintenance stage, profile, tag, trait, and generated-migration metadata attributes.
+Their constructors store the supplied values without validating them. Attribute usage limits the permitted targets and whether an attribute can be repeated.
+`IGeneratedMigration` declares initialization and schema collection methods using Entity Framework types. `Laravel.Database.Models.ModelKeyType` declares
+integer, UUID, and ULID key kinds.
+
+These declarations do not discover, generate, validate, schedule, or execute migrations. No migration runner or generated implementation is included.
+
 ### Entity Framework models
 
 Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly.
