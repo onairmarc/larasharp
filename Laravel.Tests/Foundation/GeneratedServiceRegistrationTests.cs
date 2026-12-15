@@ -74,6 +74,46 @@ public class GeneratedServiceRegistrationTests
     }
 
     [Fact]
+    public async Task Build_AssemblyWithMultipleRegistries_InvokesEachOnce()
+    {
+        const string source = """
+                              using Laravel.Foundation;
+                              using Laravel.Routing;
+                              using Microsoft.Extensions.DependencyInjection;
+                              [assembly: FirstRegistry]
+                              [assembly: SecondRegistry]
+                              public sealed class FirstService {}
+                              public sealed class SecondService {}
+                              public sealed class FirstRegistryAttribute : GeneratedServiceRegistryAttribute
+                              {
+                                  public override void Register(IServiceCollection services) => services.AddSingleton<FirstService>();
+                              }
+                              public sealed class SecondRegistryAttribute : GeneratedServiceRegistryAttribute
+                              {
+                                  public override void Register(IServiceCollection services) => services.AddSingleton<SecondService>();
+                              }
+                              public sealed class FirstRoutes : IRouteDefinition
+                              {
+                                  public void Map(Router routes) {}
+                              }
+                              public sealed class SecondRoutes : IRouteDefinition
+                              {
+                                  public void Map(Router routes) {}
+                              }
+                              """;
+        var assembly = ServiceRegistryCompilation.LoadAssembly(source, true);
+        var builder = Application.Configure([]);
+        var withRoutes = typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithRoutes))!;
+        withRoutes.MakeGenericMethod(assembly.GetType("FirstRoutes")!).Invoke(builder, [""]);
+        withRoutes.MakeGenericMethod(assembly.GetType("SecondRoutes")!).Invoke(builder, [""]);
+
+        await using var app = await builder.BuildAsync();
+
+        Assert.Single(builder.NativeBuilder.Services, item => item.ServiceType == assembly.GetType("FirstService"));
+        Assert.Single(builder.NativeBuilder.Services, item => item.ServiceType == assembly.GetType("SecondService"));
+    }
+
+    [Fact]
     public async Task Build_RegistryThrows_DoesNotBuildOrMap()
     {
         var probe = new RegistryProbe { Throw = true };

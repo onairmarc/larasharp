@@ -12,14 +12,15 @@ namespace Laravel.Tests.TestSupport;
 
 internal static class ServiceRegistryCompilation
 {
-    internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, string Text) Generate(string source, bool useGenerator = true)
+    internal static (Compilation Compilation, ImmutableArray<Diagnostic> Diagnostics, string Text) Generate(
+        string source, bool useGenerator = true, string assemblyName = "Fixture")
     {
         var paths = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
         var references = paths.Select(path => MetadataReference.CreateFromFile(path)).ToList();
         references.Add(MetadataReference.CreateFromFile(typeof(ControllerAttribute).Assembly.Location));
         references.Add(MetadataReference.CreateFromFile(typeof(IMiddleware).Assembly.Location));
         references.Add(MetadataReference.CreateFromFile(typeof(IServiceCollection).Assembly.Location));
-        var compilation = CSharpCompilation.Create("Fixture", [CSharpSyntaxTree.ParseText(source)],
+        var compilation = CSharpCompilation.Create(assemblyName, [CSharpSyntaxTree.ParseText(source)],
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         if (!useGenerator)
             return (compilation, [], "");

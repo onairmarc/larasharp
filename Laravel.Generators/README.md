@@ -9,6 +9,9 @@ or inaccessible candidates produce `LARAVEL001` errors. It emits an empty regist
 
 The registry uses native `TryAddScoped<T>` for each concrete type. `ApplicationBuilder` invokes registries for assemblies selected by route definitions, before
 building the native host. It does not inspect routes, discover assemblies, activate services, or configure MVC.
+The generated attribute lives in a namespace derived from the compilation's assembly name. Non-letter and non-digit characters become underscores.
+This keeps generated attribute names separate across assemblies with different derived namespaces.
+For each selected assembly, the builder invokes every `GeneratedServiceRegistryAttribute` once, even when multiple route definitions select that assembly.
 For example, `WithRoutes<ApiRoutes>(prefix: "/api")` selects the assembly regardless of its explicit startup-only prefix. The prefix defaults to `""`,
 is not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
 
