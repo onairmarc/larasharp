@@ -47,6 +47,25 @@ await using var app = await builder.BuildAsync();
 var nativeApp = app.NativeApp;
 ```
 
+Pass `ApplicationOptions` to set native host settings before creating the builder:
+
+```csharp
+using Laravel.Foundation;
+
+var options = new ApplicationOptions(args)
+{
+    ApplicationName = "MyApplication",
+    EnvironmentName = "Development",
+    ContentRootPath = "/path/to/app",
+    WebRootPath = "/path/to/app/wwwroot"
+};
+var builder = Application.Configure(options);
+```
+
+Options snapshot their arguments. `Args` contains the raw command line, and unset host settings use native defaults. `ApplicationName` controls native MVC
+application-part discovery when the entry assembly differs from the application assembly; set it before registering MVC services. Explicit settings determine
+the native host environment when they conflict with host arguments. Native application configuration can still contain conflicting command-line values.
+
 Use `app.NativeApp` for native ASP.NET Core APIs. When calling `app.RunAsync()`, the native run loop owns disposal after it starts, including
 when startup fails. If synchronous URL setup fails before the run loop starts, the caller owns disposal and must await `app.DisposeAsync()`.
 When not running the application, the caller owns the wrapper as shown above. Build failures after host creation await host disposal; if

@@ -1,3 +1,4 @@
+using Laravel.Foundation;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
@@ -15,7 +16,13 @@ public sealed class Application : IAsyncDisposable
     public WebApplication NativeApp { get; }
     public Router Routes { get; }
     public ValueTask DisposeAsync() => NativeApp.DisposeAsync();
-    public static ApplicationBuilder Configure(string[] args) => new(WebApplication.CreateBuilder(args));
+    public static ApplicationBuilder Configure(string[] args) => Configure(new ApplicationOptions(args ?? []));
+    public static ApplicationBuilder Configure(ApplicationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        return new ApplicationBuilder(WebApplication.CreateBuilder(options.ToWebApplicationOptions()));
+    }
 
     public Task RunAsync(string? url = null) => NativeApp.RunAsync(url);
 }
