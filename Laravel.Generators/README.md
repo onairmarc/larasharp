@@ -1,4 +1,4 @@
-# Service registry generator
+# Registry generators
 
 This incremental generator emits an assembly-level registry for eligible middleware and marked controllers in the consuming compilation. The Laravel package
 ships the generator under `analyzers/dotnet/cs`; it is not a runtime dependency. The example project references it as an analyzer during local builds.
@@ -16,6 +16,21 @@ The bundled analyzer reports `LARAVEL002` when the same middleware type appears 
 local pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control
 flow or method boundaries.
 The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
+
+## Model registry generator
+
+The model registry generator finds concrete subclasses of `Laravel.Database.Models.Model` declared in the consuming compilation. It emits
+`<RootNamespace>.Generated.Models`, or `Generated.Models` when the root namespace is unavailable. The class implements `IGeneratedModelRegistry` and exposes
+the discovered types through its static `Models` property. Types are sorted by fully qualified name, partial declarations are deduplicated, and an empty registry
+is emitted when no models qualify. Abstract models are ignored.
+
+`LARAVEL020` is an error for a concrete model that is open generic or inaccessible to assembly-level generated code, including models nested in an unsupported
+containing type. Make the model and its containing types accessible and non-generic to register it.
+
+`LARAVEL021` is an error when `RootNamespace` contains an invalid C# identifier. Set it to dot-separated C# identifiers; keyword segments are escaped automatically.
+
+The registry is a standalone compile-time list of model types. It does not configure Entity Framework, discover models from referenced assemblies, or register
+models with an application.
 
 Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`.
 To check compiler rejection, run `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`.
