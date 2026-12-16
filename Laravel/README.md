@@ -15,6 +15,15 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Running and testing
 
+### Schema expressions
+
+`Laravel.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,
+`NumberColumn(string)` and `TextColumn(string)` for column references, and `Add`, `Subtract`, `Multiply`, `Divide`, or `Concat` to combine expressions.
+Arithmetic operators accept numeric operands; `Concat` accepts text operands. Column names must not be null, blank, or contain NUL characters.
+Text literals must not be null or contain NUL characters, but may be empty. Binary operands must not be null.
+
+This type only builds and validates expression trees; this version of the library does not provide a schema migration API or execute these expressions.
+
 ### Entity Framework models
 
 Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly.
