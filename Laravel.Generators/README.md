@@ -27,6 +27,8 @@ is emitted when no models qualify. Abstract models are ignored.
 `LARAVEL020` is an error for a concrete model that is open generic or inaccessible to assembly-level generated code, including models nested in an unsupported
 containing type. Make the model and its containing types accessible and non-generic to register it.
 
+`LARAVEL021` is an error when `RootNamespace` contains an invalid C# identifier. Set it to dot-separated C# identifiers; keyword segments are escaped automatically.
+
 The registry is a standalone compile-time list of model types. It does not configure Entity Framework, discover models from referenced assemblies, or register
 models with an application.
 
