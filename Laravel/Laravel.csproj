@@ -9,6 +9,7 @@
 
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+        <InternalsVisibleTo Include="Laravel.Tests"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"/>
         <None Include="../Laravel.Generators/bin/$(Configuration)/netstandard2.0/Laravel.Generators.dll"
