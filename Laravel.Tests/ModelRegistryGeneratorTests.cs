@@ -33,19 +33,40 @@ public class ModelRegistryGeneratorTests
         Assert.DoesNotContain("typeof(global::Base)", generated);
     }
 
-    [Fact]
-    public void Generator_CustomRootNamespace_UsesRootInsteadOfAssemblyName()
+    [Theory]
+    [InlineData("Custom.Product", "Custom.Product")]
+    [InlineData("class.namespace", "@class.@namespace")]
+    [InlineData("Custom.class.Product", "Custom.@class.Product")]
+    [InlineData("@class.Product", "@class.Product")]
+    [InlineData("record.Generated", "record.Generated")]
+    public void Generator_CustomRootNamespace_UsesRootInsteadOfAssemblyName(string rootNamespace, string expectedNamespace)
     {
         var compilation = ServiceRegistryCompilation.Generate("public sealed class Widget : Laravel.Database.Models.Model;", false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new ModelRegistryGenerator().AsSourceGenerator()],
-            optionsProvider: new RootNamespaceOptionsProvider());
+            optionsProvider: new RootNamespaceOptionsProvider(rootNamespace));
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
 
         Assert.Empty(diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         var generated = Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources).SourceText.ToString();
-        Assert.Contains("namespace Custom.Product.Generated;", generated);
+        Assert.Contains($"namespace {expectedNamespace}.Generated;", generated);
+    }
+
+    [Theory]
+    [InlineData("Custom..Product")]
+    [InlineData("123.Invalid")]
+    [InlineData("Custom.Product;")]
+    public void Generator_InvalidRootNamespace_ReportsError(string rootNamespace)
+    {
+        var compilation = ServiceRegistryCompilation.Generate("public sealed class Widget : Laravel.Database.Models.Model;", false).Compilation;
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new ModelRegistryGenerator().AsSourceGenerator()],
+            optionsProvider: new RootNamespaceOptionsProvider(rootNamespace));
+        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+
+        Assert.Contains(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id == "LARAVEL021" && diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(driver.GetRunResult().Results.Single().GeneratedSources);
     }
 
     [Theory]
@@ -80,18 +101,18 @@ public class ModelRegistryGeneratorTests
 
     private static IReadOnlyList<Type> GetModels<TRegistry>() where TRegistry : IGeneratedModelRegistry => TRegistry.Models;
 
-    private sealed class RootNamespaceOptionsProvider : AnalyzerConfigOptionsProvider
+    private sealed class RootNamespaceOptionsProvider(string rootNamespace) : AnalyzerConfigOptionsProvider
     {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new RootNamespaceOptions();
+        public override AnalyzerConfigOptions GlobalOptions { get; } = new RootNamespaceOptions(rootNamespace);
         public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
         public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
     }
 
-    private sealed class RootNamespaceOptions : AnalyzerConfigOptions
+    private sealed class RootNamespaceOptions(string rootNamespace) : AnalyzerConfigOptions
     {
         public override bool TryGetValue(string key, out string value)
         {
-            value = key == "build_property.RootNamespace" ? "Custom.Product" : null!;
+            value = key == "build_property.RootNamespace" ? rootNamespace : null!;
             return value is not null;
         }
     }
