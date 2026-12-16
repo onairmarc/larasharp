@@ -82,6 +82,62 @@ public class ModelRegistryIntegrationTests
         Assert.NotNull(model.FindEntityType(typeof(SecondModel)));
     }
 
+    [Fact]
+    public async Task WithDatabase_CustomCacheKey_PreservesContextDimensions()
+    {
+        var builder = Application.Configure([]).WithDatabase<VariableContext>(
+            options => options.UseSqlite("Data Source=:memory:").ReplaceService<IModelCacheKeyFactory, VariableCacheKeyFactory>(),
+            models => models.AddRegistry<FirstRegistry>());
+        var empty = Application.Configure([]).WithDatabase<VariableContext>(
+            options => options.UseSqlite("Data Source=:memory:").ReplaceService<IModelCacheKeyFactory, VariableCacheKeyFactory>());
+        await using var app = await builder.BuildAsync();
+        await using var emptyApp = await empty.BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+        await using var emptyScope = emptyApp.NativeApp.Services.CreateAsyncScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<VariableContext>>();
+        await using var first = new VariableContext(options, true);
+        await using var second = new VariableContext(options, false);
+        await using var withoutRegistry = new VariableContext(emptyScope.ServiceProvider.GetRequiredService<DbContextOptions<VariableContext>>(), false);
+
+        Assert.NotNull(first.Model.FindEntityType(typeof(SecondModel)));
+        Assert.Null(second.Model.FindEntityType(typeof(SecondModel)));
+        Assert.NotNull(first.Model.FindEntityType(typeof(FirstModel)));
+        Assert.NotNull(second.Model.FindEntityType(typeof(FirstModel)));
+        Assert.Null(withoutRegistry.Model.FindEntityType(typeof(FirstModel)));
+        Assert.NotEqual(first.GetService<IModelCacheKeyFactory>().Create(first, false), first.GetService<IModelCacheKeyFactory>().Create(first, true));
+    }
+
+    [Fact]
+    public async Task WithDatabase_InternalServiceProvider_ThrowsClearError()
+    {
+        using var provider = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
+        var builder = Application.Configure([]).WithDatabase<RegistryContext>(
+            options => options.UseSqlite("Data Source=:memory:").UseInternalServiceProvider(provider));
+        await using var app = await builder.BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+
+        var error = Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<RegistryContext>());
+        Assert.Contains("UseInternalServiceProvider", error.Message);
+        Assert.Contains("WithDatabase", error.Message);
+    }
+
+    public sealed class VariableContext(DbContextOptions<VariableContext> options, bool includeSecond) : DbContext(options)
+    {
+        public bool IncludeSecond { get; } = includeSecond;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            if (IncludeSecond)
+                modelBuilder.Entity<SecondModel>();
+        }
+    }
+
+    public sealed class VariableCacheKeyFactory : IModelCacheKeyFactory
+    {
+        public object Create(DbContext context, bool designTime) => (context.GetType(), ((VariableContext)context).IncludeSecond, designTime);
+        public object Create(DbContext context) => Create(context, false);
+    }
+
     public sealed class RegistryContext(DbContextOptions<RegistryContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder)
