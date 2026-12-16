@@ -15,6 +15,26 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Running and testing
 
+### Entity Framework models
+
+Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly.
+Installing a package doesn't select its models; add its registry explicitly.
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using MyApplication.Generated;
+
+builder.WithDatabase<AppDbContext>(
+    options => options.UseSqlite(connectionString),
+    models: models => models.AddRegistry<Models>());
+```
+
+Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect.
+Selection freezes when `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can
+override their EF configuration. EF model caching distinguishes registry selections and design-time models.
+Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity.
+`WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered in EF's internal provider.
+
 ### Service providers
 
 Explicitly select application and package providers with `builder.WithProvider<TProvider>()`. Installing a package alone does not register it; automatic
