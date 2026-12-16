@@ -212,7 +212,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private async Task<Application> BuildCoreAsync()
     {
         foreach (var assembly in _routeAssemblies)
-            assembly.GetCustomAttribute<GeneratedServiceRegistryAttribute>()?.Register(NativeBuilder.Services);
+            foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
+                registry.Register(NativeBuilder.Services);
 
         var app = NativeBuilder.Build();
         var application = new Application(app);

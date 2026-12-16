@@ -58,6 +58,20 @@ public class ServiceRegistryGeneratorTests
         Assert.Empty(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
     }
 
+    [Theory]
+    [InlineData("My.App", "Laravel.Generated_My_App")]
+    [InlineData("Other-App", "Laravel.Generated_Other_App")]
+    public void Generator_AssemblyName_IsolatesGeneratedRegistry(string assemblyName, string expectedNamespace)
+    {
+        const string source = "namespace Laravel { internal sealed class GeneratedServicesAttribute : System.Attribute {} }";
+
+        var result = ServiceRegistryCompilation.Generate(source, assemblyName: assemblyName);
+
+        Assert.Contains($"namespace {expectedNamespace}", result.Text);
+        Assert.Empty(result.Compilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+    }
+
     [Fact]
     public void Generator_RouteMappingChanges_DoNotChangeRegistry()
     {
