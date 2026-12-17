@@ -15,6 +15,7 @@ Today, the framework includes:
 - Application bootstrapping around the native ASP.NET Core host.
 - Explicit route definitions with route groups and endpoint middleware.
 - Generated scoped registrations for eligible middleware and marked controllers.
+- EF Core migrations with Laravel-inspired table creation and native EF operations.
 - Access to native dependency injection, routing, authorization, and middleware.
 
 This is an independent, early-stage project, not officially endorsed by Laravel.
@@ -33,6 +34,11 @@ dotnet run --project Laravel.ExampleApp
 
 Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the
 [example app](Laravel.ExampleApp/README.md) for more details.
+
+Applications own EF migration sets and snapshots; use separate sets when provider models differ. The
+[example tooling guide](Laravel.ExampleApp/README.md#ef-migration-tooling) covers local EF commands and native bundles. SQLite rebuilds may need generated target
+models in both directions. After failed DDL, inspect the actual schema and EF history before recovery; providers do not all roll back DDL transactionally.
+The [library guide](Laravel/README.md#migrations) describes the tested SQLite and MySQL behavior and timestamp limits.
 
 ## Register and map routes
 
@@ -87,7 +93,7 @@ failure. If URL setup throws synchronously before the run loop starts, the calle
 
 ## Documentation
 
-- [Framework library](Laravel/README.md): application setup, routes, middleware, and generated registrations.
+- [Framework library](Laravel/README.md): application setup, routes, middleware, model registries, and migrations.
 - [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
 - [Example package](Laravel.ExamplePackage/README.md): a provider that registers package services and routes.
 - [Source generator](Laravel.Generators/README.md): generated service registrations.
@@ -97,13 +103,25 @@ failure. If URL setup throws synchronously before the run loop starts, the calle
 ## Contributing
 
 Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions.
-To build and test the solution, run:
+The test suite needs a disposable MySQL 8 server. With Docker running, start one and wait until it reports healthy:
 
 ```sh
+docker run -d --name larasharp-test-mysql -e MYSQL_ROOT_PASSWORD=test-only -p 127.0.0.1:33067:3306 \
+  --health-cmd='mysqladmin ping -h localhost -ptest-only' --health-interval=10s --health-timeout=5s --health-retries=12 mysql:8.0
+docker inspect --format '{{.State.Health.Status}}' larasharp-test-mysql
+```
+
+Repeat the inspect command until it prints `healthy`. The tests create and drop their own databases, so use only a disposable server with an account that can
+create and drop databases. In the same shell, configure the connection, then build and test:
+
+```sh
+export LARAVEL_TEST_MYSQL='Server=127.0.0.1;Port=33067;User ID=root;Password=test-only;Pooling=false'
 dotnet restore Laravel.sln
 dotnet build Laravel.sln --no-restore
 dotnet test Laravel.Tests/Laravel.Tests.csproj
 ```
+
+When finished, remove the disposable server with `docker rm -f larasharp-test-mysql`.
 
 ## License
 

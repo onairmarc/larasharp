@@ -22,16 +22,34 @@ The library provides Laravel-inspired application setup while retaining native A
 Arithmetic operators accept numeric operands; `Concat` accepts text operands. Column names must not be null, blank, or contain NUL characters.
 Text literals must not be null or contain NUL characters, but may be empty. Binary operands must not be null.
 
-This type only builds and validates expression trees; this version of the library does not provide a schema migration API or execute these expressions.
+This type only builds and validates expression trees; the migration API does not execute them.
 
-### Migration metadata
+### Migrations
 
-`Laravel.Database.Migrations` exposes version, maintenance stage, profile, tag, trait, and generated-migration metadata attributes.
-Their constructors store the supplied values without validating them. Attribute usage limits the permitted targets and whether an attribute can be repeated.
-`IGeneratedMigration` declares initialization and schema collection methods using Entity Framework types. `Laravel.Database.Models.ModelKeyType` declares
-integer, UUID, and ULID key kinds.
+Applications own their EF Core migrations, designer metadata, snapshots, and migration history. EF tooling discovers and runs migrations; retain the generated
+designer partial and identifier when converting a migration to derive from `Laravel.Database.Migrations.Migration`. Implement `Up(Schema)` and
+`Down(Schema)`; the default `Down` throws `NotSupportedException`. Use `Schema.NativeBuilder` for native EF operations not covered by the schema API.
 
-These declarations do not discover, generate, validate, schedule, or execute migrations. No migration runner or generated implementation is included.
+`Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default.
+`String` defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed
+64-bit primary key named `id`; it supports SQLite and Pomelo MySQL and throws for other providers. For other providers, use `Long` and native operations.
+`Timestamps()` adds nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot
+preserve a `DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration.
+MySQL `DATETIME` supports up to six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision.
+The MySQL integration tests verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated application, rollback, and partial-DDL failure.
+Use the native builder or operation access for provider-specific details. Unique indexes default to `IX_<table>_<column>`, and primary keys to `PK_<table>`.
+
+`Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and foreign
+keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations.
+Pass `actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`.
+SQLite rebuilds tables for some constraint changes; EF needs the affected table in the generated target model for the migration and in the previous target model
+when reversing it. Keep generated designer models and snapshots intact. Provider limitations and migration errors propagate from EF. A failed migration may leave
+partial DDL: inspect both the database schema and EF migration history before choosing a recovery action. Dropped column values need a separate data migration.
+Do not assume every provider rolls back DDL transactionally. EF also supports native migration bundles; see the
+[example tooling commands](../Laravel.ExampleApp/README.md#ef-migration-tooling).
+
+The former migration-only metadata attributes, their enums, and `IGeneratedMigration` have been removed; use EF's native metadata instead.
+`Laravel.Database.Models.ModelKeyType` declares `Integer` and `Guid` key kinds.
 
 ### Entity Framework models
 
@@ -52,6 +70,7 @@ Selection freezes when `WithDatabase` returns. Selected models are added before 
 override their EF configuration. EF model caching distinguishes registry selections and design-time models.
 Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity.
 `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered in EF's internal provider.
+Use the same registry selection at runtime and design time. Keep application-owned migration sets and snapshots per provider when their models differ.
 
 ### Service providers
 

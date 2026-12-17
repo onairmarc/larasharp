@@ -5,6 +5,10 @@
         <Nullable>enable</Nullable>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
         <ProjectReference Include="../Laravel.ExamplePackage/Laravel.ExamplePackage.csproj"/>
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
