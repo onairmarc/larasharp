@@ -49,8 +49,17 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
             configure(options);
+            var core = options.Options.FindExtension<CoreOptionsExtension>();
+            if (core?.InternalServiceProvider is not null)
+                throw new InvalidOperationException("WithDatabase does not support UseInternalServiceProvider; let EF Core manage its internal services.");
+            var replacements = core?.ReplacedServices;
+            var factoryType = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)))
+                ?? replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null))
+                ?? typeof(ModelCacheKeyFactory);
+            if (replacements?.ContainsKey((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory))) == true)
+                options.ReplaceService<IModelCacheKeyFactory, ModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
             options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList));
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
         });
         _databaseRegistered = true;
         return this;

@@ -50,6 +50,8 @@ builder.WithDatabase<AppDbContext>(
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect.
 Selection freezes when `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can
 override their EF configuration. EF model caching distinguishes registry selections and design-time models.
+Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity.
+`WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered in EF's internal provider.
 
 ### Service providers
 
