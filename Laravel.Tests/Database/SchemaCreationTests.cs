@@ -8,7 +8,7 @@ namespace Laravel.Tests.Database;
 public class SchemaCreationTests
 {
     [Fact]
-    public void Create_BuildsNativeTableAndUniqueIndex()
+    public void Create_ValidDeclarations_BuildsNativeTableAndUniqueIndex()
     {
         var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
         var schema = new Schema(builder);
@@ -52,7 +52,7 @@ public class SchemaCreationTests
     }
 
     [Fact]
-    public void Create_ValidatesDeclarationsAndSupportsNativeOperations()
+    public void Create_MixedDeclarations_ValidatesAndSupportsNativeOperations()
     {
         var builder = new MigrationBuilder("Microsoft.EntityFrameworkCore.Sqlite");
         var schema = new Schema(builder);

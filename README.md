@@ -103,13 +103,25 @@ failure. If URL setup throws synchronously before the run loop starts, the calle
 ## Contributing
 
 Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions.
-To build and test the solution, run:
+The test suite needs a disposable MySQL 8 server. With Docker running, start one and wait until it reports healthy:
 
 ```sh
+docker run -d --name larasharp-test-mysql -e MYSQL_ROOT_PASSWORD=test-only -p 127.0.0.1:33067:3306 \
+  --health-cmd='mysqladmin ping -h localhost -ptest-only' --health-interval=10s --health-timeout=5s --health-retries=12 mysql:8.0
+docker inspect --format '{{.State.Health.Status}}' larasharp-test-mysql
+```
+
+Repeat the inspect command until it prints `healthy`. The tests create and drop their own databases, so use only a disposable server with an account that can
+create and drop databases. In the same shell, configure the connection, then build and test:
+
+```sh
+export LARAVEL_TEST_MYSQL='Server=127.0.0.1;Port=33067;User ID=root;Password=test-only;Pooling=false'
 dotnet restore Laravel.sln
 dotnet build Laravel.sln --no-restore
 dotnet test Laravel.Tests/Laravel.Tests.csproj
 ```
+
+When finished, remove the disposable server with `docker rm -f larasharp-test-mysql`.
 
 ## License
 
