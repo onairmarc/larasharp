@@ -1,3 +1,4 @@
+using System.Reflection;
 using Laravel.Database.Models;
 using Laravel.Generators;
 using Laravel.Tests.TestSupport;
@@ -29,7 +30,7 @@ public class ModelRegistryGeneratorTests
         var generated = Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources).SourceText.ToString();
         Assert.Contains("namespace Generated;", generated);
         Assert.True(generated.IndexOf("global::Apple", StringComparison.Ordinal) < generated.IndexOf("global::Zebra", StringComparison.Ordinal));
-        Assert.Equal(1, generated.Split("typeof(global::Apple)", StringSplitOptions.None).Length - 1);
+        Assert.Equal(1, generated.Split("typeof(global::Apple)").Length - 1);
         Assert.DoesNotContain("typeof(global::Base)", generated);
     }
 
@@ -92,20 +93,23 @@ public class ModelRegistryGeneratorTests
         using var stream = new MemoryStream();
         var emit = output.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
-        var assembly = System.Reflection.Assembly.Load(stream.ToArray());
-        var registry = assembly.GetType("Generated.Models", throwOnError: true)!;
-        var method = typeof(ModelRegistryGeneratorTests).GetMethod(nameof(GetModels), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var assembly = Assembly.Load(stream.ToArray());
+        var registry = assembly.GetType("Generated.Models", true)!;
+        var method = typeof(ModelRegistryGeneratorTests).GetMethod(nameof(GetModels), BindingFlags.NonPublic | BindingFlags.Static)!;
         var types = (IReadOnlyList<Type>)method.MakeGenericMethod(registry).Invoke(null, null)!;
-        Assert.Contains(assembly.GetType("Widget", throwOnError: true)!, types);
+        Assert.Contains(assembly.GetType("Widget", true)!, types);
     }
 
-    private static IReadOnlyList<Type> GetModels<TRegistry>() where TRegistry : IGeneratedModelRegistry => TRegistry.Models;
+    private static IReadOnlyList<Type> GetModels<TRegistry>() where TRegistry : IGeneratedModelRegistry
+        => TRegistry.Models;
 
     private sealed class RootNamespaceOptionsProvider(string rootNamespace) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new RootNamespaceOptions(rootNamespace);
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => GlobalOptions;
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => GlobalOptions;
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree)
+            => GlobalOptions;
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile)
+            => GlobalOptions;
     }
 
     private sealed class RootNamespaceOptions(string rootNamespace) : AnalyzerConfigOptions
@@ -113,6 +117,7 @@ public class ModelRegistryGeneratorTests
         public override bool TryGetValue(string key, out string value)
         {
             value = key == "build_property.RootNamespace" ? rootNamespace : null!;
+
             return value is not null;
         }
     }

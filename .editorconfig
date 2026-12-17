@@ -1,3 +1,4 @@
+#@formatter:off
 root = true
 
 [*]
@@ -13,15 +14,20 @@ ij_visual_guides = 150
 
 # Microsoft .NET properties
 csharp_new_line_before_members_in_object_initializers = false
-csharp_preferred_modifier_order = private, public, internal, protected, file, override, abstract, static, sealed, readonly, virtual, new, extern, unsafe, volatile, async, required:suggestion
+csharp_preferred_modifier_order = public, internal, protected, private, file, override, abstract, static, sealed, readonly, virtual, new, extern, unsafe, volatile, async, required:suggestion
 
 # Using directive sorting
 dotnet_sort_system_directives_first = true
 dotnet_separate_import_directive_groups = false
+dotnet_diagnostic.IDE0005.severity = warning
 
 # C# namespace preferences
 csharp_style_namespace_declarations = file_scoped:warning
 dotnet_diagnostic.IDE0160.severity = none
+
+# Require braces around control-flow statements.
+csharp_prefer_braces = true:warning
+dotnet_diagnostic.IDE0011.severity = warning
 
 # Expression-bodied members: prefer `=>` for single-expression bodies, block style otherwise.
 # `when_on_single_line` keeps a body that would wrap as a block; severity is suggestion so CI
@@ -37,14 +43,16 @@ dotnet_diagnostic.CS1591.severity = none
 
 # ReSharper properties
 resharper_arguments_skip_single = true
-resharper_blank_lines_after_block_statements = 0
-resharper_blank_lines_after_control_transfer_statements = 0
+resharper_blank_lines_after_block_statements = 1
+resharper_blank_lines_after_control_transfer_statements = 1
 resharper_blank_lines_after_multiline_statements = 0
-resharper_blank_lines_before_block_statements = 0
-resharper_blank_lines_before_control_transfer_statements = 0
-resharper_braces_for_for = required_for_multiline
-resharper_braces_for_foreach = required_for_multiline
-resharper_braces_for_ifelse = not_required
+resharper_blank_lines_before_block_statements = 1
+resharper_blank_lines_before_control_transfer_statements = 1
+resharper_braces_for_do = required
+resharper_braces_for_for = required
+resharper_braces_for_foreach = required
+resharper_braces_for_ifelse = required
+resharper_braces_for_while = required
 resharper_csharp_align_multiline_calls_chain = false
 resharper_csharp_align_multiline_parameter = false
 resharper_csharp_blank_lines_after_using_list = 1
@@ -77,3 +85,10 @@ resharper_prefer_separate_deconstructed_variables_declaration = false
 resharper_trailing_comma_in_multiline_lists = false
 resharper_wrap_before_invocation_rpar = false
 resharper_wrap_list_pattern = chop_if_long
+resharper_csharp_keep_existing_expr_member_arrangement = false
+resharper_csharp_place_expr_method_on_single_line = never
+resharper_csharp_place_expr_property_on_single_line = never
+resharper_csharp_wrap_before_arrow_with_expressions = true
+
+[*.cs]
+resharper_substitution_for_cleanup_profile = Built-in: Full Cleanup => Built-in: Reformat Code

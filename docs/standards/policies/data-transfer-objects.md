@@ -2,7 +2,8 @@
 
 Use explicitly typed transfer objects at serialization boundaries; use native types for ordinary in-process work.
 
-A serialized payload is a contract that can outlive the call. A named type keeps that contract discoverable without adding wrappers to every in-process operation.
+A serialized payload is a contract that can outlive the call. A named type keeps that contract discoverable without adding wrappers to every in-process
+operation.
 
 **Rules:**
 

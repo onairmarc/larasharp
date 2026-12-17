@@ -63,6 +63,7 @@ public class VerbGroupTests
             using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/v1/{kind}/{path}/42");
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
             if (method != "HEAD")
             {
                 Assert.Equal("42", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
@@ -205,5 +206,6 @@ public class VerbGroupTests
 
 public sealed class VerbController
 {
-    public IResult Show(int id) => Results.Text(id.ToString());
+    public IResult Show(int id)
+        => Results.Text(id.ToString());
 }

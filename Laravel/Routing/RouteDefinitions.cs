@@ -38,9 +38,13 @@ internal static class RouteDefinitionExtensions
             var descriptor = registrations[index++];
 
             if (prefixes.TryGetValue(descriptor, out var prefix) && prefix.Length > 0)
+            {
                 router.Prefix(prefix).Group(definition.Map);
+            }
             else
+            {
                 definition.Map(router);
+            }
         }
     }
 }

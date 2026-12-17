@@ -15,10 +15,13 @@ public sealed class SchemaExpression
     internal object? Value { get; }
     internal SchemaExpression? Left { get; }
     internal SchemaExpression? Right { get; }
-    internal bool IsText => Kind is ExpressionKind.Text or ExpressionKind.TextColumn or ExpressionKind.Concat;
 
-    internal bool HasColumn => Kind is ExpressionKind.NumberColumn or ExpressionKind.TextColumn
-                               || Left?.HasColumn == true || Right?.HasColumn == true;
+    internal bool IsText
+        => Kind is ExpressionKind.Text or ExpressionKind.TextColumn or ExpressionKind.Concat;
+
+    internal bool HasColumn
+        => Kind is ExpressionKind.NumberColumn or ExpressionKind.TextColumn
+           || Left?.HasColumn == true || Right?.HasColumn == true;
 
     internal SchemaExpression RenameColumn(string oldName, string newName, IEqualityComparer<string> comparer)
     {
@@ -28,7 +31,8 @@ public sealed class SchemaExpression
         return new SchemaExpression(Kind, value, Left?.RenameColumn(oldName, newName, comparer), Right?.RenameColumn(oldName, newName, comparer));
     }
 
-    public static SchemaExpression Number(long value) => new(ExpressionKind.Number, value);
+    public static SchemaExpression Number(long value)
+        => new(ExpressionKind.Number, value);
     public static SchemaExpression Text(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -40,13 +44,20 @@ public sealed class SchemaExpression
 
         return new SchemaExpression(ExpressionKind.Text, value);
     }
-    public static SchemaExpression NumberColumn(string name) => Column(ExpressionKind.NumberColumn, name);
-    public static SchemaExpression TextColumn(string name) => Column(ExpressionKind.TextColumn, name);
-    public static SchemaExpression Add(SchemaExpression left, SchemaExpression right) => Binary(ExpressionKind.Add, left, right, false);
-    public static SchemaExpression Subtract(SchemaExpression left, SchemaExpression right) => Binary(ExpressionKind.Subtract, left, right, false);
-    public static SchemaExpression Multiply(SchemaExpression left, SchemaExpression right) => Binary(ExpressionKind.Multiply, left, right, false);
-    public static SchemaExpression Divide(SchemaExpression left, SchemaExpression right) => Binary(ExpressionKind.Divide, left, right, false);
-    public static SchemaExpression Concat(SchemaExpression left, SchemaExpression right) => Binary(ExpressionKind.Concat, left, right, true);
+    public static SchemaExpression NumberColumn(string name)
+        => Column(ExpressionKind.NumberColumn, name);
+    public static SchemaExpression TextColumn(string name)
+        => Column(ExpressionKind.TextColumn, name);
+    public static SchemaExpression Add(SchemaExpression left, SchemaExpression right)
+        => Binary(ExpressionKind.Add, left, right, false);
+    public static SchemaExpression Subtract(SchemaExpression left, SchemaExpression right)
+        => Binary(ExpressionKind.Subtract, left, right, false);
+    public static SchemaExpression Multiply(SchemaExpression left, SchemaExpression right)
+        => Binary(ExpressionKind.Multiply, left, right, false);
+    public static SchemaExpression Divide(SchemaExpression left, SchemaExpression right)
+        => Binary(ExpressionKind.Divide, left, right, false);
+    public static SchemaExpression Concat(SchemaExpression left, SchemaExpression right)
+        => Binary(ExpressionKind.Concat, left, right, true);
 
     private static SchemaExpression Column(ExpressionKind kind, string name)
     {

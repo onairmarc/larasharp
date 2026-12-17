@@ -2,7 +2,8 @@
 
 Use structured logging with static message templates, useful context, and no sensitive data.
 
-Structured events can be searched and correlated without embedding changing values in message text. The consuming host controls logging providers and destinations.
+Structured events can be searched and correlated without embedding changing values in message text. The consuming host controls logging providers and
+destinations.
 
 **Rules:**
 
@@ -26,9 +27,9 @@ logger.LogInformation("[Laravel] Route definition mapped: {DefinitionType}", def
 
 ## The write-side contract
 
-Use `ILogger<T>` from dependency injection. Record a static event description and named values, and let the host configure providers, filtering, and destination.
-Include identifiers that are available and useful, such as a trace identifier or the affected operation's identifier. Do not invent ambient context or duplicate
-fields already supplied by the host.
+Use `ILogger<T>` from dependency injection. Record a static event description and named values, and let the host configure providers, filtering, and
+destination. Include identifiers that are available and useful, such as a trace identifier or the affected operation's identifier. Do not invent ambient context
+or duplicate fields already supplied by the host.
 
 | Level       | Use                                 |
 |-------------|-------------------------------------|
@@ -44,4 +45,5 @@ fields already supplied by the host.
 2. Narrow by an available trace or operation identifier, then inspect surrounding warnings and errors.
 3. Compare related events for the same identifier before tracing the relevant code path.
 
-Logs describe discrete events; use the host's metrics or tracing tools for throughput, latency, and detailed request traces. Sensitive payloads do not belong in logs.
+Logs describe discrete events; use the host's metrics or tracing tools for throughput, latency, and detailed request traces. Sensitive payloads do not belong in
+logs.

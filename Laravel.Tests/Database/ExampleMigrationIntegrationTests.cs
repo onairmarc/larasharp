@@ -121,6 +121,7 @@ public class ExampleMigrationIntegrationTests
             Assert.NotNull(designModel.FindEntityType(typeof(Widget)));
             Assert.NotNull(designModel.FindEntityType(typeof(PackageNote)));
         }
+
         Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
             designTime.Model.GetEntityTypes().Select(type => type.Name).Order());
         Assert.IsAssignableFrom<Microsoft.EntityFrameworkCore.Migrations.Migration>(new CreateExampleTables());
@@ -160,7 +161,9 @@ public class ExampleMigrationIntegrationTests
 
     private sealed class IrreversibleMigration : Migration
     {
-        protected override void Up(Schema schema) { }
+        protected override void Up(Schema schema)
+        {
+        }
     }
 }
 
@@ -170,8 +173,8 @@ public sealed class MissingTargetContext(DbContextOptions<MissingTargetContext> 
 [Migration("20261217000000_MissingTarget")]
 public sealed class MissingTargetMigration : Microsoft.EntityFrameworkCore.Migrations.Migration
 {
-    protected override void Up(MigrationBuilder builder) =>
-        builder.AddForeignKey("FK_missing", "missing", "parent_id", "parents", principalColumn: "id");
+    protected override void Up(MigrationBuilder builder)
+        => builder.AddForeignKey("FK_missing", "missing", "parent_id", "parents", principalColumn: "id");
 }
 
 public sealed class ProviderErrorContext(DbContextOptions<ProviderErrorContext> options) : DbContext(options);
@@ -180,13 +183,14 @@ public sealed class ProviderErrorContext(DbContextOptions<ProviderErrorContext> 
 [Migration("20261217000000_ProviderError")]
 public sealed class ProviderErrorMigration : Microsoft.EntityFrameworkCore.Migrations.Migration
 {
-    protected override void Up(MigrationBuilder builder) => builder.Sql("INSERT INTO nonexistent_table VALUES (1)");
+    protected override void Up(MigrationBuilder builder)
+        => builder.Sql("INSERT INTO nonexistent_table VALUES (1)");
 }
 
 public sealed class ChangedModelContext(DbContextOptions<ChangedModelContext> options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder builder) =>
-        builder.Entity<ChangedModelRow>().HasKey(row => row.Id);
+    protected override void OnModelCreating(ModelBuilder builder)
+        => builder.Entity<ChangedModelRow>().HasKey(row => row.Id);
 }
 
 public sealed class ChangedModelRow
@@ -197,12 +201,16 @@ public sealed class ChangedModelRow
 [DbContext(typeof(ChangedModelContext))]
 public sealed class ChangedModelSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder modelBuilder) { }
+    protected override void BuildModel(ModelBuilder modelBuilder)
+    {
+    }
 }
 
 [DbContext(typeof(ChangedModelContext))]
 [Migration("20261217000000_ChangedModel")]
 public sealed class ChangedModelMigration : Microsoft.EntityFrameworkCore.Migrations.Migration
 {
-    protected override void Up(MigrationBuilder builder) { }
+    protected override void Up(MigrationBuilder builder)
+    {
+    }
 }

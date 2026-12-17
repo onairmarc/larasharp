@@ -5,5 +5,6 @@ namespace Laravel.ExampleApp.Http.Controllers;
 [Controller]
 public sealed class UsersController
 {
-    public IResult Show(int id) => Results.Ok(new { id });
+    public IResult Show(int id)
+        => Results.Ok(new { id });
 }

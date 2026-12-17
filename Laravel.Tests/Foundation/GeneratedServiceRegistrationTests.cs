@@ -1,4 +1,3 @@
-using Laravel.ExampleApp;
 using Laravel.ExampleApp.Http.Controllers;
 using Laravel.ExampleApp.Http.Middleware;
 using Laravel.ExampleApp.Routes;
@@ -19,13 +18,18 @@ internal sealed class TestRegistryAttribute : GeneratedServiceRegistryAttribute
     public override void Register(IServiceCollection services)
     {
         var probe = services.FirstOrDefault(descriptor => descriptor.ServiceType == typeof(RegistryProbe))?.ImplementationInstance as RegistryProbe;
+
         if (probe is null)
+        {
             return;
+        }
 
         probe.Calls++;
 
         if (probe.Throw)
+        {
             throw new InvalidOperationException("registry failure");
+        }
 
         services.AddScoped<RegistryService>();
     }
@@ -290,19 +294,21 @@ public class GeneratedServiceRegistrationTests
 
         using var client = app.NativeApp.GetTestClient();
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => client.GetAsync("/missing", TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/missing", TestContext.Current.CancellationToken));
 
         Assert.Contains("MissingDependency", error.Message);
     }
 
     public sealed class FirstRoutes(RegistryProbe probe) : IRouteDefinition
     {
-        public void Map(Router routes) => probe.Mapped = true;
+        public void Map(Router routes)
+            => probe.Mapped = true;
     }
 
     public sealed class SecondRoutes : IRouteDefinition
     {
-        public void Map(Router routes) { }
+        public void Map(Router routes)
+        {
+        }
     }
 }

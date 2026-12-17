@@ -11,7 +11,9 @@ public class ServiceRegistryBuildTests
         var root = new DirectoryInfo(AppContext.BaseDirectory);
 
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Laravel.sln")))
+        {
             root = root.Parent;
+        }
 
         Assert.NotNull(root);
 
@@ -54,9 +56,11 @@ public class ServiceRegistryBuildTests
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Failed to start dotnet build.");
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
         var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+
         try
         {
             await process.WaitForExitAsync(timeout.Token);
+
             return (process.ExitCode, await stdout + await stderr);
         }
         catch (OperationCanceledException)
@@ -64,14 +68,19 @@ public class ServiceRegistryBuildTests
             try
             {
                 if (!process.HasExited)
+                {
                     process.Kill(entireProcessTree: true);
+                }
             }
             catch (InvalidOperationException) when (process.HasExited)
             {
             }
 
             if (!cancellation.IsCancellationRequested)
+            {
                 throw new TimeoutException("dotnet build did not complete within two minutes.");
+            }
+
             throw;
         }
     }

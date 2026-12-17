@@ -18,14 +18,14 @@ public class SchemaTableTests
         {
             table.RenameColumn("old_name", "name");
             table.DropColumn("unused");
-            table.Index("IX_widgets_name", ["name", "id"], unique: true).Annotation("provider", "value");
+            table.Index("IX_widgets_name", ["name", "id"], true).Annotation("provider", "value");
             table.DropIndex("IX_old");
             table.PrimaryKey("PK_widgets", ["id"]);
             table.DropPrimaryKey("PK_old");
             table.UniqueConstraint("AK_widgets_name", ["name"]);
             table.DropUniqueConstraint("AK_old");
             table.ForeignKey("FK_widgets_notes", ["note_id"], "notes", ["id"],
-                actions: (ReferentialAction.Cascade, ReferentialAction.SetNull));
+                (ReferentialAction.Cascade, ReferentialAction.SetNull));
             table.DropForeignKey("FK_old");
         });
 
@@ -87,7 +87,9 @@ public class SchemaTableTests
         var schema = new Schema(builder);
         Assert.Throws<ArgumentException>(() => schema.Rename(" ", "new"));
         Assert.Throws<ArgumentException>(() => schema.Rename("old", " "));
-        Assert.Throws<ArgumentException>(() => schema.Table(" ", _ => { }));
+        Assert.Throws<ArgumentException>(() => schema.Table(" ", _ =>
+        {
+        }));
         Assert.Throws<ArgumentNullException>(() => schema.Table("widgets", null!));
         schema.Table("widgets", table =>
         {
@@ -117,6 +119,7 @@ public class SchemaTableTests
         var actual = Assert.Throws<InvalidOperationException>(() => new Schema(builder).Table("widgets", table =>
         {
             table.DropColumn("old");
+
             throw expected;
         }));
         Assert.Same(expected, actual);
@@ -136,6 +139,7 @@ public class SchemaTableTests
     {
         public NotSupportedException Failure { get; } = new("unsupported");
 
-        public override OperationBuilder<DropColumnOperation> DropColumn(string name, string table, string? schema = null) => throw Failure;
+        public override OperationBuilder<DropColumnOperation> DropColumn(string name, string table, string? schema = null)
+            => throw Failure;
     }
 }

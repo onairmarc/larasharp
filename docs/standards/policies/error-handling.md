@@ -13,6 +13,7 @@ An unreported failure can look like success while leaving data or work incomplet
 - Validate external input at its boundary. Background work must propagate failures for retry.
 - Translate domain failures into appropriate messages or responses at user-facing boundaries without reporting them twice.
 
-**Example:** Return a not-found result for a missing optional route; let an unexpected host failure propagate instead of catching `Exception` and returning success.
+**Example:** Return a not-found result for a missing optional route; let an unexpected host failure propagate instead of catching `Exception` and returning
+success.
 
 > Severity for plan review: **BLOCK**.

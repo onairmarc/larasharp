@@ -17,24 +17,28 @@ public sealed class PendingRouteGroup
     public PendingRouteGroup Prefix(string prefix)
     {
         _prefix = prefix;
+
         return this;
     }
 
     public PendingRouteGroup WithMiddleware<TMiddleware>()
     {
         _operations.Add(new RouteMiddleware(typeof(TMiddleware)));
+
         return this;
     }
 
     public PendingRouteGroup WithoutMiddleware<TMiddleware>()
     {
         _operations.Add(new ExcludedMiddleware(typeof(TMiddleware)));
+
         return this;
     }
 
     public PendingRouteGroup ReplaceMiddleware<TBefore, TAfter>()
     {
         _operations.Add(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter)));
+
         return this;
     }
 
@@ -49,7 +53,9 @@ public sealed class PendingRouteGroup
         convention.Add(endpoint =>
         {
             foreach (var operation in operations)
+            {
                 endpoint.Metadata.Add(operation);
+            }
         });
 
         convention.Finally(MiddlewareExtensions.BuildPipeline);

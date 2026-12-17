@@ -122,7 +122,9 @@ public class MvcRouteTests
 
         Assert.NotNull(router.Get("/delegate", (int id) => id));
         Assert.NotNull(router.Get("/action/{id}", (int id) => Results.Ok(id)));
-        Assert.NotNull(router.Get("/void", () => { }));
+        Assert.NotNull(router.Get("/void", () =>
+        {
+        }));
     }
 
     [Theory]
@@ -240,7 +242,8 @@ public class MvcRouteTests
 
     public sealed class MvcRoutes : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/typed/{id}", (int id) => Results.Text(id.ToString(CultureInfo.InvariantCulture)));
+        public void Map(Router routes)
+            => routes.Get("/typed/{id}", (int id) => Results.Text(id.ToString(CultureInfo.InvariantCulture)));
     }
 
     public sealed class RouteHolder
@@ -272,11 +275,14 @@ public class MvcRouteTests
         public void Map(Router routes)
         {
             routes.Get("/async/{id}", (int id) => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture))));
-            routes.Get("/void", () => { });
+            routes.Get("/void", () =>
+            {
+            });
             routes.Get("/text/{value}", (string value) => Results.Text("text:" + value));
         }
 
-        public static int ThrowPlaceholder() => throw new InvalidOperationException("The expression was executed.");
+        public static int ThrowPlaceholder()
+            => throw new InvalidOperationException("The expression was executed.");
     }
 
     public sealed class DiscoveryRoutes : IRouteDefinition
@@ -302,17 +308,20 @@ public class MvcRouteTests
 
     public sealed class UndiscoveredRoutes : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/hidden", () => Results.Ok());
+        public void Map(Router routes)
+            => routes.Get("/hidden", () => Results.Ok());
     }
 
     public sealed class AttributeRoutes : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/attribute", () => Results.Ok());
+        public void Map(Router routes)
+            => routes.Get("/attribute", () => Results.Ok());
     }
 
     public sealed class ControllerConstraintRoutes : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/constrained", () => Results.Ok());
+        public void Map(Router routes)
+            => routes.Get("/constrained", () => Results.Ok());
     }
 
     public sealed class InvalidExpressionRoutes : IRouteDefinition
@@ -341,7 +350,8 @@ public class MvcRouteTests
 
     public sealed class ChangeProvider : IActionDescriptorChangeProvider
     {
-        public IChangeToken GetChangeToken() => new CancellationChangeToken(CancellationToken.None);
+        public IChangeToken GetChangeToken()
+            => new CancellationChangeToken(CancellationToken.None);
     }
 
     public sealed class ChangeRouteConvention : IApplicationModelConvention
@@ -370,20 +380,27 @@ public class MvcRouteTests
 public sealed class ValuesController
 {
     [TestActionMetadata]
-    public IResult Show([FromRoute(Name = "id")] int value) => Results.Text(value.ToString(CultureInfo.InvariantCulture));
+    public IResult Show([FromRoute(Name = "id")] int value)
+        => Results.Text(value.ToString(CultureInfo.InvariantCulture));
 
-    public IResult Show(string value) => Results.Text("text:" + value);
+    public IResult Show(string value)
+        => Results.Text("text:" + value);
 
-    public IResult Hidden() => Results.Text("hidden");
+    public IResult Hidden()
+        => Results.Text("hidden");
 
     [NonAction]
-    public IResult NotAnAction() => Results.Ok();
+    public IResult NotAnAction()
+        => Results.Ok();
 
-    public IResult Optional(int id = 7) => Results.Text(id.ToString(CultureInfo.InvariantCulture));
+    public IResult Optional(int id = 7)
+        => Results.Text(id.ToString(CultureInfo.InvariantCulture));
 
-    public IResult Body([FromBody] BodyInput input) => Results.Ok(input);
+    public IResult Body([FromBody] BodyInput input)
+        => Results.Ok(input);
 
-    public Task<IResult> Async(int id) => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture)));
+    public Task<IResult> Async(int id)
+        => Task.FromResult(Results.Text(id.ToString(CultureInfo.InvariantCulture)));
 
     public void NoContentAction()
     {
@@ -392,7 +409,8 @@ public sealed class ValuesController
 
 public sealed class TestFilterAttribute : ActionFilterAttribute
 {
-    public override void OnActionExecuting(ActionExecutingContext context) => context.HttpContext.Response.Headers["X-Filtered"] = "yes";
+    public override void OnActionExecuting(ActionExecutingContext context)
+        => context.HttpContext.Response.Headers["X-Filtered"] = "yes";
 }
 
 [AttributeUsage(AttributeTargets.Method)]
@@ -409,18 +427,23 @@ public sealed class BodyInput
 public sealed class AttributedController : ControllerBase
 {
     [HttpGet]
-    public IActionResult Show() => Ok();
+    public IActionResult Show()
+        => Ok();
 }
 
 [MethodConstraint]
 public sealed class ConstrainedController : ControllerBase
 {
-    public IActionResult Show() => Ok();
+    public IActionResult Show()
+        => Ok();
 }
 
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class MethodConstraintAttribute : Attribute, IHttpMethodMetadata
 {
-    public bool AcceptCorsPreflight => false;
-    public IReadOnlyList<string> HttpMethods => ["POST"];
+    public bool AcceptCorsPreflight
+        => false;
+
+    public IReadOnlyList<string> HttpMethods
+        => ["POST"];
 }

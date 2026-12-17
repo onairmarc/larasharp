@@ -19,14 +19,14 @@ public class SchemaExpressionTests
 
         var result = Apply(operation, left, right);
 
-        Assert.Equal(operation, result.Kind.ToString(), ignoreCase: true);
+        Assert.Equal(operation, result.Kind.ToString(), true);
         Assert.Null(result.Value);
         Assert.Same(left, result.Left);
         Assert.Same(right, result.Right);
         Assert.Equal(text ? SchemaExpression.ExpressionKind.TextColumn : SchemaExpression.ExpressionKind.NumberColumn, left.Kind);
         Assert.Equal(text ? "name" : "amount", left.Value);
         Assert.Equal(text ? SchemaExpression.ExpressionKind.Text : SchemaExpression.ExpressionKind.Number, right.Kind);
-        Assert.Equal(text ? "'s" : (object)long.MinValue, right.Value);
+        Assert.Equal(text ? "'s" : long.MinValue, right.Value);
         Assert.Null(left.Left);
         Assert.Null(left.Right);
         Assert.Null(right.Left);
@@ -117,17 +117,16 @@ public class SchemaExpressionTests
 
     [Fact]
     public void Text_EmptyValue_IsAccepted()
-    {
-        Assert.NotNull(SchemaExpression.Text(""));
-    }
+        => Assert.NotNull(SchemaExpression.Text(""));
 
-    private static SchemaExpression Apply(string operation, SchemaExpression left, SchemaExpression right) => operation switch
-    {
-        "add" => SchemaExpression.Add(left, right),
-        "subtract" => SchemaExpression.Subtract(left, right),
-        "multiply" => SchemaExpression.Multiply(left, right),
-        "divide" => SchemaExpression.Divide(left, right),
-        "concat" => SchemaExpression.Concat(left, right),
-        _ => throw new ArgumentOutOfRangeException(nameof(operation))
-    };
+    private static SchemaExpression Apply(string operation, SchemaExpression left, SchemaExpression right)
+        => operation switch
+        {
+            "add" => SchemaExpression.Add(left, right),
+            "subtract" => SchemaExpression.Subtract(left, right),
+            "multiply" => SchemaExpression.Multiply(left, right),
+            "divide" => SchemaExpression.Divide(left, right),
+            "concat" => SchemaExpression.Concat(left, right),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
 }

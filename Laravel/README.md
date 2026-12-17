@@ -19,31 +19,31 @@ The library provides Laravel-inspired application setup while retaining native A
 
 `Laravel.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,
 `NumberColumn(string)` and `TextColumn(string)` for column references, and `Add`, `Subtract`, `Multiply`, `Divide`, or `Concat` to combine expressions.
-Arithmetic operators accept numeric operands; `Concat` accepts text operands. Column names must not be null, blank, or contain NUL characters.
-Text literals must not be null or contain NUL characters, but may be empty. Binary operands must not be null.
+Arithmetic operators accept numeric operands; `Concat` accepts text operands. Column names must not be null, blank, or contain NUL characters. Text literals
+must not be null or contain NUL characters, but may be empty. Binary operands must not be null.
 
 This type only builds and validates expression trees; the migration API does not execute them.
 
 ### Migrations
 
 Applications own their EF Core migrations, designer metadata, snapshots, and migration history. EF tooling discovers and runs migrations; retain the generated
-designer partial and identifier when converting a migration to derive from `Laravel.Database.Migrations.Migration`. Implement `Up(Schema)` and
-`Down(Schema)`; the default `Down` throws `NotSupportedException`. Use `Schema.NativeBuilder` for native EF operations not covered by the schema API.
+designer partial and identifier when converting a migration to derive from `Laravel.Database.Migrations.Migration`. Implement `Up(Schema)` and `Down(Schema)`;
+the default `Down` throws `NotSupportedException`. Use `Schema.NativeBuilder` for native EF operations not covered by the schema API.
 
-`Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default.
-`String` defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed
-64-bit primary key named `id`; it supports SQLite and Pomelo MySQL and throws for other providers. For other providers, use `Long` and native operations.
-`Timestamps()` adds nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot
-preserve a `DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration.
-MySQL `DATETIME` supports up to six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision.
-The MySQL integration tests verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated application, rollback, and partial-DDL failure.
-Use the native builder or operation access for provider-specific details. Unique indexes default to `IX_<table>_<column>`, and primary keys to `PK_<table>`.
+`Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default. `String`
+defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed 64-bit primary
+key named `id`; it supports SQLite and Pomelo MySQL and throws for other providers. For other providers, use `Long` and native operations. `Timestamps()` adds
+nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot preserve a
+`DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration. MySQL `DATETIME` supports up to
+six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision. The MySQL integration tests
+verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated application, rollback, and partial-DDL failure. Use the native builder or
+operation access for provider-specific details. Unique indexes default to `IX_<table>_<column>`, and primary keys to `PK_<table>`.
 
-`Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and foreign
-keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations.
-Pass `actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`.
-SQLite rebuilds tables for some constraint changes; EF needs the affected table in the generated target model for the migration and in the previous target model
-when reversing it. Keep generated designer models and snapshots intact. Provider limitations and migration errors propagate from EF. A failed migration may leave
+`Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and
+foreign keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations. Pass
+`actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`. SQLite
+rebuilds tables for some constraint changes; EF needs the affected table in the generated target model for the migration and in the previous target model when
+reversing it. Keep generated designer models and snapshots intact. Provider limitations and migration errors propagate from EF. A failed migration may leave
 partial DDL: inspect both the database schema and EF migration history before choosing a recovery action. Dropped column values need a separate data migration.
 Do not assume every provider rolls back DDL transactionally. EF also supports native migration bundles; see the
 [example tooling commands](../Laravel.ExampleApp/README.md#ef-migration-tooling).
@@ -53,8 +53,8 @@ The former migration-only metadata attributes, their enums, and `IGeneratedMigra
 
 ### Entity Framework models
 
-Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly.
-Installing a package doesn't select its models; add its registry explicitly.
+Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly. Installing a
+package doesn't select its models; add its registry explicitly.
 
 ```csharp
 using Microsoft.EntityFrameworkCore;
@@ -65,38 +65,38 @@ builder.WithDatabase<AppDbContext>(
     models: models => models.AddRegistry<Models>());
 ```
 
-Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect.
-Selection freezes when `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can
-override their EF configuration. EF model caching distinguishes registry selections and design-time models.
-Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity.
-`WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered in EF's internal provider.
-Use the same registry selection at runtime and design time. Keep application-owned migration sets and snapshots per provider when their models differ.
+Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
+`WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
+caching distinguishes registry selections and design-time models. Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback;
+their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
+in EF's internal provider. Use the same registry selection at runtime and design time. Keep application-owned migration sets and snapshots per provider when
+their models differ.
 
 ### Service providers
 
 Explicitly select application and package providers with `builder.WithProvider<TProvider>()`. Installing a package alone does not register it; automatic
 discovery is not implemented. A provider derives from `Laravel.Foundation.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
-`Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another container.
-Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for enumeration.
-Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.
+`Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another
+container. Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for
+enumeration. Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.
 
-Use `builder.AddSingleton<TService, TImplementation>()`, `AddScoped<TService, TImplementation>()`, and `AddTransient<TService, TImplementation>()`
-for fluent service bindings. Use the single-type forms, such as `builder.AddSingleton<TService>()`, to register a concrete service as itself with any of the three
+Use `builder.AddSingleton<TService, TImplementation>()`, `AddScoped<TService, TImplementation>()`, and `AddTransient<TService, TImplementation>()` for fluent
+service bindings. Use the single-type forms, such as `builder.AddSingleton<TService>()`, to register a concrete service as itself with any of the three
 lifetimes. These methods retain native DI lifetime, validation, ordering, and disposal behavior. Use `NativeBuilder.Services` for other registrations, including
 factories, instances, and keyed services.
 
-After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains call-entry
-order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their external effects.
-The builder owns provider instances but rejects disposable providers; native DI owns disposable services. Each builder is independent and must be used sequentially.
-Duplicate provider selection and disposable provider types are rejected before construction. A constructor or registration failure poisons the builder; discard it
-and retry with a fresh builder. Earlier side effects are not rolled back. Boot or route mapping failure disposes the host, preserving both failures if disposal fails.
-Once build starts, the builder cannot build or select another provider.
+After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains
+call-entry order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their
+external effects. The builder owns provider instances but rejects disposable providers; native DI owns disposable services. Each builder is independent and must
+be used sequentially. Duplicate provider selection and disposable provider types are rejected before construction. A constructor or registration failure poisons
+the builder; discard it and retry with a fresh builder. Earlier side effects are not rolled back. Boot or route mapping failure disposes the host, preserving
+both failures if disposal fails. Once build starts, the builder cannot build or select another provider.
 
 ### Application lifecycle
 
-Await `builder.BuildAsync()` to build the Laravel wrapper. This replaces `Build()` and is a source and binary breaking change. The wrapper
-implements only `IAsyncDisposable`: replace `using` and `Dispose()` with `await using` and `DisposeAsync()`. This lets DI asynchronously
-dispose services, including when provider boot or route mapping fails.
+Await `builder.BuildAsync()` to build the Laravel wrapper. This replaces `Build()` and is a source and binary breaking change. The wrapper implements only
+`IAsyncDisposable`: replace `using` and `Dispose()` with `await using` and `DisposeAsync()`. This lets DI asynchronously dispose services, including when
+provider boot or route mapping fails.
 
 ```csharp
 var builder = Application.Configure(args);
@@ -123,44 +123,43 @@ Options snapshot their arguments. `Args` contains the raw command line, and unse
 application-part discovery when the entry assembly differs from the application assembly; set it before registering MVC services. Explicit settings determine
 the native host environment when they conflict with host arguments. Native application configuration can still contain conflicting command-line values.
 
-Use `app.NativeApp` for native ASP.NET Core APIs. When calling `app.RunAsync()`, the native run loop owns disposal after it starts, including
-when startup fails. If synchronous URL setup fails before the run loop starts, the caller owns disposal and must await `app.DisposeAsync()`.
-When not running the application, the caller owns the wrapper as shown above. Build failures after host creation await host disposal; if
-disposal also fails, an `AggregateException` contains the operation error first and disposal error second.
+Use `app.NativeApp` for native ASP.NET Core APIs. When calling `app.RunAsync()`, the native run loop owns disposal after it starts, including when startup
+fails. If synchronous URL setup fails before the run loop starts, the caller owns disposal and must await `app.DisposeAsync()`. When not running the
+application, the caller owns the wrapper as shown above. Build failures after host creation await host disposal; if disposal also fails, an `AggregateException`
+contains the operation error first and disposal error second.
 
-Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods
-return `RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint
-filters on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
+Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods return
+`RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters
+on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
 
-ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route definitions
-share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an inherited stack.
-Use `WithRoutes<ApiRoutes>(prefix: "/api")` to mount one definition under a native group. The prefix defaults to `""`; direct DI registrations remain unprefixed.
-It is explicit startup configuration, not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
-The callback executes synchronously. Group middleware runs only on selected member endpoints, not same-prefix nonmembers, 404s, or 405s. Migrate prefix-wide groups by
-moving their endpoints inside the callback; configure native host middleware on `app.NativeApp` when it must run for other requests.
+ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route
+definitions share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an
+inherited stack. Use `WithRoutes<ApiRoutes>(prefix: "/api")` to mount one definition under a native group. The prefix defaults to `""`; direct DI registrations
+remain unprefixed. It is explicit startup configuration, not hot-reloaded, and does not imply API middleware, statelessness, or authentication. The callback
+executes synchronously. Group middleware runs only on selected member endpoints, not same-prefix nonmembers, 404s, or 405s. Migrate prefix-wide groups by moving
+their endpoints inside the callback; configure native host middleware on `app.NativeApp` when it must run for other requests.
 
-Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order.
-Group and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
-type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on endpoint
-middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive calls on the
-same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls.
-Configure and map MVC independently;
-the library does not alter its application model. Native endpoints, host constraints,
-fallbacks, and `LinkGenerator` remain available without a Laravel-specific layer.
+Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order. Group
+and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
+type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on
+endpoint middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive
+calls on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls. Configure and map MVC
+independently; the library does not alter its application model. Native endpoints, host constraints, fallbacks, and `LinkGenerator` remain available without a
+Laravel-specific layer.
 
 The framework package delivers a C# source generator as an analyzer. It emits an assembly registry for accessible concrete `IMiddleware` implementations and
-classes marked `[Laravel.Http.Controller]`; both receive scoped concrete registrations. `BuildAsync()` invokes the registry once for each distinct assembly containing a
-`WithRoutes<T>()` definition, before building the native host. This explicit assembly boundary avoids assembly graph scanning and process-wide state. An assembly
-without a registry contributes nothing. An assembly without a selected route definition needs explicit registrations, as do conventional middleware and arbitrary
-services. The marker supports minimal-API service binding; it does not configure MVC or prevent native MVC controller discovery.
+classes marked `[Laravel.Http.Controller]`; both receive scoped concrete registrations. `BuildAsync()` invokes the registry once for each distinct assembly
+containing a `WithRoutes<T>()` definition, before building the native host. This explicit assembly boundary avoids assembly graph scanning and process-wide
+state. An assembly without a registry contributes nothing. An assembly without a selected route definition needs explicit registrations, as do conventional
+middleware and arbitrary services. The marker supports minimal-API service binding; it does not configure MVC or prevent native MVC controller discovery.
 
 Existing unkeyed concrete DI registrations win, including factories, instances, and other lifetimes. An interface-only or keyed registration does not replace
 the unkeyed concrete default. Register constructor dependencies normally. Registry failures propagate before host creation; discard the builder after a failure,
 because earlier registries may have changed its service collection. Native DI owns activation and reports missing dependencies.
 
 This does not provide typed controller-expression routes, domain-label capture, or name prefixes. Use native handlers with request-scoped controller injection,
-explicitly registered services, host constraints, endpoint filters, and host middleware. Host constraints do not authorize
-tenants. Mapping failures dispose the host; if disposal also fails, both errors remain visible.
+explicitly registered services, host constraints, endpoint filters, and host middleware. Host constraints do not authorize tenants. Mapping failures dispose the
+host; if disposal also fails, both errors remain visible.
 
 Use the build and test commands in the [root README](../README.md). The library is not a standalone application.
 

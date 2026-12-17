@@ -22,10 +22,15 @@ internal static class ServiceRegistryCompilation
         references.Add(MetadataReference.CreateFromFile(typeof(IServiceCollection).Assembly.Location));
         var compilation = CSharpCompilation.Create(assemblyName, [CSharpSyntaxTree.ParseText(source)],
             references, new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
         if (!useGenerator)
+        {
             return (compilation, [], "");
+        }
+
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ServiceRegistryGenerator().AsSourceGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics);
+
         return (output, diagnostics, driver.GetRunResult().Results.Single().GeneratedSources.Single().SourceText.ToString());
     }
 
@@ -36,6 +41,7 @@ internal static class ServiceRegistryCompilation
         using var stream = new MemoryStream();
         var emit = result.Compilation.Emit(stream, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+
         return Assembly.Load(stream.ToArray());
     }
 }

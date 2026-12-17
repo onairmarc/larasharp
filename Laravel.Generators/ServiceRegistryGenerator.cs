@@ -34,8 +34,11 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         var middleware = compilation.GetTypeByMetadataName("Microsoft.AspNetCore.Http.IMiddleware");
         var controller = compilation.GetTypeByMetadataName("Laravel.Http.ControllerAttribute");
         var registry = compilation.GetTypeByMetadataName("Laravel.Foundation.GeneratedServiceRegistryAttribute");
+
         if (registry is null)
+        {
             return;
+        }
 
         var names = FindServices(context, classes, middleware, controller);
         var registryNamespace = "Laravel.Generated_" + string.Concat((compilation.AssemblyName ?? "Assembly")
@@ -49,11 +52,13 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         source.AppendLine("    {");
         source.AppendLine("        public override void Register(global::Microsoft.Extensions.DependencyInjection.IServiceCollection services)");
         source.AppendLine("        {");
+
         foreach (var name in names)
         {
             source.Append("            global::Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddScoped<")
                 .Append(name).AppendLine(">(services);");
         }
+
         source.AppendLine("        }");
         source.AppendLine("    }");
         source.AppendLine("}");
@@ -65,25 +70,34 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);
         var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
         foreach (var type in classes)
         {
             if (type is null || !seen.Add(type) || type.IsAbstract || type.IsStatic)
+            {
                 continue;
+            }
 
             var isMiddleware = middleware is not null && type.AllInterfaces.Any(item => SymbolEqualityComparer.Default.Equals(item, middleware));
             var isController = controller is not null && type.GetAttributes().Any(item => SymbolEqualityComparer.Default.Equals(item.AttributeClass, controller));
+
             if (!isMiddleware && !isController)
+            {
                 continue;
+            }
 
             var reason = UnsupportedReason(type);
+
             if (reason is not null)
             {
                 context.ReportDiagnostic(Diagnostic.Create(UnsupportedType, type.Locations.FirstOrDefault(), type.ToDisplayString(), reason));
+
                 continue;
             }
 
             names.Add(type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
         }
+
         return names;
     }
 
@@ -92,11 +106,17 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         for (var current = type; current is not null; current = current.ContainingType)
         {
             if (current.Arity != 0)
+            {
                 return "open generic types are not supported";
+            }
+
             if (current.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal ||
                 current.IsFileLocal)
+            {
                 return "the type is inaccessible from assembly-level code";
+            }
         }
+
         return null;
     }
 }

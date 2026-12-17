@@ -53,12 +53,12 @@ public class ApplicationTests
     }
 
     [Fact]
-    public void ApplicationOptions_NullArguments_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => new ApplicationOptions(null!));
+    public void ApplicationOptions_NullArguments_Throws()
+        => Assert.Throws<ArgumentNullException>(() => new ApplicationOptions(null!));
 
     [Fact]
-    public void Configure_NullOptions_Throws() =>
-        Assert.Throws<ArgumentNullException>(() => Application.Configure((ApplicationOptions)null!));
+    public void Configure_NullOptions_Throws()
+        => Assert.Throws<ArgumentNullException>(() => Application.Configure((ApplicationOptions)null!));
 
     [Fact]
     public async Task Configure_NullArguments_UsesEmptyArguments()
@@ -155,6 +155,7 @@ public class ApplicationTests
         builder.NativeBuilder.Services.AddSingleton<DisposalTracker>(_ => tracker);
 
         var build = builder.BuildAsync();
+
         try
         {
             await tracker.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -217,7 +218,8 @@ public class ApplicationTests
 
     public sealed class UnresolvableRoutes(MessageDependency dependency) : IRouteDefinition
     {
-        public void Map(Router routes) => _ = dependency;
+        public void Map(Router routes)
+            => _ = dependency;
     }
 
     public class DisposalTracker : IAsyncDisposable
@@ -238,6 +240,7 @@ public class ApplicationTests
         public override async ValueTask DisposeAsync()
         {
             await Task.Yield();
+
             throw Error;
         }
     }

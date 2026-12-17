@@ -223,8 +223,7 @@ public class RouteDefinitionTests
         await app.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.GetTestClient();
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => client.GetAsync("/missing-service", TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/missing-service", TestContext.Current.CancellationToken));
 
         Assert.Contains(nameof(ScopedIdentity), error.Message);
     }
@@ -240,8 +239,7 @@ public class RouteDefinitionTests
 
         using var client = app.GetTestClient();
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => client.GetAsync("/missing-service", TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/missing-service", TestContext.Current.CancellationToken));
         Assert.Contains(nameof(ScopedIdentity), error.Message);
     }
 
@@ -302,7 +300,8 @@ public class RouteDefinitionTests
 
     public sealed class OtherMountDefinition(List<string> calls, string name) : IRouteDefinition
     {
-        public void Map(Router routes) => calls.Add(name);
+        public void Map(Router routes)
+            => calls.Add(name);
     }
 
     public sealed class LastMountDefinition(List<string> calls) : IRouteDefinition
@@ -316,19 +315,22 @@ public class RouteDefinitionTests
 
     public sealed class FirstDefinition(List<string> calls) : IRouteDefinition
     {
-        public void Map(Router routes) => calls.Add("first");
+        public void Map(Router routes)
+            => calls.Add("first");
     }
 
     public sealed class SecondDefinition(List<string> calls) : IRouteDefinition
     {
-        public void Map(Router routes) => calls.Add("second");
+        public void Map(Router routes)
+            => calls.Add("second");
     }
 
     public sealed class ThrowingDefinition : IRouteDefinition
     {
         public static InvalidOperationException Error { get; } = new("mapping failed");
 
-        public void Map(Router routes) => throw Error;
+        public void Map(Router routes)
+            => throw Error;
     }
 
     public sealed class DisposalDefinition(DisposalProbe probe) : IRouteDefinition
@@ -336,6 +338,7 @@ public class RouteDefinitionTests
         public void Map(Router routes)
         {
             GC.KeepAlive(probe);
+
             throw ThrowingDefinition.Error;
         }
     }
@@ -348,24 +351,30 @@ public class RouteDefinitionTests
         public void Dispose()
         {
             Disposed = true;
+
             if (Error is not null)
+            {
                 throw Error;
+            }
         }
     }
 
     public sealed class HelperDefinition : IRouteDefinition
     {
-        public void Map(Router routes) => ExternalRouteHelper.Map(routes);
+        public void Map(Router routes)
+            => ExternalRouteHelper.Map(routes);
     }
 
     public sealed class ParityDefinition : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/wrapper/item", () => "value");
+        public void Map(Router routes)
+            => routes.Get("/wrapper/item", () => "value");
     }
 
     public sealed class MissingServiceDefinition : IRouteDefinition
     {
-        public void Map(Router routes) => routes.Get("/missing-service", ([FromServices] ScopedIdentity identity) => identity.Id.ToString());
+        public void Map(Router routes)
+            => routes.Get("/missing-service", ([FromServices] ScopedIdentity identity) => identity.Id.ToString());
     }
 
     public sealed class ScopedIdentity
@@ -375,7 +384,8 @@ public class RouteDefinitionTests
 
     public sealed class MessageService
     {
-        public string Message => "scoped response";
+        public string Message
+            => "scoped response";
     }
 
     public sealed record TestMetadata(string Value);
@@ -383,6 +393,7 @@ public class RouteDefinitionTests
 
 internal static class ExternalRouteHelper
 {
-    internal static void Map(Router routes) => routes.Get("/helper", (RouteDefinitionTests.ScopedIdentity first, HttpContext context) =>
-        $"{first.Id}:{context.RequestServices.GetRequiredService<RouteDefinitionTests.ScopedIdentity>().Id}");
+    internal static void Map(Router routes)
+        => routes.Get("/helper", (RouteDefinitionTests.ScopedIdentity first, HttpContext context) =>
+            $"{first.Id}:{context.RequestServices.GetRequiredService<RouteDefinitionTests.ScopedIdentity>().Id}");
 }

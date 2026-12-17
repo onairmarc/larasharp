@@ -11,5 +11,6 @@ public sealed class ExampleServiceProvider : ServiceProvider
 
 public sealed class ExampleGreeting
 {
-    public string Message => "Hello from Laravel for C#!";
+    public string Message
+        => "Hello from Laravel for C#!";
 }

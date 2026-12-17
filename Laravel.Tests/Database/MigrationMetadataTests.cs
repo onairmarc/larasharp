@@ -7,7 +7,5 @@ public class MigrationMetadataTests
 {
     [Fact]
     public void ModelKeyType_Values_ArePreserved()
-    {
-        Assert.Equal(["Integer", "Guid"], Enum.GetNames<ModelKeyType>());
-    }
+        => Assert.Equal(["Integer", "Guid"], Enum.GetNames<ModelKeyType>());
 }

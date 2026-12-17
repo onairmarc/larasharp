@@ -29,9 +29,12 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         Action<ModelOptions>? models = null) where TContext : DbContext
     {
         ThrowIfUnavailable();
+
         if (_databaseRegistered || NativeBuilder.Services.Any(service =>
                 service.ServiceType == typeof(TContext) || service.ServiceType == typeof(DbContextOptions<TContext>)))
+        {
             throw new InvalidOperationException("A database has already been registered.");
+        }
 
         var modelOptions = new ModelOptions();
         models?.Invoke(modelOptions);
@@ -41,8 +44,12 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         if (configure is null)
         {
             var connectionString = NativeBuilder.Configuration.GetConnectionString("DefaultConnection");
+
             if (string.IsNullOrWhiteSpace(connectionString))
+            {
                 throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be set.");
+            }
+
             configure = options => options.UseSqlite(connectionString);
         }
 
@@ -50,18 +57,27 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             configure(options);
             var core = options.Options.FindExtension<CoreOptionsExtension>();
+
             if (core?.InternalServiceProvider is not null)
+            {
                 throw new InvalidOperationException("WithDatabase does not support UseInternalServiceProvider; let EF Core manage its internal services.");
+            }
+
             var replacements = core?.ReplacedServices;
             var factoryType = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)))
-                ?? replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null))
-                ?? typeof(ModelCacheKeyFactory);
+                              ?? replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null))
+                              ?? typeof(ModelCacheKeyFactory);
+
             if (replacements?.ContainsKey((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory))) == true)
+            {
                 options.ReplaceService<IModelCacheKeyFactory, ModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
+            }
+
             options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
         });
         _databaseRegistered = true;
+
         return this;
     }
 
@@ -71,9 +87,14 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         var type = typeof(TProvider);
 
         if (_providerTypes.Contains(type))
+        {
             throw new InvalidOperationException($"Provider {type.FullName} is already registered.");
+        }
+
         if (typeof(IDisposable).IsAssignableFrom(type) || typeof(IAsyncDisposable).IsAssignableFrom(type))
+        {
             throw new InvalidOperationException($"Provider {type.FullName} cannot be disposable.");
+        }
 
         _providerTypes.Add(type);
 
@@ -85,6 +106,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         try
         {
             TProvider provider;
+
             try
             {
                 provider = new TProvider();
@@ -107,9 +129,12 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             }
 
             if (_providerFailure is not null)
+            {
                 throw new InvalidOperationException($"Provider {type.FullName} registration failed.", _providerFailure);
+            }
 
             _providers[index] = provider;
+
             return this;
         }
         finally
@@ -119,7 +144,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 
     public ApplicationBuilder AddSingleton<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
-    where TService : class
+        where TService : class
     {
         NativeBuilder.Services.AddSingleton<TService>();
 
@@ -127,8 +152,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 
     public ApplicationBuilder AddSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
-    where TService : class
-    where TImplementation : class, TService
+        where TService : class
+        where TImplementation : class, TService
     {
         NativeBuilder.Services.AddSingleton<TService, TImplementation>();
 
@@ -136,7 +161,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 
     public ApplicationBuilder AddScoped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
-    where TService : class
+        where TService : class
     {
         NativeBuilder.Services.AddScoped<TService>();
 
@@ -144,15 +169,16 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 
     public ApplicationBuilder AddScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
-    where TService : class
-    where TImplementation : class, TService
+        where TService : class
+        where TImplementation : class, TService
     {
         NativeBuilder.Services.AddScoped<TService, TImplementation>();
+
         return this;
     }
 
     public ApplicationBuilder AddTransient<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TService>()
-    where TService : class
+        where TService : class
     {
         NativeBuilder.Services.AddTransient<TService>();
 
@@ -160,10 +186,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     }
 
     public ApplicationBuilder AddTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
-    where TService : class
-    where TImplementation : class, TService
+        where TService : class
+        where TImplementation : class, TService
     {
         NativeBuilder.Services.AddTransient<TService, TImplementation>();
+
         return this;
     }
 
@@ -179,9 +206,14 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private void ThrowIfUnavailable()
     {
         if (_providerFailure is not null)
+        {
             throw new InvalidOperationException("The application builder has failed provider registration.", _providerFailure);
+        }
+
         if (_buildStarted)
+        {
             throw new InvalidOperationException("The application builder has already started building.");
+        }
     }
 
     public ApplicationBuilder WithRoutes<T>(string prefix = "") where T : class, IRouteDefinition
@@ -193,7 +225,9 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         var assembly = typeof(T).Assembly;
 
         if (!_routeAssemblies.Contains(assembly))
+        {
             _routeAssemblies.Add(assembly);
+        }
 
         return this;
     }
@@ -201,8 +235,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     public Task<Application> BuildAsync()
     {
         ThrowIfUnavailable();
+
         if (_registeringProviders > 0)
+        {
             throw new InvalidOperationException("Cannot build while a provider is registering.");
+        }
 
         _buildStarted = true;
 
@@ -212,8 +249,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private async Task<Application> BuildCoreAsync()
     {
         foreach (var assembly in _routeAssemblies)
-            foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
-                registry.Register(NativeBuilder.Services);
+        foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
+        {
+            registry.Register(NativeBuilder.Services);
+        }
 
         var app = NativeBuilder.Build();
         var application = new Application(app);

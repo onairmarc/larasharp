@@ -15,7 +15,7 @@ public class ModelRegistryIntegrationTests
         ModelOptions? captured = null;
         var first = Application.Configure([]).WithDatabase<RegistryContext>(
             options => options.UseSqlite("Data Source=:memory:"),
-            models: options =>
+            options =>
             {
                 captured = options;
                 options.AddRegistry<FirstRegistry>();
@@ -24,7 +24,7 @@ public class ModelRegistryIntegrationTests
         var empty = Application.Configure([]).WithDatabase<RegistryContext>(options => options.UseSqlite("Data Source=:memory:"));
         var second = Application.Configure([]).WithDatabase<RegistryContext>(
             options => options.UseSqlite("Data Source=:memory:"),
-            models: options => options.AddRegistry<SecondRegistry>());
+            options => options.AddRegistry<SecondRegistry>());
 
         Assert.Throws<InvalidOperationException>(() => captured!.AddRegistry<SecondRegistry>());
 
@@ -69,7 +69,7 @@ public class ModelRegistryIntegrationTests
     {
         var builder = Application.Configure([]).WithDatabase<RegistryContext>(
             options => options.UseSqlite("Data Source=:memory:"),
-            models: options =>
+            options =>
             {
                 options.AddRegistry<FirstRegistry>();
                 options.AddRegistry<SecondRegistry>();
@@ -88,8 +88,7 @@ public class ModelRegistryIntegrationTests
         var builder = Application.Configure([]).WithDatabase<VariableContext>(
             options => options.UseSqlite("Data Source=:memory:").ReplaceService<IModelCacheKeyFactory, VariableCacheKeyFactory>(),
             models => models.AddRegistry<FirstRegistry>());
-        var empty = Application.Configure([]).WithDatabase<VariableContext>(
-            options => options.UseSqlite("Data Source=:memory:").ReplaceService<IModelCacheKeyFactory, VariableCacheKeyFactory>());
+        var empty = Application.Configure([]).WithDatabase<VariableContext>(options => options.UseSqlite("Data Source=:memory:").ReplaceService<IModelCacheKeyFactory, VariableCacheKeyFactory>());
         await using var app = await builder.BuildAsync();
         await using var emptyApp = await empty.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -111,8 +110,7 @@ public class ModelRegistryIntegrationTests
     public async Task WithDatabase_InternalServiceProvider_ThrowsClearError()
     {
         using var provider = new ServiceCollection().AddEntityFrameworkSqlite().BuildServiceProvider();
-        var builder = Application.Configure([]).WithDatabase<RegistryContext>(
-            options => options.UseSqlite("Data Source=:memory:").UseInternalServiceProvider(provider));
+        var builder = Application.Configure([]).WithDatabase<RegistryContext>(options => options.UseSqlite("Data Source=:memory:").UseInternalServiceProvider(provider));
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
 
@@ -128,14 +126,18 @@ public class ModelRegistryIntegrationTests
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             if (IncludeSecond)
+            {
                 modelBuilder.Entity<SecondModel>();
+            }
         }
     }
 
     public sealed class VariableCacheKeyFactory : IModelCacheKeyFactory
     {
-        public object Create(DbContext context, bool designTime) => (context.GetType(), ((VariableContext)context).IncludeSecond, designTime);
-        public object Create(DbContext context) => Create(context, false);
+        public object Create(DbContext context, bool designTime)
+            => (context.GetType(), ((VariableContext)context).IncludeSecond, designTime);
+        public object Create(DbContext context)
+            => Create(context, false);
     }
 
     public sealed class RegistryContext(DbContextOptions<RegistryContext> options) : DbContext(options)
@@ -162,11 +164,13 @@ public class ModelRegistryIntegrationTests
 
     public sealed class FirstRegistry : IGeneratedModelRegistry
     {
-        public static IReadOnlyList<Type> Models => [typeof(FirstModel)];
+        public static IReadOnlyList<Type> Models
+            => [typeof(FirstModel)];
     }
 
     public sealed class SecondRegistry : IGeneratedModelRegistry
     {
-        public static IReadOnlyList<Type> Models => [typeof(SecondModel)];
+        public static IReadOnlyList<Type> Models
+            => [typeof(SecondModel)];
     }
 }

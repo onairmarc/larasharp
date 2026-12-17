@@ -20,26 +20,34 @@ public sealed class Blueprint
     public CreateTableOperation NativeOperation { get; }
     internal List<CreateIndexOperation> Indexes { get; } = [];
 
-    public Column Int(string name) => Add(name, typeof(int));
-    public Column Long(string name) => Add(name, typeof(long));
-    public Column DateTime(string name) => Add(name, typeof(DateTime));
+    public Column Int(string name)
+        => Add(name, typeof(int));
+    public Column Long(string name)
+        => Add(name, typeof(long));
+    public Column DateTime(string name)
+        => Add(name, typeof(DateTime));
 
     public Column String(string name, int length = 255)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
         var column = Add(name, typeof(string));
         column.NativeOperation.MaxLength = length;
+
         return column;
     }
 
     public Column Id()
     {
         if (_provider is not (SqliteProvider or MySqlProvider))
+        {
             throw new NotSupportedException($"Identity columns are not supported for provider '{_provider}'.");
+        }
+
         var column = Long("id");
         column.Annotation(_provider == SqliteProvider ? SqliteAutoincrement : MySqlValueGenerationStrategy,
             _provider == SqliteProvider ? true : MySqlIdentityColumn);
         NativeOperation.PrimaryKey = new AddPrimaryKeyOperation { Name = $"PK_{NativeOperation.Name}", Table = NativeOperation.Name, Columns = ["id"] };
+
         return column;
     }
 
@@ -54,6 +62,7 @@ public sealed class Blueprint
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var operation = new AddColumnOperation { Name = name, Table = NativeOperation.Name, ClrType = type };
         NativeOperation.Columns.Add(operation);
+
         return new Column(operation, Indexes);
     }
 }
@@ -73,13 +82,17 @@ public sealed class Column
     public Column Nullable()
     {
         NativeOperation.IsNullable = true;
+
         return this;
     }
 
     public Column Unique(string? name = null)
     {
         if (name is not null)
+        {
             ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        }
+
         _indexes.Add(new CreateIndexOperation
         {
             Name = name ?? $"IX_{NativeOperation.Table}_{NativeOperation.Name}",
@@ -87,6 +100,7 @@ public sealed class Column
             Columns = [NativeOperation.Name],
             IsUnique = true
         });
+
         return this;
     }
 
@@ -94,6 +108,7 @@ public sealed class Column
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         NativeOperation.AddAnnotation(name, value);
+
         return this;
     }
 }

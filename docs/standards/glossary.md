@@ -7,10 +7,12 @@
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
-- **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded,
-  and implies no API middleware, statelessness, or authentication.
-- **Controller marker** — `Laravel.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC mapping.
-- **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that assembly.
+- **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded, and
+  implies no API middleware, statelessness, or authentication.
+- **Controller marker** — `Laravel.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC
+  mapping.
+- **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that
+  assembly.
 - **Model registry** — a generated collection of an assembly's model types, explicitly selected through `WithDatabase` for an EF context.
 - **Migration** — an application-owned EF Core migration; the Laravel migration base adapts schema operations to native EF migration operations.
 - **Migration set** — an application-owned group of EF migrations and its snapshot; providers with different models need separate sets.
@@ -26,7 +28,6 @@
 
 ## Process and tooling
 
-- **ADR** — architecture decision record, a durable record of a significant decision and its tradeoffs. See the
-  [decision guide](./decisions/README.md).
+- **ADR** — architecture decision record, a durable record of a significant decision and its tradeoffs. See the [decision guide](./decisions/README.md).
 - **xUnit** — the test framework used by `Laravel.Tests`.
 - **ASP.NET Core** — the .NET framework that owns hosting, routing, and request processing for the library's native application.

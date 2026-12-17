@@ -69,5 +69,6 @@ public class ServiceRegistrationTests
     }
 
     public interface IRegistration;
+
     public sealed class Registration : IRegistration;
 }

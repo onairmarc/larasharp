@@ -60,7 +60,9 @@ public class SchemaCreationTests
         Assert.Throws<ArgumentException>(() => schema.Create(" ", table => table.Int("id")));
         Assert.Throws<ArgumentException>(() => schema.Drop(" "));
         Assert.Throws<ArgumentNullException>(() => schema.Create("widgets", null!));
-        Assert.Throws<InvalidOperationException>(() => schema.Create("widgets", _ => { }));
+        Assert.Throws<InvalidOperationException>(() => schema.Create("widgets", _ =>
+        {
+        }));
         Assert.Throws<ArgumentException>(() => schema.Create("widgets", table => table.Int(" ")));
         Assert.Throws<ArgumentException>(() => schema.Create("widgets", table => table.String("name").Unique(" ")));
         Assert.Throws<ArgumentOutOfRangeException>(() => schema.Create("widgets", table => table.String("name", 0)));
@@ -81,6 +83,7 @@ public class SchemaCreationTests
         Assert.Throws<InvalidOperationException>(() => schema.Create("widgets", table =>
         {
             table.String("name").Unique();
+
             throw new InvalidOperationException();
         }));
         Assert.Empty(builder.Operations);

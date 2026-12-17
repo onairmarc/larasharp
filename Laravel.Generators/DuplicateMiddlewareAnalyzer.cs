@@ -17,7 +17,8 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
         DiagnosticSeverity.Warning,
         true);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(DuplicateMiddleware);
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
+        => ImmutableArray.Create(DuplicateMiddleware);
 
     public override void Initialize(AnalysisContext context)
     {
@@ -29,24 +30,32 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
     {
         var invocation = (InvocationExpressionSyntax)context.Node;
+
         if (GetAddedMiddleware(context, invocation) is not { } middleware ||
             invocation.Expression is not MemberAccessExpressionSyntax member)
+        {
             return;
+        }
 
         var receiver = member.Expression;
+
         while (receiver is InvocationExpressionSyntax
-        {
-            Expression: MemberAccessExpressionSyntax previousMember
-        } previous)
+               {
+                   Expression: MemberAccessExpressionSyntax previousMember
+               } previous)
         {
             var previousMiddleware = GetAddedMiddleware(context, previous);
+
             if (previousMiddleware is null)
+            {
                 break;
+            }
 
             if (SymbolEqualityComparer.Default.Equals(middleware, previousMiddleware))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
                     middleware.ToDisplayString()));
+
                 return;
             }
 
@@ -65,13 +74,18 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             {
                 Parent: BlockSyntax block
             } statement)
+        {
             return;
+        }
 
         var index = block.Statements.IndexOf(statement);
+
         for (var i = index - 1; i >= 0; i--)
         {
             if (block.Statements[i] is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax earlier })
+            {
                 break;
+            }
 
             var types = new List<ITypeSymbol>();
 
@@ -86,10 +100,14 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
 
             if (root is not IdentifierNameSyntax name ||
                 !SymbolEqualityComparer.Default.Equals(local, context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol))
+            {
                 break;
+            }
 
             if (!types.Any(type => SymbolEqualityComparer.Default.Equals(type, middleware)))
+            {
                 continue;
+            }
 
             context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
                 middleware.ToDisplayString()));
@@ -104,7 +122,9 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
             method.ContainingType.ToDisplayString() != "Laravel.Routing.PendingRouteGroup" &&
             method.ContainingType.ToDisplayString() != "Laravel.Routing.Router" &&
             method.ContainingType.ToDisplayString() != "Laravel.Routing.MiddlewareExtensions")
+        {
             return null;
+        }
 
         return method.Name switch
         {

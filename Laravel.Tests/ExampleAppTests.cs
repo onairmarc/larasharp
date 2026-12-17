@@ -1,5 +1,4 @@
 using System.Net;
-using Laravel.ExampleApp;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
 using Laravel.ExamplePackage;

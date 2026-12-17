@@ -16,7 +16,7 @@ documented, parameterized escape hatch rather than hiding those operations.
 
 **Example:**
 
-Prefer `context.Invoices.Where(invoice => invoice.AccountId == accountId)` to a hand-built SQL string. When a documented exception needs SQL, parameterize values
-instead of interpolating them into a query.
+Prefer `context.Invoices.Where(invoice => invoice.AccountId == accountId)` to a hand-built SQL string. When a documented exception needs SQL, parameterize
+values instead of interpolating them into a query.
 
 > Severity for plan review: **BLOCK**.

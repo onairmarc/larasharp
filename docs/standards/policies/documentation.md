@@ -13,8 +13,8 @@ Accurate human and agent guidance makes changes safer and keeps architectural de
 - Give each new module an `AGENTS.md` and `README.md` and link them from the root.
 - Add or amend policies in individual files and update the [policy index](../policies.md).
 - Add project-specific terms and acronyms to the [glossary](../glossary.md).
-- Do not create architecture decision records (ADRs). Preserve existing decision documents and record current architectural guidance in the relevant
-  maintained documentation.
+- Do not create architecture decision records (ADRs). Preserve existing decision documents and record current architectural guidance in the relevant maintained
+  documentation.
 
 **Example:** A new public route registration contract updates the library documentation and tests in the same change.
 

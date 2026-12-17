@@ -12,8 +12,12 @@ public sealed class Schema(MigrationBuilder nativeBuilder)
         ArgumentNullException.ThrowIfNull(callback);
         var blueprint = new Blueprint(name, NativeBuilder.ActiveProvider);
         callback(blueprint);
+
         if (blueprint.NativeOperation.Columns.Count == 0)
+        {
             throw new InvalidOperationException("A table must contain at least one column.");
+        }
+
         NativeBuilder.Operations.Add(blueprint.NativeOperation);
         NativeBuilder.Operations.AddRange(blueprint.Indexes);
     }

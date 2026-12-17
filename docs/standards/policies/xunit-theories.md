@@ -11,7 +11,8 @@ A theory keeps shared setup and assertions together while showing each scenario 
 - Preserve each converted fact as a separately visible data row.
 - Keep `[Fact]` when fixture state, asynchronous sequencing, cancellation, lifetime, platform, or asserted behavior differs.
 - Keep existing shared builders and fixtures; do not add a helper solely to package theory data.
-- Tests live in `Laravel.Tests/` and run with `dotnet test Laravel.Tests/Laravel.Tests.csproj`. See [technology stack](../technology-stack.md) for the xUnit version.
+- Tests live in `Laravel.Tests/` and run with `dotnet test Laravel.Tests/Laravel.Tests.csproj`. See [technology stack](../technology-stack.md) for the xUnit
+  version.
 
 **Example:** Use `[InlineData("/", true)]` and `[InlineData("", false)]` on the same theory when each row exercises the same path-validation contract.
 

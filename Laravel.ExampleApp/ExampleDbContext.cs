@@ -38,14 +38,20 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
             try
             {
                 var scope = Interlocked.Exchange(ref DesignTimeScope, null);
+
                 if (scope is not null)
+                {
                     await scope.DisposeAsync();
+                }
             }
             finally
             {
                 var host = Interlocked.Exchange(ref DesignTimeHost, null);
+
                 if (host is not null)
+                {
                     await host.DisposeAsync();
+                }
             }
         }
     }
@@ -53,28 +59,33 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         if (modelBuilder.Model.FindEntityType(typeof(Widget)) is not null)
+        {
             modelBuilder.Entity<Widget>(entity =>
-        {
-            entity.ToTable("widgets");
-            entity.HasKey(widget => widget.Id).HasName("PK_widgets");
-            entity.Property(widget => widget.Id).HasColumnName("id");
-            entity.Property(widget => widget.Name).HasColumnName("name").HasMaxLength(255);
-            entity.HasIndex(widget => widget.Name).IsUnique().HasDatabaseName("IX_widgets_name");
-            entity.Property(widget => widget.Quantity).HasColumnName("quantity");
-            entity.Property(widget => widget.PackageNoteId).HasColumnName("package_note_id");
-            entity.Property(widget => widget.Description).HasColumnName("description");
-            entity.HasOne<PackageNote>().WithMany().HasForeignKey(widget => widget.PackageNoteId)
-                .HasConstraintName("FK_widgets_package_notes_package_note_id");
-            entity.Property(widget => widget.CreatedAt).HasColumnName("created_at");
-            entity.Property(widget => widget.UpdatedAt).HasColumnName("updated_at");
-        });
+            {
+                entity.ToTable("widgets");
+                entity.HasKey(widget => widget.Id).HasName("PK_widgets");
+                entity.Property(widget => widget.Id).HasColumnName("id");
+                entity.Property(widget => widget.Name).HasColumnName("name").HasMaxLength(255);
+                entity.HasIndex(widget => widget.Name).IsUnique().HasDatabaseName("IX_widgets_name");
+                entity.Property(widget => widget.Quantity).HasColumnName("quantity");
+                entity.Property(widget => widget.PackageNoteId).HasColumnName("package_note_id");
+                entity.Property(widget => widget.Description).HasColumnName("description");
+                entity.HasOne<PackageNote>().WithMany().HasForeignKey(widget => widget.PackageNoteId)
+                    .HasConstraintName("FK_widgets_package_notes_package_note_id");
+                entity.Property(widget => widget.CreatedAt).HasColumnName("created_at");
+                entity.Property(widget => widget.UpdatedAt).HasColumnName("updated_at");
+            });
+        }
+
         if (modelBuilder.Model.FindEntityType(typeof(PackageNote)) is not null)
-            modelBuilder.Entity<PackageNote>(entity =>
         {
-            entity.ToTable("package_notes");
-            entity.HasKey(note => note.Id).HasName("PK_package_notes");
-            entity.Property(note => note.Id).HasColumnName("id");
-            entity.Property(note => note.Text).HasColumnName("text").HasMaxLength(255);
-        });
+            modelBuilder.Entity<PackageNote>(entity =>
+            {
+                entity.ToTable("package_notes");
+                entity.HasKey(note => note.Id).HasName("PK_package_notes");
+                entity.Property(note => note.Id).HasColumnName("id");
+                entity.Property(note => note.Text).HasColumnName("text").HasMaxLength(255);
+            });
+        }
     }
 }

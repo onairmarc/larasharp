@@ -6,84 +6,88 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using MySqlConnector;
 using Xunit;
+using Migration = Laravel.Database.Migrations.Migration;
 
 namespace Laravel.Tests.Database;
 
 public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
     [Fact]
-    public Task Migration_ApplyRollbackAndRepeat_UsesRealMySqlSchema() => WithDatabase(async connectionString =>
-    {
-        var token = TestContext.Current.CancellationToken;
-        var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
-        await using var context = new MySqlSchemaContext(options);
-        await context.Database.MigrateAsync(token);
-        await context.Database.MigrateAsync(token);
-        Assert.Single(await context.Database.GetAppliedMigrationsAsync(token));
-        var row = new MySqlWidget { Name = "first", Quantity = 4, Other = 5 };
-        context.Add(row);
-        await context.SaveChangesAsync(token);
-        Assert.True(row.Id > 0);
+    public Task Migration_ApplyRollbackAndRepeat_UsesRealMySqlSchema()
+        => WithDatabase(async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
+            await using var context = new MySqlSchemaContext(options);
+            await context.Database.MigrateAsync(token);
+            await context.Database.MigrateAsync(token);
+            Assert.Single(await context.Database.GetAppliedMigrationsAsync(token));
+            var row = new MySqlWidget { Name = "first", Quantity = 4, Other = 5 };
+            context.Add(row);
+            await context.SaveChangesAsync(token);
+            Assert.True(row.Id > 0);
 
-        await using var connection = new MySqlConnection(connectionString);
-        await connection.OpenAsync(token);
-        await using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'widgets'
-            AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment')
-              OR (column_name = 'quantity' AND data_type = 'int' AND extra = '')
-              OR (column_name = 'other' AND data_type = 'bigint' AND extra = '')
-              OR (column_name IN ('created_at', 'updated_at') AND is_nullable = 'YES' AND column_default IS NULL)
-              OR (column_name = 'name' AND character_maximum_length = 255 AND is_nullable = 'NO')
-              OR (column_name = 'parent_id' AND is_nullable = 'YES'))
-            """;
-        Assert.Equal(7L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-        command.CommandText = """
-            SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'widgets'
-            AND ((index_name = 'IX_widgets_name' AND non_unique = 0) OR (index_name = 'IX_widgets_quantity' AND non_unique = 1))
-            """;
-        Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-        command.CommandText = """
-            SELECT COUNT(*) FROM information_schema.key_column_usage WHERE table_schema = DATABASE()
-            AND table_name = 'widgets' AND column_name = 'parent_id' AND referenced_table_name = 'parents'
-            AND referenced_column_name = 'id'
-            """;
-        Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-        await context.GetService<IMigrator>().MigrateAsync("0", token);
-        Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
-        command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('widgets', 'parents')";
-        Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-        await context.Database.MigrateAsync(token);
-        Assert.Single(await context.Database.GetAppliedMigrationsAsync(token));
-    });
-
-    [Fact]
-    public Task Migration_ProviderFailure_PropagatesAndLeavesHistoryUnrecorded() => WithDatabase(async connectionString =>
-    {
-        var token = TestContext.Current.CancellationToken;
-        var options = new DbContextOptionsBuilder<MySqlFailureContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
-        await using var context = new MySqlFailureContext(options);
-        await Assert.ThrowsAsync<MySqlException>(() => context.Database.MigrateAsync(token));
-        Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
-        await using var connection = new MySqlConnection(connectionString);
-        await connection.OpenAsync(token);
-        await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'partial'";
-        Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-    });
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                                  SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'widgets'
+                                  AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment')
+                                    OR (column_name = 'quantity' AND data_type = 'int' AND extra = '')
+                                    OR (column_name = 'other' AND data_type = 'bigint' AND extra = '')
+                                    OR (column_name IN ('created_at', 'updated_at') AND is_nullable = 'YES' AND column_default IS NULL)
+                                    OR (column_name = 'name' AND character_maximum_length = 255 AND is_nullable = 'NO')
+                                    OR (column_name = 'parent_id' AND is_nullable = 'YES'))
+                                  """;
+            Assert.Equal(7L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            command.CommandText = """
+                                  SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'widgets'
+                                  AND ((index_name = 'IX_widgets_name' AND non_unique = 0) OR (index_name = 'IX_widgets_quantity' AND non_unique = 1))
+                                  """;
+            Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            command.CommandText = """
+                                  SELECT COUNT(*) FROM information_schema.key_column_usage WHERE table_schema = DATABASE()
+                                  AND table_name = 'widgets' AND column_name = 'parent_id' AND referenced_table_name = 'parents'
+                                  AND referenced_column_name = 'id'
+                                  """;
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            await context.GetService<IMigrator>().MigrateAsync("0", token);
+            Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('widgets', 'parents')";
+            Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            await context.Database.MigrateAsync(token);
+            Assert.Single(await context.Database.GetAppliedMigrationsAsync(token));
+        });
 
     [Fact]
-    public Task Migration_Canceled_PropagatesCancellation() => WithDatabase(async connectionString =>
-    {
-        var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
-            .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
-        await using var context = new MySqlSchemaContext(options);
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Database.MigrateAsync(cancellation.Token));
-    });
+    public Task Migration_ProviderFailure_PropagatesAndLeavesHistoryUnrecorded()
+        => WithDatabase(async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<MySqlFailureContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
+            await using var context = new MySqlFailureContext(options);
+            await Assert.ThrowsAsync<MySqlException>(() => context.Database.MigrateAsync(token));
+            Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'partial'";
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+        });
+
+    [Fact]
+    public Task Migration_Canceled_PropagatesCancellation()
+        => WithDatabase(async connectionString =>
+        {
+            var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
+            await using var context = new MySqlSchemaContext(options);
+            using var cancellation = new CancellationTokenSource();
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => context.Database.MigrateAsync(cancellation.Token));
+        });
 
     [Fact]
     public async Task Database_TestFailure_DropsOnlyAllocatedDatabaseAndPreservesFailure()
@@ -93,6 +97,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => WithDatabase(connectionString =>
         {
             databaseName = new MySqlConnectionStringBuilder(connectionString).Database;
+
             throw expected;
         }));
         Assert.Same(expected, actual);
@@ -112,6 +117,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
         await using var connection = new MySqlConnection(admin.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         Exception? failure = null;
+
         try
         {
             await using var create = connection.CreateCommand();
@@ -124,6 +130,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
         {
             failure = exception;
         }
+
         try
         {
             await using var drop = connection.CreateCommand();
@@ -133,11 +140,17 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
         catch (Exception cleanup)
         {
             if (failure is not null)
+            {
                 throw new AggregateException("The test and database cleanup both failed.", failure, cleanup);
+            }
+
             throw;
         }
+
         if (failure is not null)
+        {
             ExceptionDispatchInfo.Capture(failure).Throw();
+        }
     }
 }
 
@@ -167,7 +180,7 @@ public sealed class MySqlSchemaContext(DbContextOptions<MySqlSchemaContext> opti
 
 [DbContext(typeof(MySqlSchemaContext))]
 [Migration("20261217000000_MySqlSchema")]
-public sealed class MySqlSchemaMigration : Laravel.Database.Migrations.Migration
+public sealed class MySqlSchemaMigration : Migration
 {
     protected override void Up(Schema schema)
     {

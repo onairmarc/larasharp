@@ -56,12 +56,14 @@ public class RouteMiddlewareTests
                         inner.Get("/excluded", (TraceState state) =>
                             {
                                 state.Events.Add("handler");
+
                                 return Results.NoContent();
                             }).WithoutMiddleware<LocalMiddleware>().WithMiddleware<ShortCircuitMiddleware>()
                             .WithoutMiddleware<ShortCircuitMiddleware>();
                         inner.Get("/included", (TraceState state) =>
                         {
                             state.Events.Add("handler");
+
                             return Results.NoContent();
                         });
                     });
@@ -88,6 +90,7 @@ public class RouteMiddlewareTests
             {
                 var http = (HttpContext)context.Resource!;
                 http.RequestServices.GetRequiredService<TraceState>().Events.Add("authorization");
+
                 return true;
             }));
 
@@ -96,6 +99,7 @@ public class RouteMiddlewareTests
             group.Get("/authorized", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).RequireAuthorization("observed"));
 
@@ -135,6 +139,7 @@ public class RouteMiddlewareTests
         Assert.Throws<InvalidOperationException>(() => app.Routes.Prefix("/api").Group(group =>
         {
             group.Get("/mapped", () => "mapped");
+
             throw new InvalidOperationException("mapping");
         }));
 
@@ -158,6 +163,7 @@ public class RouteMiddlewareTests
         app.NativeApp.MapGet("/item", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
             .ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>();
@@ -188,11 +194,13 @@ public class RouteMiddlewareTests
             group.Get("/replaced", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).ReplaceMiddleware<InnerMiddleware, LocalMiddleware>();
             group.Get("/other", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             });
         });
@@ -224,11 +232,13 @@ public class RouteMiddlewareTests
                 special.Get("/item", (TraceState state) =>
                 {
                     state.Events.Add("handler");
+
                     return Results.NoContent();
                 }));
             group.Get("/other", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             });
         });
@@ -263,6 +273,7 @@ public class RouteMiddlewareTests
             .Group(group => group.Get("/item", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }));
 
@@ -292,11 +303,13 @@ public class RouteMiddlewareTests
             group.Get("/selected", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).WithoutMiddleware<InnerMiddleware>().WithMiddleware<LocalMiddleware>().WithMiddleware<FourthMiddleware>();
             group.Get("/other", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             });
         });
@@ -369,6 +382,7 @@ public class RouteMiddlewareTests
                 group.Get("/order", (TraceState state) =>
                 {
                     state.Events.Add("handler");
+
                     return Results.NoContent();
                 }));
 
@@ -401,8 +415,7 @@ public class RouteMiddlewareTests
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, wrongMethod.StatusCode);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => client.GetAsync("/api/member", TestContext.Current.CancellationToken));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetAsync("/api/member", TestContext.Current.CancellationToken));
         Assert.Contains(nameof(MissingMiddleware), error.Message);
     }
 
@@ -575,6 +588,7 @@ public class RouteMiddlewareTests
         var error = await Record.ExceptionAsync(() => client.GetAsync(path, TestContext.Current.CancellationToken));
         Assert.NotNull(error);
         Assert.IsAssignableFrom(exceptionType, error);
+
         if (message is not null)
         {
             Assert.Equal(message, error.Message);
@@ -595,11 +609,13 @@ public class RouteMiddlewareTests
                 state.Events.AddRange(["outer", "out"]);
                 context.HttpContext.Response.Headers["X-Trace"] = string.Join(",", state.Events);
                 context.HttpContext.Response.Headers["X-Scope"] = state.Id.ToString();
+
                 return result;
             });
             group.MapGet("/sibling", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             });
             var inner = group.MapGroup("/inner");
@@ -609,6 +625,7 @@ public class RouteMiddlewareTests
                 state.Events.AddRange(["inner", "in"]);
                 var result = await next(context);
                 state.Events.AddRange(["inner", "out"]);
+
                 return result;
             });
             inner.AddEndpointFilter(async (context, next) =>
@@ -617,16 +634,19 @@ public class RouteMiddlewareTests
                 state.Events.AddRange(["local", "in"]);
                 var result = await next(context);
                 state.Events.AddRange(["local", "out"]);
+
                 return result;
             });
             inner.MapGet("/delegate", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).WithName("delegate");
             inner.MapGet("/mvc", (TraceState state) =>
             {
                 state.Events.Add("handler");
+
                 return Results.NoContent();
             }).WithName("mvc");
         }
@@ -674,6 +694,7 @@ public class RouteMiddlewareTests
             catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
             {
                 probe.Cancelled.TrySetResult();
+
                 throw;
             }
         }
@@ -732,6 +753,7 @@ public class RouteMiddlewareTests
         public Task InvokeAsync(HttpContext context, RequestDelegate next)
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
+
             return Task.CompletedTask;
         }
     }
@@ -741,23 +763,27 @@ public class RouteMiddlewareTests
         public Task InvokeAsync(HttpContext context)
         {
             context.Response.Headers["X-Conventional"] = "applied";
+
             return next(context);
         }
     }
 
     public sealed class MissingMiddleware : IMiddleware
     {
-        public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+        public Task InvokeAsync(HttpContext context, RequestDelegate next)
+            => next(context);
     }
 
     public sealed class ThrowMiddleware : IMiddleware
     {
-        public Task InvokeAsync(HttpContext context, RequestDelegate next) => throw new InvalidOperationException("middleware");
+        public Task InvokeAsync(HttpContext context, RequestDelegate next)
+            => throw new InvalidOperationException("middleware");
     }
 
     public sealed class CancelMiddleware : IMiddleware
     {
-        public Task InvokeAsync(HttpContext context, RequestDelegate next) => next(context);
+        public Task InvokeAsync(HttpContext context, RequestDelegate next)
+            => next(context);
     }
 }
 
@@ -766,8 +792,10 @@ public sealed class MiddlewareController(RouteMiddlewareTests.TraceState state)
     public IResult Show()
     {
         state.Events.Add("handler");
+
         return Results.NoContent();
     }
 
-    public IResult Fail() => throw new InvalidOperationException("controller");
+    public IResult Fail()
+        => throw new InvalidOperationException("controller");
 }

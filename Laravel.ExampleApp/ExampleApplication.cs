@@ -1,3 +1,4 @@
+using Laravel.ExampleApp.Generated;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
 using Laravel.ExamplePackage;
@@ -8,13 +9,13 @@ namespace Laravel.ExampleApp;
 
 public static class ExampleApplication
 {
-    public static ApplicationBuilder Configure(string[] args) =>
-        Application.Configure(args)
+    public static ApplicationBuilder Configure(string[] args)
+        => Application.Configure(args)
             .WithDatabase<ExampleDbContext>(
                 options => options.UseSqlite("Data Source=example.db"),
                 models =>
                 {
-                    models.AddRegistry<Generated.Models>();
+                    models.AddRegistry<Models>();
                     models.AddRegistry<ExamplePackage.Generated.Models>();
                 })
             .WithProvider<ExamplePackageServiceProvider>()

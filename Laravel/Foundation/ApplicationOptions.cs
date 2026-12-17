@@ -17,12 +17,13 @@ public sealed class ApplicationOptions
     public string? ContentRootPath { get; init; }
     public string? WebRootPath { get; init; }
 
-    internal WebApplicationOptions ToWebApplicationOptions() => new()
-    {
-        Args = [.. Args],
-        ApplicationName = ApplicationName,
-        EnvironmentName = EnvironmentName,
-        ContentRootPath = ContentRootPath,
-        WebRootPath = WebRootPath
-    };
+    internal WebApplicationOptions ToWebApplicationOptions()
+        => new()
+        {
+            Args = [.. Args],
+            ApplicationName = ApplicationName,
+            EnvironmentName = EnvironmentName,
+            ContentRootPath = ContentRootPath,
+            WebRootPath = WebRootPath
+        };
 }

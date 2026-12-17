@@ -22,9 +22,9 @@ This is an independent, early-stage project, not officially endorsed by Laravel.
 
 ## Getting started
 
-Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources.
-Application and package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic
-provider discovery is not implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
+Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources. Application and
+package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic provider discovery is not
+implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
 
 Run the example application from the repository root:
 
@@ -32,13 +32,13 @@ Run the example application from the repository root:
 dotnet run --project Laravel.ExampleApp
 ```
 
-Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the
-[example app](Laravel.ExampleApp/README.md) for more details.
+Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](Laravel.ExampleApp/README.md)
+for more details.
 
 Applications own EF migration sets and snapshots; use separate sets when provider models differ. The
-[example tooling guide](Laravel.ExampleApp/README.md#ef-migration-tooling) covers local EF commands and native bundles. SQLite rebuilds may need generated target
-models in both directions. After failed DDL, inspect the actual schema and EF history before recovery; providers do not all roll back DDL transactionally.
-The [library guide](Laravel/README.md#migrations) describes the tested SQLite and MySQL behavior and timestamp limits.
+[example tooling guide](Laravel.ExampleApp/README.md#ef-migration-tooling) covers local EF commands and native bundles. SQLite rebuilds may need generated
+target models in both directions. After failed DDL, inspect the actual schema and EF history before recovery; providers do not all roll back DDL
+transactionally. The [library guide](Laravel/README.md#migrations) describes the tested SQLite and MySQL behavior and timestamp limits.
 
 ## Register and map routes
 
@@ -87,9 +87,9 @@ Route definitions are mapped in registration order when the application builds. 
 configure authentication or middleware. Use `builder.NativeBuilder` to configure the host before building and `app.NativeApp` to access the native application.
 ASP.NET Core owns route matching, binding, authorization, and request processing.
 
-`BuildAsync()` and asynchronous disposal replace the former `Build()` and `Dispose()` wrapper APIs. When not calling `RunAsync()`, own the
-wrapper with `await using var app = await builder.BuildAsync();`. The native run loop disposes the host once entered, including on startup
-failure. If URL setup throws synchronously before the run loop starts, the caller must dispose the wrapper with `await app.DisposeAsync()`.
+`BuildAsync()` and asynchronous disposal replace the former `Build()` and `Dispose()` wrapper APIs. When not calling `RunAsync()`, own the wrapper with
+`await using var app = await builder.BuildAsync();`. The native run loop disposes the host once entered, including on startup failure. If URL setup throws
+synchronously before the run loop starts, the caller must dispose the wrapper with `await app.DisposeAsync()`.
 
 ## Documentation
 
@@ -102,8 +102,8 @@ failure. If URL setup throws synchronously before the run loop starts, the calle
 
 ## Contributing
 
-Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions.
-The MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
+Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions. The
+MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
 build and test:
 
 ```sh
@@ -112,9 +112,9 @@ dotnet build Laravel.sln --no-restore
 dotnet test Laravel.Tests/Laravel.Tests.csproj
 ```
 
-The container remains available for later runs. To use another server instead, set `LARAVEL_TEST_MYSQL` to its connection string before running the tests.
-Tests create and drop databases, so use only a disposable server with an account that can create and drop databases.
-When finished with the local container, remove it with `docker rm -f larasharp-test-mysql`.
+The container remains available for later runs. To use another server instead, set `LARAVEL_TEST_MYSQL` to its connection string before running the tests. Tests
+create and drop databases, so use only a disposable server with an account that can create and drop databases. When finished with the local container, remove it
+with `docker rm -f larasharp-test-mysql`.
 
 ## License
 
