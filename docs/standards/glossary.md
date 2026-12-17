@@ -11,6 +11,11 @@
   and implies no API middleware, statelessness, or authentication.
 - **Controller marker** — `Laravel.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC mapping.
 - **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that assembly.
+- **Model registry** — a generated collection of an assembly's model types, explicitly selected through `WithDatabase` for an EF context.
+- **Migration** — an application-owned EF Core migration; the Laravel migration base adapts schema operations to native EF migration operations.
+- **Migration set** — an application-owned group of EF migrations and its snapshot; providers with different models need separate sets.
+- **Migration bundle** — an EF-generated executable that applies migrations using native EF tooling and provider behavior.
+- **Schema blueprint** — the table definition used by `Schema.Create` to collect columns and indexes as native EF operations.
 - **Router** — a per-host wrapper that forwards route mapping to an ASP.NET Core endpoint builder.
 - **Route group** — a native ASP.NET Core group sharing a path prefix and endpoint conventions with its member endpoints and nested groups. Laravel callback
   groups use that membership for inherited endpoint middleware.

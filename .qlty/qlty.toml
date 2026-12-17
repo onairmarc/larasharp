@@ -19,6 +19,8 @@ exclude_patterns = [
     "*.min.*",
     "**/.yarn/**",
     "**/*.d.ts",
+    "**/Migrations/*.Designer.cs",
+    "**/Migrations/*ModelSnapshot.cs",
     "**/assets/**",
     "**/bower_components/**",
     "**/build/**",

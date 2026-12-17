@@ -14,6 +14,7 @@ This project provides Laravel-inspired application setup and route definitions o
 - `Foundation/GeneratedServiceRegistryAttribute.cs` — generated service registry contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
 - `Routing/PendingRouteGroup.cs` — prefix and middleware configuration for route groups.
+- `Database/Migrations/Migration.cs` and `Database/Schemas/` — EF migration adapter and schema operations.
 
 ## Invariants
 
@@ -31,3 +32,8 @@ This project provides Laravel-inspired application setup and route definitions o
 - Generated scoped defaults apply only to assemblies selected through `WithRoutes<T>()`, before native host build; explicit concrete registrations win.
 - Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
 - The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.
+- EF owns migration discovery, metadata, history, and execution; applications own their migrations and snapshots. Keep native operations available through
+  `Schema.NativeBuilder`, and select the same model registries at design time and runtime. See the [library guide](README.md) for schema and provider limits.
+- Preserve generated target models for SQLite table rebuilds in both directions. After failed provider DDL, inspect schema and EF history before recovery.
+- Keep separate application-owned migration sets and snapshots when provider models differ. EF's native tooling and bundles own deployment; never promise universal
+  transactional DDL rollback. MySQL timestamps require a consistent UTC convention and lose precision beyond the configured column precision.
