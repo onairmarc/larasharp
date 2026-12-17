@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using Laravel.Database.Schemas;
+using Laravel.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -8,7 +9,7 @@ using Xunit;
 
 namespace Laravel.Tests.Database;
 
-public class MySqlMigrationIntegrationTests
+public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
     [Fact]
     public Task Migration_ApplyRollbackAndRepeat_UsesRealMySqlSchema() => WithDatabase(async connectionString =>
@@ -95,9 +96,7 @@ public class MySqlMigrationIntegrationTests
             throw expected;
         }));
         Assert.Same(expected, actual);
-        var configured = Environment.GetEnvironmentVariable("LARAVEL_TEST_MYSQL")
-            ?? throw new InvalidOperationException("LARAVEL_TEST_MYSQL must identify a disposable MySQL server.");
-        var admin = new MySqlConnectionStringBuilder(configured) { Database = "", Pooling = false };
+        var admin = new MySqlConnectionStringBuilder(server.ConnectionString) { Database = "", Pooling = false };
         await using var connection = new MySqlConnection(admin.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
@@ -106,12 +105,9 @@ public class MySqlMigrationIntegrationTests
         Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
     }
 
-    private static async Task WithDatabase(Func<string, Task> test)
+    private async Task WithDatabase(Func<string, Task> test)
     {
-        var configured = Environment.GetEnvironmentVariable("LARAVEL_TEST_MYSQL");
-        if (string.IsNullOrWhiteSpace(configured))
-            throw new InvalidOperationException("LARAVEL_TEST_MYSQL must identify a disposable MySQL server.");
-        var admin = new MySqlConnectionStringBuilder(configured) { Database = "", Pooling = false };
+        var admin = new MySqlConnectionStringBuilder(server.ConnectionString) { Database = "", Pooling = false };
         var name = $"laravel_test_{Guid.NewGuid():N}";
         await using var connection = new MySqlConnection(admin.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
