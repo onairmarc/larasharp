@@ -89,6 +89,3 @@ resharper_csharp_keep_existing_expr_member_arrangement = false
 resharper_csharp_place_expr_method_on_single_line = never
 resharper_csharp_place_expr_property_on_single_line = never
 resharper_csharp_wrap_before_arrow_with_expressions = true
-
-[*.cs]
-resharper_substitution_for_cleanup_profile = Built-in: Full Cleanup => Built-in: Reformat Code

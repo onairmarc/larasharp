@@ -78,6 +78,7 @@
         <PackageVersion Include="Microsoft.NETCore.Platforms" Version="7.0.4" />
         <PackageVersion Include="Microsoft.OpenApi" Version="2.13.0" />
         <PackageVersion Include="NSubstitute" Version="6.2.0" />
+        <PackageVersion Include="Octokit" Version="14.0.0" />
         <PackageVersion Include="OpenTelemetry.Instrumentation.EntityFrameworkCore" Version="1.19.1-beta.1" />
         <PackageVersion Include="Serilog" Version="4.4.0" />
         <PackageVersion Include="Serilog.Enrichers.Environment" Version="3.0.1" />

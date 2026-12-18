@@ -28,6 +28,8 @@
 
 ## Process and tooling
 
+- **Contribution gate** — the GitHub PR policy that checks the target branch and, except for exempt changes and trusted authors, an approved linked issue.
+- **Claim marker** — a bot-authored comment prefix that records a PR's issue claim on the PR or issue so GitHub tooling can track and release it.
 - **ADR** — architecture decision record, a durable record of a significant decision and its tradeoffs. See the [decision guide](./decisions/README.md).
 - **xUnit** — the test framework used by `Laravel.Tests`.
 - **ASP.NET Core** — the .NET framework that owns hosting, routing, and request processing for the library's native application.

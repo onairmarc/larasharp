@@ -6,7 +6,7 @@
         <Content Include="$(MSBuildThisFileDirectory)appsettings.Development.json"
                  Link="appsettings.Development.json"
                  CopyToOutputDirectory="PreserveNewest"
-                 Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Development.json')" />
+                 Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Development.json')"/>
     </ItemGroup>
 
     <!-- Suppress FluentAssertions license warning for SoundBridge test projects that reference FluentAssertions -->
@@ -20,7 +20,7 @@
         </PropertyGroup>
 
         <ItemGroup Condition="'$(_HasFluentAssertions)' == 'true'">
-            <Compile Include="$(MSBuildThisFileDirectory)build\FluentAssertionsInitializer.cs" Link="FluentAssertionsInitializer.cs" />
+            <Compile Include="$(MSBuildThisFileDirectory)build\FluentAssertionsInitializer.cs" Link="FluentAssertionsInitializer.cs"/>
         </ItemGroup>
 
     </Target>
@@ -31,6 +31,6 @@
          every OTHER project a do-nothing OptimizeDbContext, so a solution-wide invocation regenerates the
          compiled model in Core and no-ops everywhere else. Excluded for SoundBridge.Core so its real
          target (defined in the .csproj) is the one that runs. -->
-    <Target Name="OptimizeDbContext" Condition="'$(MSBuildProjectName)' != 'SoundBridge.Core'" />
+    <Target Name="OptimizeDbContext" Condition="'$(MSBuildProjectName)' != 'SoundBridge.Core'"/>
 
 </Project>
