@@ -1,4 +1,3 @@
-using System.Runtime.ExceptionServices;
 using Laravel.Database.Schemas;
 using Laravel.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +13,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
 {
     [Fact]
     public Task Migration_ApplyRollbackAndRepeat_UsesRealMySqlSchema()
-        => WithDatabase(async connectionString =>
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
@@ -62,7 +61,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
 
     [Fact]
     public Task Migration_ProviderFailure_PropagatesAndLeavesHistoryUnrecorded()
-        => WithDatabase(async connectionString =>
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
@@ -79,7 +78,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
 
     [Fact]
     public Task Migration_Canceled_PropagatesCancellation()
-        => WithDatabase(async connectionString =>
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var options = new DbContextOptionsBuilder<MySqlSchemaContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
@@ -94,7 +93,7 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
     {
         string? databaseName = null;
         var expected = new InvalidOperationException("test failure");
-        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => WithDatabase(connectionString =>
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => MySqlTestDatabase.RunAsync(server, connectionString =>
         {
             databaseName = new MySqlConnectionStringBuilder(connectionString).Database;
 
@@ -110,48 +109,6 @@ public class MySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixt
         Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
     }
 
-    private async Task WithDatabase(Func<string, Task> test)
-    {
-        var admin = new MySqlConnectionStringBuilder(server.ConnectionString) { Database = "", Pooling = false };
-        var name = $"laravel_test_{Guid.NewGuid():N}";
-        await using var connection = new MySqlConnection(admin.ConnectionString);
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        Exception? failure = null;
-
-        try
-        {
-            await using var create = connection.CreateCommand();
-            create.CommandText = $"CREATE DATABASE `{name}`";
-            await create.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-            var database = new MySqlConnectionStringBuilder(admin.ConnectionString) { Database = name };
-            await test(database.ConnectionString);
-        }
-        catch (Exception exception)
-        {
-            failure = exception;
-        }
-
-        try
-        {
-            await using var drop = connection.CreateCommand();
-            drop.CommandText = $"DROP DATABASE IF EXISTS `{name}`";
-            await drop.ExecuteNonQueryAsync(CancellationToken.None);
-        }
-        catch (Exception cleanup)
-        {
-            if (failure is not null)
-            {
-                throw new AggregateException("The test and database cleanup both failed.", failure, cleanup);
-            }
-
-            throw;
-        }
-
-        if (failure is not null)
-        {
-            ExceptionDispatchInfo.Capture(failure).Throw();
-        }
-    }
 }
 
 public sealed class MySqlWidget
