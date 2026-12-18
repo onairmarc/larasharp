@@ -44,9 +44,7 @@ jobs:
                 run: dotnet restore Laravel.sln
             -   name: Build
                 run: dotnet build Laravel.sln --no-restore
-            -   name: Restore GitHub tooling
-                run: dotnet restore tools/LaraSharp.Tools/LaraSharp.Tools.csproj
-            -   name: Build GitHub tooling
-                run: dotnet build tools/LaraSharp.Tools/LaraSharp.Tools.csproj --no-restore
             -   name: Test
                 run: dotnet test Laravel.Tests/Laravel.Tests.csproj --no-build
+            -   name: Test GitHub tooling
+                run: dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj --no-build

@@ -1,6 +1,6 @@
 namespace LaraSharp.Tools;
 
-internal sealed record ToolSettings(string Owner, string Repository, string Token, string EventPath, Uri ApiBaseUri, long RunId)
+internal sealed record ToolSettings(string Owner, string Repository, string Token, string EventPath, Uri ApiBaseUri)
 {
     public static ToolSettings FromEnvironment(bool requiresEvent = true)
     {
@@ -31,8 +31,6 @@ internal sealed record ToolSettings(string Owner, string Repository, string Toke
 
         var builder = new UriBuilder(uri) { Path = uri.AbsolutePath.TrimEnd('/') + "/" };
 
-        _ = long.TryParse(Environment.GetEnvironmentVariable("GITHUB_RUN_ID"), out var runId);
-
-        return new ToolSettings(parts[0], parts[1], token, eventPath ?? "", builder.Uri, runId);
+        return new ToolSettings(parts[0], parts[1], token, eventPath ?? "", builder.Uri);
     }
 }

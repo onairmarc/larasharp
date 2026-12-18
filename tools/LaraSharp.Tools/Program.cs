@@ -25,7 +25,7 @@ if (releaseCommand)
     }
 }
 
-if (!releaseCommand && args is not ["issue", "triage"] and not ["issue", "assignment"] and not ["pr"] and not ["merge"])
+if (!releaseCommand && args is not ["issue", "triage"] and not ["issue", "assignment"] and not ["pr"])
 {
     logger.LogError("[LaraSharp.Tools] Invalid command.");
 
@@ -57,7 +57,6 @@ await using var app = new ServiceCollection()
     .AddSingleton<IssueAssignment>()
     .AddSingleton<ClosingIssueReader>()
     .AddSingleton<PullRequestGate>()
-    .AddSingleton<MergeQueue>()
     .AddSingleton<ReleaseSync>()
     .BuildServiceProvider();
 
@@ -66,10 +65,6 @@ try
     if (releaseCommand)
     {
         return await app.GetRequiredService<ReleaseSync>().RunAsync(releaseNumber, milestoneNumber) ? 0 : 1;
-    }
-    else if (args is ["merge"])
-    {
-        return await app.GetRequiredService<MergeQueue>().RunAsync() ? 0 : 1;
     }
     else if (args is ["pr"])
     {

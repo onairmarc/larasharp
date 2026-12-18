@@ -1,8 +1,12 @@
 # LaraSharp GitHub tooling
 
-This MIT-licensed tool is for CI use. The commands are `issue triage`, `issue assignment`, `pr`, `merge`, and `release-sync`. They port policy from
-[flock's pinned GitHub tooling](https://github.com/flock-php/flock/tree/c01360d500d664e0e476ef734f767b1d2a6913d8/tools/github). No workflow invokes these commands or
-grants them permissions.
+This MIT-licensed tool is for CI use. The commands are `issue triage`, `issue assignment`, `pr`, and `release-sync`. They port policy from
+[flock's pinned GitHub tooling](https://github.com/flock-php/flock/tree/c01360d500d664e0e476ef734f767b1d2a6913d8/tools/github).
+
+The workflows in `.github/workflows/` run issue policy on issue opening and assignment and pull request policy on pull request changes. Run **Release milestone sync**
+from the Actions tab with the release pull request number and milestone number. Policy jobs build the tool from the default branch, not the pull request revision.
+
+GitHub Actions policy must allow `pull_request_target` for the pull request policy to run; GitHub may block that event by default for public repositories.
 
 Set `GITHUB_REPOSITORY` to `owner/repository` and `GITHUB_TOKEN` to a nonempty token. Commands other than `release-sync` also require `GITHUB_EVENT_PATH` to point to a
 readable GitHub event JSON file. Optionally set `GITHUB_API_URL` to an absolute HTTP or HTTPS API address; it defaults to `https://api.github.com`. The enterprise path
@@ -36,14 +40,6 @@ Claim records on PRs start with `<!-- pr-gate:claim issue=REPOSITORY#NUMBER auth
 an open PR targeting `main` has a same-repository claim with a milestone, the tool sets that milestone on the PR before removing it from the issue. It retries issue
 milestone removal up to three times, with three seconds between attempts. A failed removal leaves the PR milestone in place for the next run.
 
-The `merge` command reads a merge-group event with a queue head ref and nonempty head SHA. It accepts entries queued by a repository admin or maintainer. Otherwise, it
-reads all matching workflow-run and comment pages, posts a rejection comment, cancels other active matching runs, and exits nonzero. Set `GITHUB_RUN_ID` to exclude the
-current run from cancellation; an absent or invalid value is treated as zero.
-
-Rejection comments include `<!-- merge-queue:rejected pr=NUMBER head=SHA enqueuer=LOGIN -->`. The command reuses a matching comment only when authored by
-`github-actions[bot]`. A failed run may already have posted the comment or canceled some runs. Rerun the command to read current runs and comments, reuse the matching
-marker, and cancel remaining eligible runs. A different head SHA produces a new comment.
-
 Run `release-sync <pr-number> <milestone-number>` with positive numbers to assign an open milestone to an open release PR and matching merged runtime PRs. The release
 notes must contain a same-repository comparison link and full commit SHA links. The comparison base must be an ancestor of the release PR's base commit. The command reads
 all pages before writing; a read failure leaves milestones unchanged.
@@ -55,9 +51,9 @@ order. It replaces a different milestone on selected PRs and leaves other issues
 Unmatched release-note commits cause a nonzero exit after matching writes succeed. A write failure stops later writes but leaves earlier writes in place. Inspect the
 milestones and rerun after correcting the failure; the command reads live state and skips PRs already assigned to the target milestone.
 
-Issue writes need issues write permission; pull request policy writes need pull-requests write permission. Merge cancellation also needs actions write permission. This
-project grants none of these permissions. Treat the token and event file as sensitive. The owned Octokit transport rejects requests and redirects to a different scheme,
-host, or port before sending credentials, and limits redirects to three hops. Logs omit tokens and event bodies.
+Issue writes need issues write permission; pull request policy writes need pull-requests write permission. The workflows grant these permissions to their respective
+jobs. Treat the token and event file as sensitive. The owned Octokit transport rejects requests and redirects to a different scheme, host, or port before sending
+credentials, and limits redirects to three hops. Logs omit tokens and event bodies.
 Release synchronization needs repository metadata and pull request read access, plus issues write permission for milestone updates.
 
 The tool is a separate non-packable executable in `Laravel.sln`. The framework project does not reference it, and it is not included in framework binaries or packages. It
@@ -67,6 +63,5 @@ Build and run focused tests from the repository root:
 
 ```sh
 dotnet build tools/LaraSharp.Tools/LaraSharp.Tools.csproj
-dotnet test Laravel.Tests/Laravel.Tests.csproj --filter FullyQualifiedName~GitHubIssueAssignmentTests
-dotnet test Laravel.Tests/Laravel.Tests.csproj --filter FullyQualifiedName~GitHubIssueTriageTests
+dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
 ```

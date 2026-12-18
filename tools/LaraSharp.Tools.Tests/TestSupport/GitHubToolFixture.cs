@@ -37,7 +37,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
 
     public async Task<(int ExitCode, string Output)> ExecuteAsync(
         string json, Uri api, CancellationToken cancellation, string? repository = "owner/repo", string? token = "test-secret",
-        string command = "triage", string? runId = null, string[]? arguments = null)
+        string command = "triage", string[]? arguments = null)
     {
         var eventPath = Path.Combine(Path.GetTempPath(), $"larasharp-event-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(eventPath, json, cancellation);
@@ -45,7 +45,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
         {
             var start = CreateStart();
             start.ArgumentList.Add(_tool);
-            if (command is not ("pr" or "merge" or "release-sync"))
+            if (command is not ("pr" or "release-sync"))
             {
                 start.ArgumentList.Add("issue");
             }
@@ -58,7 +58,6 @@ public sealed class GitHubToolFixture : IAsyncLifetime
             start.Environment["GITHUB_TOKEN"] = token;
             start.Environment["GITHUB_EVENT_PATH"] = command == "release-sync" ? null : eventPath;
             start.Environment["GITHUB_API_URL"] = api.ToString();
-            start.Environment["GITHUB_RUN_ID"] = runId;
             return await RunAsync(start, cancellation);
         }
         finally

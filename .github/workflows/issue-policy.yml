@@ -1,0 +1,33 @@
+name: Issue Policy
+
+on:
+    issues:
+        types: [ opened, assigned ]
+
+permissions:
+    contents: read
+    issues: write
+
+jobs:
+    issue-policy:
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@v4
+                with:
+                    ref: ${{ github.event.repository.default_branch }}
+                    persist-credentials: false
+            -   uses: actions/setup-dotnet@v4
+                with:
+                    dotnet-version: 11.0.x
+            -   name: Triage issue
+                if: github.event.action == 'opened'
+                env:
+                    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                #language=bash
+                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue triage
+            -   name: Handle assignment
+                if: github.event.action == 'assigned'
+                env:
+                    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                #language=bash
+                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue assignment
