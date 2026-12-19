@@ -1,14 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LaraSharp.Tools.PullRequestGate;
 using Microsoft.Extensions.Logging;
 using Octokit;
+using CommentAuthorAssociation = Octokit.GraphQL.Model.CommentAuthorAssociation;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.Issues;
 
-internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, ILogger<IssueTriage> logger)
+internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, ClosingIssueReader graph, ILogger<IssueTriage> logger)
 {
-    private const string Accept = "application/vnd.github+json";
-
     public async Task RunAsync()
     {
         IssueEvent? issueEvent;
@@ -37,12 +37,11 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, IL
 
         try
         {
-            GitHubIssue issue;
+            Issue issue;
 
             try
             {
-                issue = (await client.Connection.Get<GitHubIssue>(
-                    ApiUrls.Issue(settings.Owner, settings.Repository, number), new Dictionary<string, string>(), Accept, CancellationToken.None)).Body;
+                issue = await client.Issue.Get(settings.Owner, settings.Repository, number);
             }
             catch (NotFoundException)
             {
@@ -57,12 +56,12 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, IL
             }
 
             operation = "read permission";
-            var path = $"repos/{Uri.EscapeDataString(settings.Owner)}/{Uri.EscapeDataString(settings.Repository)}/collaborators/{Uri.EscapeDataString(issue.User.Login)}/permission";
-            var permission = (await client.Connection.Get<GitHubPermission>(
-                new Uri(path, UriKind.Relative), new Dictionary<string, string>(), Accept, CancellationToken.None)).Body;
+            var permission = await client.Repository.Collaborator.ReviewPermission(settings.Owner, settings.Repository, issue.User.Login);
+            operation = "read author association";
+            var association = await graph.ReadIssueAuthorAssociationAsync(number);
             var labels = PlatformLabels(issue.Body).ToList();
 
-            if (issue.User.Type != "Bot" && issue.AuthorAssociation is not ("OWNER" or "MEMBER" or "COLLABORATOR") &&
+            if (issue.User.Type != AccountType.Bot && association is not (CommentAuthorAssociation.Owner or CommentAuthorAssociation.Member or CommentAuthorAssociation.Collaborator) &&
                 permission?.Permission is not ("admin" or "write"))
             {
                 labels.Add("needs triage");
@@ -131,35 +130,7 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, IL
     {
         [JsonPropertyName("number")]
         public int Number { get; set; }
+
     }
 }
 
-internal sealed class GitHubIssue
-{
-
-    public int Number { get; set; }
-    public string? Body { get; set; }
-    public GitHubUser? User { get; set; }
-    public string? AuthorAssociation { get; set; }
-    public List<GitHubUser> Assignees { get; set; } = [];
-    public List<GitHubLabel> Labels { get; set; } = [];
-}
-
-internal sealed class GitHubLabel
-{
-
-    public string? Name { get; set; }
-}
-
-internal sealed class GitHubUser
-{
-
-    public string? Login { get; set; }
-    public string? Type { get; set; }
-}
-
-internal sealed class GitHubPermission
-{
-
-    public string? Permission { get; set; }
-}

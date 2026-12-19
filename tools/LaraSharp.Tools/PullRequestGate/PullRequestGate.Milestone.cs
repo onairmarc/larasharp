@@ -1,6 +1,6 @@
 using Octokit;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate
 {
@@ -11,7 +11,7 @@ internal sealed partial class PullRequestGate
         var repository = claim?.Target.Repository ?? record?.Repository;
         var issue = claim?.Issue ?? release?.Issue;
 
-        if (repository != settings.Repository || issueNumber is null || issue?.Milestone?.Number is not > 0)
+        if (repository != settings.Repository || issueNumber is null || issue?.Source.Milestone?.Number is not > 0)
         {
             return null;
         }
@@ -21,14 +21,14 @@ internal sealed partial class PullRequestGate
 
         try
         {
-            pullIssue = await GetAsync<Issue>($"{RepositoryPath}/issues/{number}");
+            pullIssue = await github.Issue.Get(settings.Owner, settings.Repository, number);
         }
         catch (NotFoundException)
         {
             pullIssue = null;
         }
 
-        return new MilestonePlan(issueNumber.Value, issue.Milestone.Number, pullIssue?.Milestone?.Number);
+        return new MilestonePlan(issueNumber.Value, issue.Source.Milestone.Number, pullIssue?.Milestone?.Number);
     }
 
     private async Task ApplyMilestoneAsync(MilestonePlan? plan, int number, Action<string> setOperation)

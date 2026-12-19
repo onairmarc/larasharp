@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using Xunit;
 
-namespace Laravel.Tests.TestSupport;
+namespace LaraSharp.Tools.Tests.TestSupport;
 
 [CollectionDefinition("GitHub tool")]
 public sealed class GitHubToolCollection : ICollectionFixture<GitHubToolFixture>;

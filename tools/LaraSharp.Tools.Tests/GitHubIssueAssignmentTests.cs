@@ -1,9 +1,9 @@
 using System.Text.Json;
-using Laravel.Tests.TestSupport;
+using LaraSharp.Tools.Tests.TestSupport;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
-namespace Laravel.Tests;
+namespace LaraSharp.Tools.Tests;
 
 [Collection("GitHub tool")]
 public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)

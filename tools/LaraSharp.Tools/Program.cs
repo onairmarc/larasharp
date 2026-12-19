@@ -1,9 +1,14 @@
 using LaraSharp.Tools;
 using System.Globalization;
+using LaraSharp.Tools.GitHub;
+using LaraSharp.Tools.Issues;
+using LaraSharp.Tools.PullRequestGate;
+using LaraSharp.Tools.ReleaseSync;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Octokit;
 using Octokit.Internal;
+using IssueAssignment = LaraSharp.Tools.Issues.IssueAssignment;
 
 await using var services = new ServiceCollection()
     .AddLogging(builder => builder.AddSimpleConsole())
@@ -45,13 +50,15 @@ catch (Exception)
     return 1;
 }
 
-using var transport = new GuardedGitHubTransport(settings.ApiBaseUri);
+var originHandler = new GitHubOriginHandler(settings.ApiBaseUri);
+using var transport = new HttpClientAdapter(() => originHandler);
 var connection = new Connection(new ProductHeaderValue("LaraSharp.Tools"), settings.ApiBaseUri,
     new InMemoryCredentialStore(new Credentials(settings.Token)), transport, new SimpleJsonSerializer());
 var github = new GitHubClient(connection);
 await using var app = new ServiceCollection()
     .AddLogging(builder => builder.AddSimpleConsole())
     .AddSingleton(settings)
+    .AddSingleton(originHandler)
     .AddSingleton(github)
     .AddSingleton<IssueTriage>()
     .AddSingleton<IssueAssignment>()

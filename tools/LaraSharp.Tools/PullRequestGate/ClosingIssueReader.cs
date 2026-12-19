@@ -1,146 +1,109 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text.Json;
+using LaraSharp.Tools.GitHub;
+using Octokit.GraphQL;
+using Octokit.GraphQL.Model;
+using Octokit.Internal;
+using static Octokit.GraphQL.Variable;
+using InMemoryCredentialStore = Octokit.GraphQL.Internal.InMemoryCredentialStore;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed record ClosingIssue(string Owner, string Repository, int Number);
 
-internal sealed class ClosingIssueReader(ToolSettings settings) : IDisposable
+internal sealed class ClosingIssueReader : IDisposable
 {
-    private const string Query = """
-                                 query($owner: String!, $repository: String!, $pullRequest: Int!, $cursor: String) {
-                                   repository(owner: $owner, name: $repository) {
-                                     pullRequest(number: $pullRequest) {
-                                       closingIssuesReferences(first: 100, after: $cursor) {
-                                         nodes { number repository { name owner { login } } }
-                                         pageInfo { hasNextPage endCursor }
-                                       }
-                                     }
-                                   }
-                                 }
-                                 """;
+    private readonly GitHubOriginHandler _guard;
+    private readonly HttpClient _http;
+    private readonly ToolSettings _settings;
 
-    private readonly HttpClient _client = new(new HttpClientHandler { AllowAutoRedirect = false });
+    public ClosingIssueReader(ToolSettings settings)
+    {
+        _settings = settings;
+        _guard = new GitHubOriginHandler(settings.ApiBaseUri);
+        _http = new HttpClient(new OctokitRedirectHandler(_guard));
+    }
 
     public void Dispose()
-        => _client.Dispose();
+        => _http.Dispose();
+
+    private Connection Connect()
+    {
+        var endpoint = _settings.ApiBaseUri.AbsolutePath.EndsWith("/api/v3/", StringComparison.OrdinalIgnoreCase)
+            ? new Uri(_settings.ApiBaseUri, "../graphql")
+            : new Uri(_settings.ApiBaseUri, "graphql");
+
+        return new Connection(new ProductHeaderValue("LaraSharp.Tools"), endpoint,
+            new InMemoryCredentialStore(_settings.Token), _http);
+    }
+
+    public async Task<CommentAuthorAssociation> ReadIssueAuthorAssociationAsync(int number)
+    {
+        var query = new Query().Repository(Var("repository"), Var("owner")).Issue(Var("number"))
+            .Select(issue => (CommentAuthorAssociation?)issue.AuthorAssociation).Compile();
+        var association = await Connect().Run(query, Variables(number));
+
+        return association ?? throw new InvalidOperationException("Missing issue author association.");
+    }
+
+    public async Task<CommentAuthorAssociation> ReadPullAuthorAssociationAsync(int number)
+    {
+        var query = new Query().Repository(Var("repository"), Var("owner")).PullRequest(Var("number"))
+            .Select(pull => (CommentAuthorAssociation?)pull.AuthorAssociation).Compile();
+        var association = await Connect().Run(query, Variables(number));
+
+        return association ?? throw new InvalidOperationException("Missing pull request author association.");
+    }
+
+    private Dictionary<string, object> Variables(int number)
+        => new()
+        {
+            ["owner"] = _settings.Owner,
+            ["repository"] = _settings.Repository,
+            ["number"] = number
+        };
 
     public async Task<IReadOnlyList<ClosingIssue>> ReadAsync(int number, CancellationToken cancellationToken)
     {
-        var issues = new List<ClosingIssue>();
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        string? cursor = null;
-
-        do
+        var query = new Query()
+            .Repository(Var("repository"), Var("owner"))
+            .PullRequest(Var("pullRequest"))
+            .ClosingIssuesReferences()
+            .AllPages()
+            .Select(issue => new ClosingIssue(issue.Repository.Owner.Login, issue.Repository.Name, issue.Number))
+            .Compile();
+        var variables = new Dictionary<string, object>
         {
-            var page = await ReadPageAsync(number, cursor, cancellationToken);
+            ["owner"] = _settings.Owner,
+            ["repository"] = _settings.Repository,
+            ["pullRequest"] = number
+        };
+        using var scope = _guard.TrackGraphRequests();
+        var issues = (await Connect().Run(query, variables, cancellationToken)).ToList();
 
-            foreach (var node in page.Nodes)
-            {
-                if (node is null || node.Number <= 0 || string.IsNullOrEmpty(node.Repository?.Name) || string.IsNullOrEmpty(node.Repository.Owner?.Login))
-                {
-                    throw new InvalidOperationException("Invalid closing issue response.");
-                }
+        return issues.Any(issue => issue.Number <= 0 || string.IsNullOrEmpty(issue.Owner) || string.IsNullOrEmpty(issue.Repository))
+            ? throw new InvalidOperationException("Invalid closing issue response.")
+            : issues;
 
-                issues.Add(new ClosingIssue(node.Repository.Owner.Login, node.Repository.Name, node.Number));
-            }
-
-            if (page.PageInfo.HasNextPage == false)
-            {
-                return issues;
-            }
-
-            cursor = page.PageInfo.EndCursor;
-
-            if (string.IsNullOrEmpty(cursor) || !visited.Add(cursor))
-            {
-                throw new InvalidOperationException("GitHub GraphQL cursor did not advance.");
-            }
-        } while (true);
     }
 
-    private async Task<ClosingIssues> ReadPageAsync(int number, string? cursor, CancellationToken cancellationToken)
+    private sealed class OctokitRedirectHandler(GitHubOriginHandler guard) : HttpMessageHandler
     {
-        var uri = new Uri(settings.ApiBaseUri, "graphql");
-        var payload = new QueryRequest(Query, new QueryVariables(settings.Owner, settings.Repository, number, cursor));
+        private readonly HttpClientAdapter _adapter = new(() => guard);
 
-        for (var redirects = 0;; redirects++)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            ValidateOrigin(uri);
-            using var request = new HttpRequestMessage(HttpMethod.Post, uri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
-            request.Headers.UserAgent.ParseAdd("LaraSharp.Tools");
-            request.Content = JsonContent.Create(payload);
-            using var response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            using var clone = await HttpClientAdapter.CloneHttpRequestMessageAsync(request);
 
-            if (response.StatusCode is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect)
+            return await _adapter.SendAsync(clone, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
             {
-                if (redirects >= 3 || response.Headers.Location is null)
-                {
-                    throw new InvalidOperationException("Invalid GitHub redirect.");
-                }
-
-                uri = new Uri(uri, response.Headers.Location);
-
-                continue;
+                _adapter.Dispose();
             }
 
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException("GitHub GraphQL request failed.");
-            }
-
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var result = await JsonSerializer.DeserializeAsync<QueryResponse>(stream, JsonSerializerOptions.Web, cancellationToken);
-            var page = result?.Data?.Repository?.PullRequest?.ClosingIssuesReferences;
-
-            if (result?.Errors is { Length: > 0 } || page?.Nodes is null || page.PageInfo?.HasNextPage is null)
-            {
-                throw new InvalidOperationException("Invalid GitHub GraphQL response.");
-            }
-
-            return page;
+            base.Dispose(disposing);
         }
     }
-
-    private void ValidateOrigin(Uri uri)
-    {
-        var origin = settings.ApiBaseUri;
-
-        if (!uri.IsAbsoluteUri)
-        {
-            throw new InvalidOperationException("GitHub request target has a different origin.");
-        }
-
-        var sameScheme = string.Equals(origin.Scheme, uri.Scheme, StringComparison.OrdinalIgnoreCase);
-        var sameHost = string.Equals(origin.IdnHost, uri.IdnHost, StringComparison.OrdinalIgnoreCase);
-
-        if (!sameScheme || !sameHost || origin.Port != uri.Port || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            throw new InvalidOperationException("GitHub request target has a different origin.");
-        }
-    }
-
-    private sealed record QueryRequest(string Query, QueryVariables Variables);
-
-    private sealed record QueryVariables(string Owner, string Repository, int PullRequest, string? Cursor);
-
-    private sealed record QueryResponse(ResponseData? Data, JsonElement[]? Errors);
-
-    private sealed record ResponseData(ResponseRepository? Repository);
-
-    private sealed record ResponseRepository(ResponsePullRequest? PullRequest);
-
-    private sealed record ResponsePullRequest(ClosingIssues? ClosingIssuesReferences);
-
-    private sealed record ClosingIssues(ClosingIssueNode?[] Nodes, PageInfo PageInfo);
-
-    private sealed record ClosingIssueNode(int Number, IssueRepository? Repository);
-
-    private sealed record IssueRepository(string? Name, IssueOwner? Owner);
-
-    private sealed record IssueOwner(string? Login);
-
-    private sealed record PageInfo(bool? HasNextPage, string? EndCursor);
 }

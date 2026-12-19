@@ -1,16 +1,16 @@
 using System.Text.Json;
-using Laravel.Tests.TestSupport;
+using LaraSharp.Tools.Tests.TestSupport;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
-namespace Laravel.Tests;
+namespace LaraSharp.Tools.Tests;
 
 [Collection("GitHub tool")]
 public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
 {
     private const string Event = """{"action":"synchronize","pull_request":{"number":42}}""";
     private const string Pull = """{"number":42,"state":"open","merged":false,"user":{"login":"alice","type":"User"},"author_association":"NONE","base":{"ref":"main"}}""";
-    private const string Graph = """{"data":{"repository":{"pullRequest":{"closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}""";
+    private const string Graph = """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}},"node":{"__typename":"PullRequest","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""";
 
     [Fact]
     public async Task Rest_SecondFilePageChangesGateDecision()
@@ -29,7 +29,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                     await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
                     return;
                 }
-                context.Response.Headers.Link = "</repos/owner/repo/pulls/42/files?per_page=100&page=2>; rel=\"next\"";
+                context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}/repos/owner/repo/pulls/42/files?per_page=100&page=2>; rel=\"next\"";
                 await JsonAsync(context, """[{"filename":"docs/a.md"}]""");
                 return;
             }
@@ -220,7 +220,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 using var document = JsonDocument.Parse(request.Body);
-                var cursor = document.RootElement.GetProperty("variables").GetProperty("cursor").GetString();
+                var variables = document.RootElement.GetProperty("variables");
+                var cursor = variables.TryGetProperty("__after", out var after) ? after.GetString() : null;
                 cursors.Add(cursor);
                 if (cursor is null)
                 {
@@ -255,6 +256,73 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         Assert.Equal(1, server.Requests.Count(request => request.Method == "PATCH"));
     }
 
+    [Theory]
+    [InlineData(301)]
+    [InlineData(302)]
+    [InlineData(307)]
+    [InlineData(308)]
+    public async Task Graph_SameOriginRedirect_PreservesPostAndContinuesPolicy(int status)
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            if (request.Path == "/graphql")
+            {
+                context.Response.StatusCode = status;
+                context.Response.Headers.Location = "/redirected/graphql";
+                return;
+            }
+
+            var body = request.Path == "/redirected/graphql" ? Graph :
+                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
+                request.Method == "GET" ? "[]" : "{}";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.True(result.ExitCode == 0, result.Output);
+        var original = Assert.Single(server.Requests, request => request.Path == "/graphql" && request.Body.Contains("closingIssuesReferences", StringComparison.Ordinal));
+        var redirected = Assert.Single(server.Requests, request => request.Path == "/redirected/graphql");
+        Assert.Equal("POST", redirected.Method);
+        Assert.Equal(original.Body, redirected.Body);
+        Assert.Equal(original.Authorization, redirected.Authorization);
+        Assert.Contains(server.Requests, request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Graph_SecondPageRedirect_PreservesRequestAndContinuesPolicy()
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            if (request.Path == "/graphql")
+            {
+                using var document = JsonDocument.Parse(request.Body);
+                if (document.RootElement.GetProperty("variables").TryGetProperty("__after", out _))
+                {
+                    context.Response.StatusCode = 307;
+                    context.Response.Headers.Location = "/redirected/graphql";
+                    return;
+                }
+
+                await JsonAsync(context, Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
+                    "\"hasNextPage\":true,\"endCursor\":\"next\"", StringComparison.Ordinal));
+                return;
+            }
+
+            var body = request.Path == "/redirected/graphql" ? Graph :
+                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
+                request.Method == "GET" ? "[]" : "{}";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.True(result.ExitCode == 0, result.Output);
+        var redirected = Assert.Single(server.Requests, request => request.Path == "/redirected/graphql");
+        var original = Assert.Single(server.Requests, request => request.Path == "/graphql" && request.Body == redirected.Body);
+        Assert.Equal("POST", redirected.Method);
+        Assert.Equal(original.Authorization, redirected.Authorization);
+        Assert.Contains(server.Requests, request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Graph_SecondPageContainsApprovedIssue_ClaimsIt()
     {
@@ -264,7 +332,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 using var document = JsonDocument.Parse(request.Body);
-                var cursor = document.RootElement.GetProperty("variables").GetProperty("cursor").GetString();
+                var variables = document.RootElement.GetProperty("variables");
+                var cursor = variables.TryGetProperty("__after", out var after) ? after.GetString() : null;
                 cursors.Add(cursor);
                 if (cursor is null)
                 {
@@ -302,6 +371,97 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
     }
 
     [Theory]
+    [InlineData("missing nodes", """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}}""")]
+    [InlineData("missing page info", """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[]}}}}}""")]
+    [InlineData("numeric page flag", """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":0,"endCursor":null}}}}}}""")]
+    [InlineData("null page flag", """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":null,"endCursor":null}}}}}}""")]
+    [InlineData("graphql errors", """{"errors":[{"message":"failure"}],"data":{"repository":null}}""")]
+    public async Task Graph_InvalidPage_DoesNotWrite(string scenario, string graph)
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
+                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph : "[]";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.True(result.ExitCode != 0, scenario);
+        Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
+            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("missing nodes")]
+    [InlineData("missing page info")]
+    [InlineData("numeric page flag")]
+    public async Task Graph_InvalidSecondPage_DoesNotWrite(string scenario)
+    {
+        var graphRequests = 0;
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
+            {
+                graphRequests++;
+                var page = graphRequests == 1
+                    ? Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
+                        "\"hasNextPage\":true,\"endCursor\":\"next\"", StringComparison.Ordinal)
+                    : scenario switch
+                    {
+                        "missing nodes" => Graph.Replace("\"nodes\":[],", "", StringComparison.Ordinal),
+                        "missing page info" => Graph.Replace("\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null}", "\"pageInfo\":{}", StringComparison.Ordinal),
+                        _ => Graph.Replace("\"hasNextPage\":false", "\"hasNextPage\":0", StringComparison.Ordinal)
+                    };
+                await JsonAsync(context, page);
+                return;
+            }
+
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" : "[]";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Equal(2, graphRequests);
+        Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
+            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"repository":{"pullRequest":{}}}}""")]
+    [InlineData("""{"errors":[{"message":"failure"}],"data":null}""")]
+    public async Task Gate_AuthorAssociationReadFails_DoesNotWrite(string graph)
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph : "[]";
+            await JsonAsync(context, body);
+        }, handleAuthorAssociation: false);
+        var result = await RunAsync(server.Address);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
+            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+        Assert.DoesNotContain("test-secret", result.Output);
+    }
+
+    [Fact]
+    public async Task Gate_StaleTrustedEvent_UsesLiveAssociation()
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
+                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph : request.Method == "GET" ? "[]" : "{}";
+            await JsonAsync(context, body);
+        });
+        var pullEvent = """{"action":"synchronize","pull_request":{"number":42,"author_association":"OWNER"}}""";
+        var result = await tool.ExecuteAsync(pullEvent, server.Address, TestContext.Current.CancellationToken, command: "pr");
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(server.Requests, request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("merged")]
     [InlineData("closed")]
     [InlineData("missing-number")]
@@ -312,7 +472,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 var body = Pull;
-                if (scenario == "merged") body = body.Replace("\"merged\":false", "\"merged\":true", StringComparison.Ordinal);
+                if (scenario == "merged") body = body.Replace("\"merged\":false", "\"merged\":true,\"merged_at\":\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal);
                 if (scenario == "closed") body = body.Replace("\"state\":\"open\"", "\"state\":\"closed\"", StringComparison.Ordinal);
                 return JsonAsync(context, body);
             }
@@ -322,7 +482,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         if (scenario == "missing-number") eventJson = """{"action":"opened","pull_request":{}}""";
         var result = await tool.ExecuteAsync(eventJson, server.Address, TestContext.Current.CancellationToken, command: "pr");
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.All(server.Requests, request => Assert.Equal("GET", request.Method));
+        Assert.All(server.Requests, request =>
+            Assert.True(request.Method == "GET" || request.Method == "POST" && request.Path.EndsWith("/graphql", StringComparison.Ordinal)));
         if (scenario == "missing-number") Assert.Empty(server.Requests);
     }
 
@@ -762,7 +923,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             JsonAsync(context, request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph :
                 request.Path.EndsWith("/comments", StringComparison.Ordinal) ? "[]" :
                 Pull.Replace("\"NONE\"", $"\"{association}\"", StringComparison.Ordinal)
-                    .Replace("\"User\"", $"\"{type}\"", StringComparison.Ordinal)));
+                    .Replace("\"User\"", $"\"{type}\"", StringComparison.Ordinal)), association);
         var result = await RunAsync(server.Address);
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.All(server.Requests, request => Assert.True(request.Method == "GET" || request.Path.EndsWith("/graphql", StringComparison.Ordinal)));
@@ -790,7 +951,17 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var result = await RunAsync(new Uri(server.Address, "enterprise/api/v3/"));
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal(twoCursors ? 3 : 2, count);
-        Assert.All(server.Requests, request => Assert.StartsWith("/enterprise/api/v3/", request.Path));
+        Assert.All(server.Requests, request =>
+        {
+            if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
+            {
+                Assert.Equal("/enterprise/api/graphql", request.Path);
+            }
+            else
+            {
+                Assert.StartsWith("/enterprise/api/v3/", request.Path);
+            }
+        });
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
             request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
         Assert.DoesNotContain("test-secret", result.Output);
@@ -868,7 +1039,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         run = 1;
         var second = await RunAsync(server.Address);
         Assert.True(second.ExitCode == 0, second.Output);
-        var writes = server.Requests.Where(request => request.Method is "POST" or "PATCH").ToArray();
+        var writes = server.Requests.Where(request => request.Method == "PATCH" ||
+            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
         Assert.Equal(new[] { "POST", "PATCH", "POST", "PATCH" }, writes.Select(request => request.Method));
         if (scenario == "changed") Assert.Contains("`other`", writes[2].Body);
     }

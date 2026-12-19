@@ -1,7 +1,8 @@
 using System.Globalization;
 using Octokit;
+using Transition = Octokit.IssueEvent;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate
 {
@@ -39,7 +40,7 @@ internal sealed partial class PullRequestGate
         return changes;
     }
 
-    private static void PlanIssueRelease(List<ReleaseChange> changes, ReleaseSnapshot snapshot, Issue issue, int number)
+    private static void PlanIssueRelease(List<ReleaseChange> changes, ReleaseSnapshot snapshot, IssueSnapshot issue, int number)
     {
         foreach (var claim in snapshot.Claims.Where(claim => claim.PullRequestNumber == number && claim.CommentId != 0))
         {
@@ -51,12 +52,12 @@ internal sealed partial class PullRequestGate
         var remaining = snapshot.Claims.Where(claim => claim.PullRequestNumber != number).ToList();
         var remainingClaim = remaining.Any(claim => assignees.Any(user => user.Login == claim.Author)) ||
                              assignees.Count == 0 && remaining.Count != 0;
-        var claimed = labels.Any(label => label.Name == "claimed");
-        var helpWanted = labels.Any(label => label.Name == "help wanted");
+        var claimed = labels.Contains("claimed");
+        var helpWanted = labels.Contains("help wanted");
         var assigner = snapshot.Assignment?.Assigner?.Login ?? "";
-        var assigned = snapshot.Assignment?.Event == "assigned";
+        var assigned = snapshot.Assignment?.Event == EventInfoState.Assigned;
         var botReleasedAssignment = !assigned && assigner == "github-actions[bot]";
-        var canRestore = issue.State == "open" && assignees.Count == 0 && !remainingClaim && !helpWanted;
+        var canRestore = issue.Source.State == ItemState.Open && assignees.Count == 0 && !remainingClaim && !helpWanted;
 
         if (canRestore && (claimed && assigner == "" || botReleasedAssignment))
         {
@@ -76,7 +77,7 @@ internal sealed partial class PullRequestGate
 
         changes.Add(new ReleaseChange(ReleaseKind.RemoveAssignee));
 
-        if (issue.State == "open" && assignees.All(user => user.Login == snapshot.Record.Author))
+        if (issue.Source.State == ItemState.Open && assignees.All(user => user.Login == snapshot.Record.Author))
         {
             changes.Add(new ReleaseChange(ReleaseKind.AddHelpWanted));
         }
@@ -137,7 +138,7 @@ internal sealed partial class PullRequestGate
     private async Task<ReleaseSnapshot?> CollectReleaseAsync(int number, Action<string> setOperation)
     {
         setOperation("read pull request claim record");
-        var comments = await ReadPagesAsync<Comment>($"{RepositoryPath}/issues/{number}/comments?per_page=100");
+        var comments = await ReadCommentsAsync(settings.Repository, number);
         var record = comments.Where(comment => comment.User?.Login == "github-actions[bot]")
             .Select(comment => (Comment: comment, Match: ClaimRecordPattern().Match(comment.Body ?? "")))
             .Where(item => item.Match.Success && int.TryParse(item.Match.Groups[2].Value, out var issueNumber) && issueNumber > 0)
@@ -153,26 +154,26 @@ internal sealed partial class PullRequestGate
 
         setOperation("read release linked issues");
         var links = await closingIssues.ReadAsync(number, CancellationToken.None);
-        var issuePath = $"repos/{Uri.EscapeDataString(settings.Owner)}/{Uri.EscapeDataString(record.Repository)}/issues/{record.Number}";
         setOperation("read release issue");
-        Issue? issue;
+        Issue? response;
 
         try
         {
-            issue = await GetAsync<Issue>(issuePath);
+            response = await github.Issue.Get(settings.Owner, record.Repository, record.Number);
         }
         catch (NotFoundException)
         {
             return new ReleaseSnapshot(record, links, null, [], null);
         }
 
-        if (issue?.State is null || issue.Assignees is null || issue.Labels is null)
+        if (response is null || response.Assignees is null || response.Labels is null)
         {
             throw new InvalidOperationException("Invalid issue response.");
         }
 
+        var issue = new IssueSnapshot(response, response.Assignees.ToList(), response.Labels.Select(label => label.Name).ToList());
         setOperation("read release claims");
-        var claimComments = await ReadPagesAsync<Comment>($"{issuePath}/comments?per_page=100");
+        var claimComments = await ReadCommentsAsync(record.Repository, record.Number);
         var claims = claimComments.Where(comment => comment.User?.Login == "github-actions[bot]")
             .Select(comment => (Comment: comment, Match: ClaimPattern().Match(comment.Body ?? "")))
             .Where(item => item.Match.Success && int.TryParse(item.Match.Groups[1].Value, out var pullNumber) && pullNumber > 0)
@@ -183,10 +184,11 @@ internal sealed partial class PullRequestGate
         if (!issue.Assignees.Any(user => user.Login != record.Author))
         {
             setOperation("read release assignment events");
-            var events = await ReadPagesAsync<Transition>($"{issuePath}/events?per_page=100");
-            var relevant = events.Where(item => item.Event is "assigned" or "unassigned" && item.Assignee?.Login == record.Author).ToList();
+            var events = await ReadEventsAsync(record.Repository, record.Number);
+            var relevant = events.Where(item => (item.Event == EventInfoState.Assigned || item.Event == EventInfoState.Unassigned) &&
+                                                item.Assignee?.Login == record.Author).ToList();
 
-            if (relevant.Any(item => item.CreatedAt is null))
+            if (relevant.Any(item => item.CreatedAt == default))
             {
                 throw new InvalidOperationException("Invalid assignment history.");
             }

@@ -1,9 +1,9 @@
 using System.Text.Json;
-using Laravel.Tests.TestSupport;
+using LaraSharp.Tools.Tests.TestSupport;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
-namespace Laravel.Tests;
+namespace LaraSharp.Tools.Tests;
 
 [Collection("GitHub tool")]
 public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
@@ -231,7 +231,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             {
                 if (!page) context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=2>; rel=\"next\"";
                 var sha = page ? unmatched : Sha;
-                json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha } } });
+                json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha } }, files = Array.Empty<object>() });
             }
             else if (request.Path.Contains(unmatched, StringComparison.Ordinal)) json = "[]";
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))

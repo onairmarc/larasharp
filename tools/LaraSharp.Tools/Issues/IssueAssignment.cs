@@ -1,14 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using LaraSharp.Tools.GitHub;
 using Microsoft.Extensions.Logging;
 using Octokit;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.Issues;
 
-internal sealed partial class IssueAssignment(ToolSettings settings, GitHubClient client, ILogger<IssueAssignment> logger)
+internal sealed partial class IssueAssignment(
+    ToolSettings settings, GitHubClient client, GitHubOriginHandler originHandler, ILogger<IssueAssignment> logger)
 {
-    private const string Accept = "application/vnd.github+json";
     private const string HelpWanted = "help wanted";
     private const string Claimed = "claimed";
 
@@ -40,12 +41,11 @@ internal sealed partial class IssueAssignment(ToolSettings settings, GitHubClien
 
         try
         {
-            GitHubIssue issue;
+            Issue issue;
 
             try
             {
-                issue = (await client.Connection.Get<GitHubIssue>(
-                    ApiUrls.Issue(settings.Owner, settings.Repository, number), new Dictionary<string, string>(), Accept, CancellationToken.None)).Body;
+                issue = await client.Issue.Get(settings.Owner, settings.Repository, number);
             }
             catch (NotFoundException)
             {
@@ -54,16 +54,16 @@ internal sealed partial class IssueAssignment(ToolSettings settings, GitHubClien
                 return;
             }
 
-            if (issue is null || issue.Assignees.Count == 0)
+            if (issue?.Assignees is not { Count: > 0 })
             {
                 return;
             }
 
-            var hasClaimed = issue.Labels.Any(label => label.Name == Claimed);
+            var hasClaimed = issue.Labels?.Any(label => label.Name == Claimed) == true;
             operation = "read claims";
             var claims = await ReadClaimsAsync(number);
 
-            if (issue.Labels.Any(label => label.Name == HelpWanted))
+            if (issue.Labels?.Any(label => label.Name == HelpWanted) == true)
             {
                 operation = "remove help wanted label";
                 await RemoveLabelAsync(number, HelpWanted);
@@ -97,76 +97,29 @@ internal sealed partial class IssueAssignment(ToolSettings settings, GitHubClien
 
     private async Task<List<string>> ReadClaimsAsync(int number)
     {
-        var path = $"repos/{Uri.EscapeDataString(settings.Owner)}/{Uri.EscapeDataString(settings.Repository)}/issues/{number}/comments?per_page=100";
-        Uri? next = new(settings.ApiBaseUri, path);
-        var visited = new HashSet<Uri>();
+        using var scope = originHandler.TrackPages();
+        var comments = await client.Issue.Comment.GetAllForIssue(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
         var claims = new List<string>();
-
-        while (next is not null)
+        foreach (var comment in comments)
         {
-            ValidatePage(next, visited);
-            var response = await client.Connection.Get<GitHubComment[]>(next, new Dictionary<string, string>(), Accept, CancellationToken.None);
-
-            foreach (var comment in response.Body)
+            if (comment.User?.Login != "github-actions[bot]")
             {
-                if (comment.User?.Login != "github-actions[bot]")
-                {
-                    continue;
-                }
-
-                var match = ClaimMarker().Match(comment.Body ?? "");
-
-                if (match.Success && match.Groups[1].Value.Any(digit => digit != '0'))
-                {
-                    claims.Add(match.Groups[2].Value);
-                }
+                continue;
             }
 
-            next = NextPage(next, response.HttpResponse.Headers);
+            var match = ClaimMarker().Match(comment.Body ?? "");
+
+            if (match.Success && match.Groups[1].Value.Any(digit => digit != '0'))
+            {
+                claims.Add(match.Groups[2].Value);
+            }
         }
 
         return claims;
     }
 
-    private void ValidatePage(Uri page, HashSet<Uri> visited)
-    {
-        if (!page.IsAbsoluteUri)
-        {
-            throw new InvalidOperationException("Invalid GitHub pagination target.");
-        }
-
-        var sameHost = string.Equals(page.IdnHost, settings.ApiBaseUri.IdnHost, StringComparison.OrdinalIgnoreCase);
-        var sameOrigin = page.Scheme == settings.ApiBaseUri.Scheme && sameHost && page.Port == settings.ApiBaseUri.Port;
-
-        if (!sameOrigin || !string.IsNullOrEmpty(page.UserInfo) || !visited.Add(page))
-        {
-            throw new InvalidOperationException("Invalid GitHub pagination target.");
-        }
-    }
-
-    private static Uri? NextPage(Uri current, IReadOnlyDictionary<string, string> headers)
-    {
-        if (!headers.TryGetValue("Link", out var links))
-        {
-            return null;
-        }
-
-        foreach (Match match in LinkHeader().Matches(links))
-        {
-            if (match.Groups[2].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("next", StringComparer.Ordinal))
-            {
-                return new Uri(current, match.Groups[1].Value);
-            }
-        }
-
-        return null;
-    }
-
     [GeneratedRegex(@"^<!-- pr-gate:claim pr=([0-9]+) author=([A-Za-z0-9-]+) -->(?:\r?\n|$)", RegexOptions.CultureInvariant)]
     private static partial Regex ClaimMarker();
-
-    [GeneratedRegex("<([^>]*)>\\s*;\\s*rel\\s*=\\s*\"?([^\",;]+)\"?", RegexOptions.CultureInvariant)]
-    private static partial Regex LinkHeader();
 
     private sealed class AssignmentEvent
     {
@@ -183,10 +136,4 @@ internal sealed partial class IssueAssignment(ToolSettings settings, GitHubClien
         public int Number { get; set; }
     }
 
-    private sealed class GitHubComment
-    {
-
-        public GitHubUser? User { get; set; }
-        public string? Body { get; set; }
-    }
 }

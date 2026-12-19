@@ -1,6 +1,6 @@
 using Octokit;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate
 {
@@ -25,12 +25,12 @@ internal sealed partial class PullRequestGate
         {
             if (change.Kind == ReleaseKind.RemoveClaimed)
             {
-                labels.RemoveAll(label => label.Name == "claimed");
+                labels.RemoveAll(label => label == "claimed");
             }
 
-            if (change.Kind == ReleaseKind.AddHelpWanted && labels.All(label => label.Name != "help wanted"))
+            if (change.Kind == ReleaseKind.AddHelpWanted && !labels.Contains("help wanted"))
             {
-                labels.Add(new GitHubLabel { Name = "help wanted" });
+                labels.Add("help wanted");
             }
 
             if (change.Kind == ReleaseKind.RemoveAssignee)
@@ -39,13 +39,13 @@ internal sealed partial class PullRequestGate
             }
         }
 
-        var projected = new Issue { State = issue.State, PullRequest = issue.PullRequest, Labels = labels, Assignees = assignees, Milestone = issue.Milestone };
+        var projected = issue with { Labels = labels, Assignees = assignees };
         var remaining = comments.Where(comment => !changes.Any(change => change.Kind == ReleaseKind.DeleteClaim && change.CommentId == comment.Id)).ToList();
 
         return decision with { Issue = projected, Comments = remaining };
     }
 
-    private async Task<ClaimPlan?> CollectClaimAsync(Pull pull, ApprovalDecision? decision, ClaimRecord? record,
+    private async Task<ClaimPlan?> CollectClaimAsync(PullRequest pull, ApprovalDecision? decision, ClaimRecord? record,
         int number, Action<string> setOperation)
     {
         if (decision?.Approved is not { } target || decision.Issue is not { } issue || decision.Comments is not { } comments)
@@ -114,13 +114,13 @@ internal sealed partial class PullRequestGate
             await github.Issue.Assignee.AddAssignees(settings.Owner, target.Repository, target.Number, new AssigneesUpdate([author]));
         }
 
-        if (!plan.Issue.Labels!.Any(label => label.Name == "claimed"))
+        if (!plan.Issue.Labels.Contains("claimed"))
         {
             setOperation("add claimed issue label");
             await github.Issue.Labels.AddToIssue(settings.Owner, target.Repository, target.Number, ["claimed"]);
         }
 
-        if (plan.Issue.Labels!.Any(label => label.Name == "help wanted"))
+        if (plan.Issue.Labels.Contains("help wanted"))
         {
             setOperation("remove help wanted label");
 
@@ -140,5 +140,5 @@ internal sealed partial class PullRequestGate
         }
     }
 
-    private sealed record ClaimPlan(ClosingIssue Target, Issue Issue, bool HasRecord, bool HasClaim, bool LabelExists, bool PullHasLabel);
+    private sealed record ClaimPlan(ClosingIssue Target, IssueSnapshot Issue, bool HasRecord, bool HasClaim, bool LabelExists, bool PullHasLabel);
 }

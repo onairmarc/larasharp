@@ -1,16 +1,16 @@
 using System.Text.Json;
+using LaraSharp.Tools.GitHub;
 using Microsoft.Extensions.Logging;
 using Octokit;
+using CommentAuthorAssociation = Octokit.GraphQL.Model.CommentAuthorAssociation;
+using Comment = Octokit.IssueComment;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate(
-    ToolSettings settings, GitHubClient github, ClosingIssueReader closingIssues, ILogger<PullRequestGate> logger)
+    ToolSettings settings, GitHubClient github, ClosingIssueReader closingIssues, GitHubOriginHandler originHandler, ILogger<PullRequestGate> logger)
 {
-    private const string Accept = "application/vnd.github+json";
     private const string Marker = "<!-- pr-gate:closed -->";
-    private string RepositoryPath
-        => $"repos/{Uri.EscapeDataString(settings.Owner)}/{Uri.EscapeDataString(settings.Repository)}";
 
     public async Task RunAsync()
     {
@@ -51,18 +51,19 @@ internal sealed partial class PullRequestGate(
 
         async Task ProcessAsync()
         {
-            Pull? pull;
+            PullRequest? pull;
 
             try
             {
-                pull = await GetAsync<Pull>($"{RepositoryPath}/pulls/{number}");
+                pull = await github.PullRequest.Get(settings.Owner, settings.Repository, number);
             }
             catch (NotFoundException)
             {
                 return;
             }
 
-            if (pull?.User?.Login is null || pull.Base?.Ref is null || pull.State is not ("open" or "closed"))
+            if (pull?.User?.Login is null || pull.Base?.Ref is null ||
+                (pull.State != ItemState.Open && pull.State != ItemState.Closed))
             {
                 throw new InvalidOperationException("Invalid pull request response.");
             }
@@ -77,12 +78,14 @@ internal sealed partial class PullRequestGate(
         }
     }
 
-    private async Task PlanAndApplyAsync(Pull pull, PullEvent pullEvent, int number, ReleaseSnapshot? release, Action<string> setOperation)
+    private async Task PlanAndApplyAsync(PullRequest pull, PullEvent pullEvent, int number, ReleaseSnapshot? release, Action<string> setOperation)
     {
         var user = pull.User ?? throw new InvalidOperationException("Invalid pull request response.");
-        var state = pull.State ?? throw new InvalidOperationException("Invalid pull request response.");
+        var state = pull.State == ItemState.Open ? "open" : "closed";
         var baseRef = pull.Base?.Ref ?? throw new InvalidOperationException("Invalid pull request response.");
-        var bypass = user.Type == "Bot" || pull.AuthorAssociation is "OWNER" or "MEMBER" or "COLLABORATOR";
+        setOperation("read author association");
+        var association = await closingIssues.ReadPullAuthorAssociationAsync(number);
+        var bypass = user.Type == AccountType.Bot || association is CommentAuthorAssociation.Owner or CommentAuthorAssociation.Member or CommentAuthorAssociation.Collaborator;
         var plan = bypass
             ? await PlanBypassAsync(pull, release, number, setOperation)
             : await PlanGateAsync(pull, pullEvent, number, setOperation);
@@ -114,20 +117,20 @@ internal sealed partial class PullRequestGate(
         await ApplyMilestoneAsync(milestone, number, setOperation);
     }
 
-    private async Task<GatePlan> PlanBypassAsync(Pull pull, ReleaseSnapshot? release, int number, Action<string> setOperation)
+    private async Task<GatePlan> PlanBypassAsync(PullRequest pull, ReleaseSnapshot? release, int number, Action<string> setOperation)
     {
-        if (pull.Base?.Ref != "main" || pull.State != "open") return new GatePlan(GateAction.None);
+        if (pull.Base?.Ref != "main" || pull.State != ItemState.Open) return new GatePlan(GateAction.None);
         setOperation("read linked issues");
         var links = release?.Links ?? await closingIssues.ReadAsync(number, CancellationToken.None);
         var (approved, denial, issue, comments) = await CheckLinkedIssuesAsync(links, number, pull.User!.Login!);
         return new GatePlan(GateAction.None, Approval: new ApprovalDecision(approved, denial, links, issue, comments));
     }
 
-    private async Task<GatePlan> PlanGateAsync(Pull pull, PullEvent pullEvent, int number, Action<string> setOperation)
+    private async Task<GatePlan> PlanGateAsync(PullRequest pull, PullEvent pullEvent, int number, Action<string> setOperation)
     {
         var author = pull.User?.Login ?? throw new InvalidOperationException("Invalid pull request response.");
         var baseRef = pull.Base?.Ref ?? throw new InvalidOperationException("Invalid pull request response.");
-        var closed = pull.State == "closed";
+        var closed = pull.State == ItemState.Closed;
 
         if (closed && !await CanReopenAsync(pullEvent, baseRef, number, setOperation))
         {
@@ -140,8 +143,11 @@ internal sealed partial class PullRequestGate(
         if (baseRef == "main")
         {
             setOperation("read changed files");
-            var files = await ReadPagesAsync<ChangedFile>($"{RepositoryPath}/pulls/{number}/files?per_page=100");
-            exempt = files.Count > 0 && files.All(IsExemptChange);
+            using (originHandler.TrackPages())
+            {
+                var files = await github.PullRequest.Files(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
+                exempt = files.Count > 0 && files.All(IsExemptChange);
+            }
             setOperation("read linked issues");
             decision = await FindApprovalAsync(number, author, pullEvent, exempt);
         }
@@ -168,7 +174,8 @@ internal sealed partial class PullRequestGate(
         setOperation("read gate history");
         var (comments, events) = await ReadHistoryAsync(number);
         var body = CloseComment(pull, decision?.Denial);
-        var latest = events.Where(item => item.Event is "closed" or "reopened").Select(item => item.CreatedAt).Max();
+        var latest = events.Where(item => item.Event == EventInfoState.Closed || item.Event == EventInfoState.Reopened)
+            .Select(item => (DateTimeOffset?)item.CreatedAt).Max();
         var reusable = comments.Any(comment => IsReusable(comment, body, latest));
 
         return new GatePlan(GateAction.Close, reusable ? null : body, decision);
@@ -211,15 +218,15 @@ internal sealed partial class PullRequestGate(
         => path is not null &&
            (path.StartsWith("docs/", StringComparison.Ordinal) || path.StartsWith("lang/", StringComparison.Ordinal));
 
-    private static bool IsExemptChange(ChangedFile file)
-        => IsExempt(file.Filename) &&
-           (string.IsNullOrEmpty(file.PreviousFilename) || IsExempt(file.PreviousFilename));
+    private static bool IsExemptChange(PullRequestFile file)
+        => IsExempt(file.FileName) &&
+           (string.IsNullOrEmpty(file.PreviousFileName) || IsExempt(file.PreviousFileName));
 
     private static bool IsReusable(Comment comment, string body, DateTimeOffset? latest)
         => comment.User?.Login == "github-actions[bot]" && comment.Body == body &&
-           comment.CreatedAt is not null && (latest is null || comment.CreatedAt > latest);
+           comment.CreatedAt != default && (latest is null || comment.CreatedAt > latest);
 
-    private string CloseComment(Pull pull, string? denial)
+    private string CloseComment(PullRequest pull, string? denial)
     {
         var link = $"[README.md#contributing](https://github.com/{settings.Owner}/{settings.Repository}/blob/main/README.md#contributing)";
         var prefix = $"Thanks for the PR, @{pull.User!.Login}! ";
@@ -243,7 +250,7 @@ internal sealed partial class PullRequestGate(
     private enum GateAction { None, Close, Reopen }
 
     private sealed record ApprovalDecision(ClosingIssue? Approved, string? Denial, IReadOnlyList<ClosingIssue>? Links = null,
-        Issue? Issue = null, List<Comment>? Comments = null);
+        IssueSnapshot? Issue = null, List<Comment>? Comments = null);
 
     private sealed record GatePlan(GateAction Action, string? Comment = null, ApprovalDecision? Approval = null);
 }

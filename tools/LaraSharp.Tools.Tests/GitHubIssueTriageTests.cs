@@ -1,9 +1,9 @@
 using System.Text.Json;
-using Laravel.Tests.TestSupport;
+using LaraSharp.Tools.Tests.TestSupport;
 using Microsoft.AspNetCore.Http;
 using Xunit;
 
-namespace Laravel.Tests;
+namespace LaraSharp.Tools.Tests;
 
 [Collection("GitHub tool")]
 public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
@@ -56,10 +56,22 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.True(result.ExitCode == 0, result.Output);
         var requests = server.Requests.ToArray();
-        Assert.Equal(6, requests.Length);
+        Assert.Equal(7, requests.Length);
         Assert.All(requests, request => Assert.Contains("test-secret", request.Authorization));
         Assert.Equal(new[] { "os: linux", "os: mac", "os: windows", "needs triage" },
-            requests.Where(request => request.Method == "POST").Select(request => JsonDocument.Parse(request.Body).RootElement[0].GetString()));
+            requests.Where(request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal))
+                .Select(request => JsonDocument.Parse(request.Body).RootElement[0].GetString()));
+    }
+
+    [Fact]
+    public async Task Triage_StaleTrustedEvent_UsesLiveAssociation()
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(RespondAsync);
+        var issueEvent = """{"action":"opened","issue":{"number":42,"author_association":"OWNER"}}""";
+        var result = await tool.ExecuteAsync(issueEvent, server.Address, TestContext.Current.CancellationToken);
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(server.Requests, request => request.Path.EndsWith("/labels", StringComparison.Ordinal) &&
+            request.Method == "POST" && request.Body.Contains("needs triage", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -81,10 +93,10 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             {
                 await JsonAsync(context, $$"""{"permission":"{{permission}}"}""");
             }
-        });
+        }, association);
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.DoesNotContain(server.Requests, request => request.Method == "POST");
+        Assert.DoesNotContain(server.Requests, request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -107,7 +119,28 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.Equal(failure == "issue" ? 0 : 1, result.ExitCode);
-        Assert.Equal(failure == "write" ? 1 : 0, server.Requests.Count(request => request.Method == "POST"));
+        Assert.Equal(failure == "write" ? 1 : 0,
+            server.Requests.Count(request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)));
+        Assert.DoesNotContain("test-secret", result.Output);
+    }
+
+    [Theory]
+    [InlineData("""{"data":{"repository":{"issue":{}}}}""")]
+    [InlineData("""{"errors":[{"message":"failure"}],"data":null}""")]
+    public async Task Triage_AuthorAssociationReadFails_DoesNotWrite(string graph)
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
+            {
+                await JsonAsync(context, graph);
+                return;
+            }
+            await RespondAsync(context, request);
+        }, handleAuthorAssociation: false);
+        var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain(server.Requests, request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal));
         Assert.DoesNotContain("test-secret", result.Output);
     }
 
@@ -201,7 +234,7 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Single(server.Requests, request => request.Method == "POST");
+        Assert.Single(server.Requests, request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal));
         Assert.Empty(other.Requests);
         Assert.DoesNotContain("test-secret", result.Output);
     }
@@ -212,7 +245,17 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(RespondAsync);
         var result = await tool.ExecuteAsync(Opened, new Uri(server.Address, "enterprise/api/v3/"), TestContext.Current.CancellationToken);
         Assert.True(result.ExitCode == 0, result.Output);
-        Assert.All(server.Requests, request => Assert.StartsWith("/enterprise/api/v3/", request.Path));
+        Assert.All(server.Requests, request =>
+        {
+            if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
+            {
+                Assert.Equal("/enterprise/api/graphql", request.Path);
+            }
+            else
+            {
+                Assert.StartsWith("/enterprise/api/v3/", request.Path);
+            }
+        });
     }
 
     private static Task RespondAsync(HttpContext context, GitHubRequest request)

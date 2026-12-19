@@ -10,11 +10,13 @@ GitHub Actions policy must allow `pull_request_target` for the pull request poli
 
 Set `GITHUB_REPOSITORY` to `owner/repository` and `GITHUB_TOKEN` to a nonempty token. Commands other than `release-sync` also require `GITHUB_EVENT_PATH` to point to a
 readable GitHub event JSON file. Optionally set `GITHUB_API_URL` to an absolute HTTP or HTTPS API address; it defaults to `https://api.github.com`. The enterprise path
-prefix is preserved.
+prefix is preserved for REST requests. For a GitHub Enterprise Server REST path ending in `/api/v3/`, GraphQL uses the corresponding `/api/graphql` endpoint.
 
 The triage command handles opened issues. It reads the current issue and author permission before adding platform labels in form order, followed by `needs triage`
 for authors who do not qualify for the upstream bypass. An issue that no longer exists is ignored. Failed reads or writes stop the command; inspect the issue's current
 labels before retrying because earlier writes may have succeeded.
+
+Triage and pull request policy read the current author association through Octokit GraphQL before deciding whether the author qualifies for a trusted-author bypass.
 
 The assignment command handles `assigned` issue events with an issue number. It reads the current issue and claim comments before changing labels. When the issue has an
 assignee, it removes `help wanted`. It removes `claimed` only if recorded claims exist and none of their authors are currently assigned. It keeps
@@ -52,12 +54,13 @@ Unmatched release-note commits cause a nonzero exit after matching writes succee
 milestones and rerun after correcting the failure; the command reads live state and skips PRs already assigned to the target milestone.
 
 Issue writes need issues write permission; pull request policy writes need pull-requests write permission. The workflows grant these permissions to their respective
-jobs. Treat the token and event file as sensitive. The owned Octokit transport rejects requests and redirects to a different scheme, host, or port before sending
-credentials, and limits redirects to three hops. Logs omit tokens and event bodies.
+jobs. Treat the token and event file as sensitive. The origin guard rejects requests and redirects to a different scheme, host, or port before sending credentials.
+REST and GraphQL redirects are limited to three hops. Logs omit tokens and event bodies.
 Release synchronization needs repository metadata and pull request read access, plus issues write permission for milestone updates.
 
 The tool is a separate non-packable executable in `Laravel.sln`. The framework project does not reference it, and it is not included in framework binaries or packages. It
-uses an explicit Octokit connection rather than the default redirect adapter.
+uses Octokit's REST and GraphQL clients with an origin guard. JsonSchema.Net validates the safety-critical GraphQL page shape before Octokit consumes it, because Octokit's
+Boolean deserialization accepts numeric values.
 
 Build and run focused tests from the repository root:
 

@@ -3,8 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Octokit;
+using Comment = Octokit.IssueComment;
+using Transition = Octokit.IssueEvent;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate
 {
@@ -29,33 +31,34 @@ internal sealed partial class PullRequestGate
         }
     }
 
-    private async Task<(ClosingIssue? Approved, string? Denial, Issue? Issue, List<Comment>? Comments)> CheckLinkedIssuesAsync(
+    private async Task<(ClosingIssue? Approved, string? Denial, IssueSnapshot? Issue, List<Comment>? Comments)> CheckLinkedIssuesAsync(
         IReadOnlyList<ClosingIssue> links, int number, string author)
     {
         string? denial = null;
         ClosingIssue? approved = null;
-        Issue? approvedIssue = null;
+        IssueSnapshot? approvedIssue = null;
         List<Comment>? approvedComments = null;
 
         foreach (var link in links.Where(link => link.Owner == settings.Owner && link.Repository == settings.Repository))
         {
-            Issue? issue;
+            Octokit.Issue? response;
 
             try
             {
-                issue = await GetAsync<Issue>($"{RepositoryPath}/issues/{link.Number}");
+                response = await github.Issue.Get(settings.Owner, settings.Repository, link.Number);
             }
             catch (NotFoundException)
             {
                 continue;
             }
 
-            if (issue is null || issue.State is null || issue.Assignees is null || issue.Labels is null)
+            if (response is null || response.Assignees is null || response.Labels is null)
             {
                 throw new InvalidOperationException("Invalid issue response.");
             }
 
-            var comments = await ReadPagesAsync<Comment>($"{RepositoryPath}/issues/{link.Number}/comments?per_page=100");
+            var issue = new IssueSnapshot(response, response.Assignees.ToList(), response.Labels.Select(label => label.Name).ToList());
+            var comments = await ReadCommentsAsync(settings.Repository, link.Number);
 
             if (IsApproved(issue, comments, number, author))
             {
@@ -79,7 +82,7 @@ internal sealed partial class PullRequestGate
         return (approved, approved is null ? denial : null, approvedIssue, approvedComments);
     }
 
-    private static bool IsApproved(Issue issue, List<Comment> comments, int number, string author)
+    private static bool IsApproved(IssueSnapshot issue, List<Comment> comments, int number, string author)
     {
         var claims = comments.Where(comment => comment.User?.Login == "github-actions[bot]")
             .Select(comment => ClaimPattern().Match(comment.Body ?? ""))
@@ -92,21 +95,21 @@ internal sealed partial class PullRequestGate
         var assignees = issue.Assignees ?? throw new InvalidOperationException("Invalid issue response.");
         var labels = issue.Labels ?? throw new InvalidOperationException("Invalid issue response.");
         var assigned = assignees.Any(user => user.Login == author);
-        var hasLabel = labels.Any(label => label.Name == "help wanted");
-        var claimed = labels.Any(label => label.Name == "claimed");
+        var hasLabel = labels.Contains("help wanted");
+        var claimed = labels.Contains("claimed");
         var unassignedEligible = (hasLabel || claimed && ownClaim) && !foreignClaim;
 
-        return issue.State == "open" && issue.PullRequest is null &&
+        return issue.Source.State == ItemState.Open && issue.Source.PullRequest is null &&
                (assignees.Count > 0 ? assigned : unassignedEligible);
     }
 
     private async Task<(List<Comment>, List<Transition>)> ReadHistoryAsync(int number)
     {
-        var comments = await ReadPagesAsync<Comment>($"{RepositoryPath}/issues/{number}/comments?per_page=100");
-        var events = await ReadPagesAsync<Transition>($"{RepositoryPath}/issues/{number}/events?per_page=100");
+        var comments = await ReadCommentsAsync(settings.Repository, number);
+        var events = await ReadEventsAsync(settings.Repository, number);
 
-        if (events.Any(item => item.Event is "closed" or "reopened" && item.CreatedAt is null) ||
-            comments.Any(item => item.User?.Login == "github-actions[bot]" && item.Body?.Contains(Marker, StringComparison.Ordinal) == true && item.CreatedAt is null))
+        if (events.Any(item => (item.Event == EventInfoState.Closed || item.Event == EventInfoState.Reopened) && item.CreatedAt == default) ||
+            comments.Any(item => item.User?.Login == "github-actions[bot]" && item.Body?.Contains(Marker, StringComparison.Ordinal) == true && item.CreatedAt == default))
         {
             throw new InvalidOperationException("Invalid gate history.");
         }
@@ -116,60 +119,30 @@ internal sealed partial class PullRequestGate
 
     private static bool ClosedByGate(List<Comment> comments, List<Transition> events)
     {
-        var latest = events.Where(item => item.Event is "closed" or "reopened").OrderBy(item => item.CreatedAt).LastOrDefault();
+        var latest = events.Where(item => item.Event == EventInfoState.Closed || item.Event == EventInfoState.Reopened).OrderBy(item => item.CreatedAt).LastOrDefault();
 
-        if (latest?.Event != "closed" || latest.Actor?.Login != "github-actions[bot]")
+        if (latest is null || latest.Event != EventInfoState.Closed || latest.Actor?.Login != "github-actions[bot]")
         {
             return false;
         }
 
-        var reopen = events.Where(item => item.Event == "reopened").Select(item => item.CreatedAt).Max();
+        var reopen = events.Where(item => item.Event == EventInfoState.Reopened).Select(item => (DateTimeOffset?)item.CreatedAt).Max();
 
         return comments.Any(comment => comment.User?.Login == "github-actions[bot]" &&
                                        comment.Body?.Contains(Marker, StringComparison.Ordinal) == true &&
                                        comment.CreatedAt <= latest.CreatedAt && (reopen is null || comment.CreatedAt >= reopen));
     }
 
-    private async Task<T?> GetAsync<T>(string path)
-        => (await github.Connection.Get<T>(new Uri(path, UriKind.Relative), new Dictionary<string, string>(), Accept, CancellationToken.None)).Body;
-
-    private async Task<List<T>> ReadPagesAsync<T>(string path)
+    private async Task<List<Comment>> ReadCommentsAsync(string repository, int number)
     {
-        Uri? next = new(settings.ApiBaseUri, path);
-        var visited = new HashSet<Uri>();
-        var results = new List<T>();
+        using var scope = originHandler.TrackPages();
+        return (await github.Issue.Comment.GetAllForIssue(settings.Owner, repository, number, new ApiOptions { PageSize = 100 })).ToList();
+    }
 
-        while (next is not null)
-        {
-            var sameHost = string.Equals(next.IdnHost, settings.ApiBaseUri.IdnHost, StringComparison.OrdinalIgnoreCase);
-            var sameOrigin = next.Scheme == settings.ApiBaseUri.Scheme && sameHost && next.Port == settings.ApiBaseUri.Port;
-
-            if (!next.IsAbsoluteUri || !sameOrigin || !string.IsNullOrEmpty(next.UserInfo) || !visited.Add(next))
-            {
-                throw new InvalidOperationException("Invalid GitHub pagination target.");
-            }
-
-            var response = await github.Connection.Get<T[]>(next, new Dictionary<string, string>(), Accept, CancellationToken.None);
-            results.AddRange(response.Body ?? throw new InvalidOperationException("Invalid GitHub page."));
-            Uri? following = null;
-
-            if (response.HttpResponse.Headers.TryGetValue("Link", out var header))
-            {
-                foreach (Match match in LinkPattern().Matches(header))
-                {
-                    if (match.Groups[2].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains("next", StringComparer.Ordinal))
-                    {
-                        following = new Uri(next, match.Groups[1].Value);
-
-                        break;
-                    }
-                }
-            }
-
-            next = following;
-        }
-
-        return results;
+    private async Task<List<Transition>> ReadEventsAsync(string repository, int number)
+    {
+        using var scope = originHandler.TrackPages();
+        return (await github.Issue.Events.GetAllForIssue(settings.Owner, repository, number, new ApiOptions { PageSize = 100 })).ToList();
     }
 
     [GeneratedRegex(@"^<!-- pr-gate:claim pr=([0-9]+) author=([A-Za-z0-9-]+) -->(?:\r?\n|$)", RegexOptions.CultureInvariant)]
@@ -177,9 +150,6 @@ internal sealed partial class PullRequestGate
 
     [GeneratedRegex(@"^<!-- pr-gate:claim issue=([A-Za-z0-9_.-]+)#([0-9]+) author=([A-Za-z0-9-]+) -->(?:\r?\n|$)", RegexOptions.CultureInvariant)]
     private static partial Regex ClaimRecordPattern();
-
-    [GeneratedRegex("<([^>]*)>\\s*;\\s*rel\\s*=\\s*\"?([^\",;]+)\"?", RegexOptions.CultureInvariant)]
-    private static partial Regex LinkPattern();
 
     private sealed class PullEvent
     {
@@ -198,62 +168,12 @@ internal sealed partial class PullRequestGate
         [JsonPropertyName("body")] public JsonElement? Body { get; set; }
     }
 
-    private sealed class Pull
-    {
-        public string? State { get; set; }
-        public bool Merged { get; set; }
-        public GitHubUser? User { get; set; }
-        public string? AuthorAssociation { get; set; }
-        public PullBase? Base { get; set; }
-        public List<GitHubLabel>? Labels { get; set; }
-    }
-
-    private sealed class IssueMilestone
-    {
-        public int Number { get; set; }
-    }
-
-    private sealed class PullBase
-    {
-        public string? Ref { get; set; }
-    }
-
-    private sealed class ChangedFile
-    {
-        public string? Filename { get; set; }
-        public string? PreviousFilename { get; set; }
-    }
-
-    private sealed class Issue
-    {
-        public string? State { get; set; }
-        public object? PullRequest { get; set; }
-        public List<GitHubUser>? Assignees { get; set; }
-        public List<GitHubLabel>? Labels { get; set; }
-        public IssueMilestone? Milestone { get; set; }
-    }
-
-    private sealed class Comment
-    {
-        public long Id { get; set; }
-        public GitHubUser? User { get; set; }
-        public string? Body { get; set; }
-        public DateTimeOffset? CreatedAt { get; set; }
-    }
-
-    private sealed class Transition
-    {
-        public string? Event { get; set; }
-        public GitHubUser? Actor { get; set; }
-        public GitHubUser? Assignee { get; set; }
-        public GitHubUser? Assigner { get; set; }
-        public DateTimeOffset? CreatedAt { get; set; }
-    }
+    private sealed record IssueSnapshot(Octokit.Issue Source, List<User> Assignees, List<string> Labels);
 
     private sealed record ClaimRecord(string Repository, int Number, string Author, long CommentId);
 
     private sealed record IssueClaim(int PullRequestNumber, string Author, long CommentId);
 
-    private sealed record ReleaseSnapshot(ClaimRecord Record, IReadOnlyList<ClosingIssue> Links, Issue? Issue,
+    private sealed record ReleaseSnapshot(ClaimRecord Record, IReadOnlyList<ClosingIssue> Links, IssueSnapshot? Issue,
         List<IssueClaim> Claims, Transition? Assignment);
 }

@@ -1,28 +1,26 @@
+using LaraSharp.Tools.GitHub;
 using Microsoft.Extensions.Logging;
 using Octokit;
 
-namespace LaraSharp.Tools;
+namespace LaraSharp.Tools.ReleaseSync;
 
-internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient github, ILogger<ReleaseSync> logger)
+internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient github, GitHubOriginHandler originHandler, ILogger<ReleaseSync> logger)
 {
-    private const string Accept = "application/vnd.github+json";
-    private string RepositoryPath => $"repos/{Uri.EscapeDataString(settings.Owner)}/{Uri.EscapeDataString(settings.Repository)}";
-
     public async Task<bool> RunAsync(int releaseNumber, int milestoneNumber)
     {
         var operation = "read milestone";
         var resource = milestoneNumber;
         try
         {
-            var milestone = await GetAsync<MilestoneData>($"{RepositoryPath}/milestones/{milestoneNumber}");
-            if (milestone?.State != "open")
+            var milestone = await github.Issue.Milestone.Get(settings.Owner, settings.Repository, milestoneNumber);
+            if (milestone is null || milestone.State != ItemState.Open)
             {
                 throw new InvalidOperationException("Milestone is not open.");
             }
             operation = "read release pull request";
             resource = releaseNumber;
-            var release = await GetAsync<PullData>($"{RepositoryPath}/pulls/{releaseNumber}");
-            if (release?.State != "open" || release.Number != releaseNumber ||
+            var release = await github.PullRequest.Get(settings.Owner, settings.Repository, releaseNumber);
+            if (release is null || release.State != ItemState.Open || release.Number != releaseNumber ||
                 string.IsNullOrWhiteSpace(release.Base?.Sha) || string.IsNullOrWhiteSpace(release.Base.Ref))
             {
                 throw new InvalidOperationException("Invalid release pull request.");
@@ -37,7 +35,7 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
             var selected = await SelectAsync(release, candidates, number => resource = number);
             foreach (var pull in selected)
             {
-                if (pull.Milestone?.Number == milestoneNumber)
+                if (pull.Milestone == milestoneNumber)
                 {
                     continue;
                 }
@@ -59,10 +57,10 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         }
     }
 
-    private async Task<(SortedDictionary<int, PullData>, List<string>)> ReadCandidatesAsync(
+    private async Task<(SortedDictionary<int, CommitPullRequest>, List<string>)> ReadCandidatesAsync(
         List<string> hashes, HashSet<string> commits, string baseRef)
     {
-        var candidates = new SortedDictionary<int, PullData>();
+        var candidates = new SortedDictionary<int, CommitPullRequest>();
         var unmatched = new List<string>();
         foreach (var hash in hashes)
         {
@@ -70,7 +68,8 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
             {
                 throw new InvalidOperationException("Release commit is outside the comparison.");
             }
-            var pulls = await ReadPagesAsync<PullData>($"{RepositoryPath}/commits/{hash}/pulls?per_page=100");
+            using var scope = originHandler.TrackPages();
+            var pulls = await github.Repository.Commit.PullRequests(settings.Owner, settings.Repository, hash, new ApiOptions { PageSize = 100 });
             var matching = pulls.Where(pull => IsMatchingPull(pull, baseRef, commits)).ToList();
             if (matching.Count == 0)
             {
@@ -84,7 +83,7 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         return (candidates, unmatched);
     }
 
-    private static bool IsMatchingPull(PullData pull, string baseRef, HashSet<string> commits)
+    private static bool IsMatchingPull(CommitPullRequest pull, string baseRef, HashSet<string> commits)
     {
         if (pull.Number <= 0 || pull.MergedAt is null || pull.Base?.Ref != baseRef)
         {
@@ -93,16 +92,18 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         return pull.MergeCommitSha is not null && commits.Contains(pull.MergeCommitSha);
     }
 
-    private async Task<List<PullData>> SelectAsync(PullData release, SortedDictionary<int, PullData> candidates, Action<int> setResource)
+    private async Task<List<(int Number, int? Milestone)>> SelectAsync(
+        PullRequest release, SortedDictionary<int, CommitPullRequest> candidates, Action<int> setResource)
     {
-        var selected = new List<PullData> { release };
+        var selected = new List<(int Number, int? Milestone)> { (release.Number, release.Milestone?.Number) };
         foreach (var (number, pull) in candidates)
         {
             setResource(number);
-            var files = await ReadPagesAsync<FileData>($"{RepositoryPath}/pulls/{number}/files?per_page=100");
-            if (number != release.Number && files.Any(file => IsRuntime(file.Filename) || IsRuntime(file.PreviousFilename)))
+            using var scope = originHandler.TrackPages();
+            var files = await github.PullRequest.Files(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
+            if (number != release.Number && files.Any(file => IsRuntime(file.FileName) || IsRuntime(file.PreviousFileName)))
             {
-                selected.Add(pull);
+                selected.Add((pull.Number, pull.Milestone?.Number));
             }
         }
         return selected;
@@ -118,19 +119,4 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         return path.StartsWith("Laravel/", StringComparison.Ordinal) || path.StartsWith("Laravel.Generators/", StringComparison.Ordinal);
     }
 
-    private sealed class MilestoneData { public int Number { get; set; } public string? State { get; set; } }
-    private sealed class BranchData { public string? Ref { get; set; } public string? Sha { get; set; } }
-    private sealed class PullData
-    {
-        public int Number { get; set; }
-        public string? State { get; set; }
-        public string? Body { get; set; }
-        public BranchData? Base { get; set; }
-        public DateTimeOffset? MergedAt { get; set; }
-        public string? MergeCommitSha { get; set; }
-        public MilestoneData? Milestone { get; set; }
-    }
-    private sealed class FileData { public string? Filename { get; set; } public string? PreviousFilename { get; set; } }
-    private sealed class CommitData { public string? Sha { get; set; } }
-    private sealed class ComparisonData { public string? Status { get; set; } public CommitData[]? Commits { get; set; } }
 }
