@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using Laravel.Generators;
+using Laravel.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;

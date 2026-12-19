@@ -118,7 +118,8 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         {
             return false;
         }
-        return path.StartsWith("Laravel/", StringComparison.Ordinal) || path.StartsWith("Laravel.Generators/", StringComparison.Ordinal);
+        return path.StartsWith("Laravel/", StringComparison.Ordinal) || path.StartsWith("Laravel.Generators/", StringComparison.Ordinal) ||
+            path.StartsWith("Laravel.Analyzers/", StringComparison.Ordinal);
     }
 
 }

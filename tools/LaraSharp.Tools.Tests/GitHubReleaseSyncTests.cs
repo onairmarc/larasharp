@@ -67,6 +67,8 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
     [InlineData("docs/readme.md", "Laravel/Old.cs", true)]
     [InlineData("Laravel/New.cs", "docs/readme.md", true)]
     [InlineData("Laravel.Generators/Generator.cs", "", true)]
+    [InlineData("Laravel.Analyzers/LinqQuerySyntaxAnalyzer.cs", "", true)]
+    [InlineData("Laravel.Analyzers/README.md", "", false)]
     [InlineData("Laravel/Tests/Helper.cs", "", false)]
     [InlineData("Laravel/FooTests.cs", "", false)]
     [InlineData("Laravel/README.md", "", false)]
