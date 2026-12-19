@@ -19,9 +19,9 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, Cl
             await using var stream = File.OpenRead(settings.EventPath);
             issueEvent = await JsonSerializer.DeserializeAsync<IssueEvent>(stream);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to read the issue event.");
+            logger.LogError("[LaraSharp.Tools] Failed to read the issue event. Failure type: {FailureType}.", exception.GetType().Name);
 
             throw;
         }

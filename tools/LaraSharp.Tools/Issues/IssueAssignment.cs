@@ -22,9 +22,9 @@ internal sealed partial class IssueAssignment(
             await using var stream = File.OpenRead(settings.EventPath);
             issueEvent = await JsonSerializer.DeserializeAsync<AssignmentEvent>(stream);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to read the issue event.");
+            logger.LogError("[LaraSharp.Tools] Failed to read the issue event. Failure type: {FailureType}.", exception.GetType().Name);
 
             throw;
         }
@@ -75,9 +75,10 @@ internal sealed partial class IssueAssignment(
                 await RemoveLabelAsync(number, Claimed);
             }
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for issue {IssueNumber}.", operation, number);
+            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for issue {IssueNumber}. Failure type: {FailureType}; HTTP status: {HttpStatus}.",
+                operation, number, exception.GetType().Name, FailureDetails.HttpStatus(exception));
 
             throw;
         }

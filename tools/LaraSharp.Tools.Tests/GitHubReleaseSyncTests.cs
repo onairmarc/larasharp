@@ -23,8 +23,10 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         Assert.Empty(server.Requests);
     }
 
-    [Fact]
-    public async Task ValidRelease_UpdatesReleaseThenRuntimePull()
+    [Theory]
+    [InlineData("v1")]
+    [InlineData("release/v1")]
+    public async Task ValidRelease_UpdatesReleaseThenRuntimePull(string baseRef)
     {
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
@@ -36,7 +38,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 json = JsonSerializer.Serialize(new
                 {
                     number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                    body = $"https://github.com/owner/repo/compare/{baseRef}...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
                 });
             }
             else if (request.Path.Contains("/compare/", StringComparison.Ordinal))
@@ -55,6 +57,8 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         var result = await tool.ExecuteAsync("{}", server.Address, TestContext.Current.CancellationToken,
             command: "release-sync", arguments: ["42", "7"]);
         Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(server.Requests, request => request.Path.Contains($"/compare/{baseRef}...", StringComparison.Ordinal) ||
+            request.Path.Contains($"/compare/{Uri.EscapeDataString(baseRef)}...", StringComparison.Ordinal));
         Assert.Equal(new[] { "/repos/owner/repo/issues/42", "/repos/owner/repo/issues/3" },
             server.Requests.Where(request => request.Method == "PATCH").Select(request => request.Path));
     }
@@ -65,6 +69,9 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
     [InlineData("Laravel.Generators/Generator.cs", "", true)]
     [InlineData("Laravel/Tests/Helper.cs", "", false)]
     [InlineData("Laravel/FooTests.cs", "", false)]
+    [InlineData("Laravel/README.md", "", false)]
+    [InlineData("Laravel.Generators/docs/guide.txt", "", false)]
+    [InlineData("Laravel.Generators/README.md", "Laravel/Runtime.cs", true)]
     [InlineData("docs/readme.md", "tools/tool.cs", false)]
     public async Task ChangedPaths_SelectRuntimeIncludingRenames(string filename, string previous, bool selected)
     {

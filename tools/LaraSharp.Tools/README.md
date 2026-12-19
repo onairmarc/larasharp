@@ -38,7 +38,8 @@ bot markers on the PR and issue, assigns the author when needed, and updates `cl
 later writes. Earlier writes remain in place, and a retry reads the live state again.
 
 The contribution gate closes untrusted PRs that target a branch other than `main` or lack an approved linked issue. Changes limited to `docs/` or `lang/` are exempt from
-the linked-issue requirement, including both paths of a rename. A body edit can reopen a gate-closed PR when it qualifies. Bot gate comments carry
+the linked-issue requirement only when the fetched file count matches the live PR count, including both paths of a rename. A body edit can reopen a gate-closed PR when
+it qualifies. Bot gate comments carry
 `<!-- pr-gate:closed -->`; before closing, the tool reuses a matching comment only when it follows the latest close or reopen event. Equal timestamps do not qualify. This
 avoids duplicate comments when a close fails and the command is retried.
 
@@ -50,7 +51,7 @@ Run `release-sync <pr-number> <milestone-number>` with positive numbers to assig
 notes must contain a same-repository comparison link and full commit SHA links. The comparison base must be an ancestor of the release PR's base commit. The command reads
 all pages before writing; a read failure leaves milestones unchanged.
 
-Runtime paths begin with `Laravel/` or `Laravel.Generators/`, excluding test directories and files ending in `Tests.cs`. Both current and previous paths count for a
+Runtime paths begin with `Laravel/` or `Laravel.Generators/`, excluding documentation directories, Markdown files, test directories, and files ending in `Tests.cs`. Both current and previous paths count for a
 rename. Changes limited to documentation, examples, tests, tools, or CI are excluded. The command sets the release PR first, then distinct matching runtime PRs in numeric
 order. It replaces a different milestone on selected PRs and leaves other issues and PRs unchanged.
 

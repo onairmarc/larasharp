@@ -7,7 +7,7 @@ internal sealed partial class ReleaseSync
     private (string Base, List<string> Hashes) ParseNotes(string body)
     {
         var prefix = Regex.Escape($"https://github.com/{settings.Owner}/{settings.Repository}/");
-        var comparison = Regex.Match(body, prefix + @"compare/([^/\s)]+?)\.\.\.([^/\s)]+)", RegexOptions.CultureInvariant);
+        var comparison = Regex.Match(body, prefix + @"compare/([^\s)]+?)\.\.\.([^/\s)]+)", RegexOptions.CultureInvariant);
         if (!comparison.Success)
         {
             throw new InvalidOperationException("Missing repository comparison.");

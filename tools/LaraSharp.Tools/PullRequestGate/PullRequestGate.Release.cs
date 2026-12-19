@@ -83,7 +83,7 @@ internal sealed partial class PullRequestGate
         }
     }
 
-    private async Task ApplyReleaseAsync(List<ReleaseChange> changes, ReleaseSnapshot? snapshot, Action<string> setOperation)
+    private async Task ApplyReleaseAsync(List<ReleaseChange> changes, ReleaseSnapshot? snapshot, int number, Action<string> setOperation)
     {
         if (snapshot is null)
         {
@@ -94,6 +94,18 @@ internal sealed partial class PullRequestGate
 
         foreach (var change in changes)
         {
+            if (change.Kind == ReleaseKind.DeleteRecord)
+            {
+                setOperation("remove claimed pull request label");
+                try
+                {
+                    await github.Issue.Labels.RemoveFromIssue(settings.Owner, settings.Repository, number, "claimed");
+                }
+                catch (NotFoundException)
+                {
+                }
+            }
+
             setOperation(change.Kind switch
             {
                 ReleaseKind.DeleteClaim => "delete issue claim",

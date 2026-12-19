@@ -43,9 +43,9 @@ try
 {
     settings = ToolSettings.FromEnvironment(!releaseCommand);
 }
-catch (Exception)
+catch (Exception exception)
 {
-    logger.LogError("[LaraSharp.Tools] Invalid GitHub configuration.");
+    logger.LogError("[LaraSharp.Tools] Invalid GitHub configuration. Failure type: {FailureType}.", exception.GetType().Name);
 
     return 1;
 }

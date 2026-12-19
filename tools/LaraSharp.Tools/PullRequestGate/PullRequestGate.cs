@@ -71,6 +71,8 @@ internal sealed partial class PullRequestGate(
 
             if (pull.Merged)
             {
+                var mergedRelease = await CollectReleaseAsync(number, value => operation = value);
+                await ApplyReleaseAsync(PlanRelease(mergedRelease, "closed", pull.Base.Ref, null, number), mergedRelease, number, value => operation = value);
                 return;
             }
 
@@ -105,15 +107,19 @@ internal sealed partial class PullRequestGate(
         var claimDecision = ProjectReleasedIssue(plan.Approval, release, before.Count > 0 ? before : after);
         var claim = afterState == "open" && baseRef == "main"
             ? await CollectClaimAsync(pull, claimDecision, claimRecord, number, setOperation) : null;
+        if (claim is not null && (before.Count > 0 || after.Count > 0))
+        {
+            claim = claim with { PullHasLabel = false };
+        }
         MilestonePlan? milestone = null;
         if (afterState == "open" && baseRef == "main")
         {
             var milestoneRelease = claimRecord is null ? null : release;
             milestone = await CollectMilestoneAsync(claim, milestoneRelease, number, setOperation);
         }
-        await ApplyReleaseAsync(before, release, setOperation);
+        await ApplyReleaseAsync(before, release, number, setOperation);
         await ApplyGateAsync(plan, number, setOperation);
-        await ApplyReleaseAsync(after, release, setOperation);
+        await ApplyReleaseAsync(after, release, number, setOperation);
         await ApplyClaimAsync(claim, number, user.Login!, setOperation);
         await ApplyMilestoneAsync(milestone, number, setOperation);
     }
@@ -147,7 +153,7 @@ internal sealed partial class PullRequestGate(
             using (originHandler.TrackPages())
             {
                 var files = await github.PullRequest.Files(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
-                exempt = files.Count > 0 && files.All(IsExemptChange);
+                exempt = files.Count > 0 && files.Count == pull.ChangedFiles && files.All(IsExemptChange);
             }
             setOperation("read linked issues");
             decision = await FindApprovalAsync(number, author, pullEvent, exempt);

@@ -112,7 +112,8 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
 
     private static bool IsRuntime(string? path)
     {
-        if (string.IsNullOrEmpty(path) || path.EndsWith("Tests.cs", StringComparison.Ordinal) ||
+        if (string.IsNullOrEmpty(path) || path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+            path.Contains("/docs/", StringComparison.OrdinalIgnoreCase) || path.EndsWith("Tests.cs", StringComparison.Ordinal) ||
             path.Contains("/tests/", StringComparison.OrdinalIgnoreCase) || path.Contains(".Tests/", StringComparison.OrdinalIgnoreCase))
         {
             return false;

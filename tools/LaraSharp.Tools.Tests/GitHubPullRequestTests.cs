@@ -9,8 +9,53 @@ namespace LaraSharp.Tools.Tests;
 public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
 {
     private const string Event = """{"action":"synchronize","pull_request":{"number":42}}""";
-    private const string Pull = """{"number":42,"state":"open","merged":false,"user":{"login":"alice","type":"User"},"author_association":"NONE","base":{"ref":"main"}}""";
+    private const string Pull = """{"number":42,"state":"open","merged":false,"changed_files":1,"user":{"login":"alice","type":"User"},"author_association":"NONE","base":{"ref":"main"}}""";
     private const string Graph = """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}},"node":{"__typename":"PullRequest","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""";
+
+    [Fact]
+    public async Task MergedPull_ReleasesClaimWithoutRunningGate()
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull.Replace("\"merged\":false", "\"merged\":true,\"merged_at\":\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal)
+                : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
+                : request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph
+                : request.Path.EndsWith("/issues/7", StringComparison.Ordinal) ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
+                    ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]"""
+                : request.Path.EndsWith("/issues/7/events", StringComparison.Ordinal)
+                    ? """[{"event":"assigned","assignee":{"login":"alice"},"assigner":{"login":"github-actions[bot]"},"created_at":"2026-01-01T00:00:00Z"}]""" : "[]";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Contains(server.Requests, request => request.Method == "DELETE" && request.Path.EndsWith("/issues/7/assignees", StringComparison.Ordinal));
+        Assert.Contains(server.Requests, request => request.Method == "DELETE" && request.Path.EndsWith("/issues/42/labels/claimed", StringComparison.Ordinal));
+        Assert.Contains(server.Requests, request => request.Method == "DELETE" && request.Path.EndsWith("/issues/comments/10", StringComparison.Ordinal));
+        Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" || request.Path.EndsWith("/files", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(0, true)]
+    public async Task Gate_ExemptionRequiresCompleteFileList(int changedFiles, bool closes)
+    {
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                ? Pull.Replace("\"changed_files\":1", $"\"changed_files\":{changedFiles}", StringComparison.Ordinal)
+                : request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"docs/a.md"}]"""
+                : request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph
+                : request.Method == "GET" ? "[]" : "{}";
+            await JsonAsync(context, body);
+        });
+        var result = await RunAsync(server.Address);
+        Assert.True(result.ExitCode == 0, result.Output);
+        Assert.Equal(closes, server.Requests.Any(request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)));
+    }
 
     [Fact]
     public async Task Rest_SecondFilePageChangesGateDecision()
@@ -808,16 +853,16 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         if (scenario is "remaining" or "unassigned")
         {
             var expected = scenario == "remaining"
-                ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/comments/10" }
+                ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" }
                 : new[] { $"DELETE {prefix}/issues/comments/20", $"POST {prefix}/issues/7/labels",
-                    $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/comments/10" };
+                    $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" };
             Assert.Equal(expected.Concat(new[] { $"POST {prefix}/issues/42/comments", $"PATCH {prefix}/pulls/42" }), writes);
             return;
         }
         var release = scenario == "human"
-            ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/comments/10" }
+            ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" }
             : new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/7/assignees",
-                $"POST {prefix}/issues/7/labels", $"DELETE {prefix}/issues/comments/10" };
+                $"POST {prefix}/issues/7/labels", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" };
         if (scenario == "denied")
         {
             release = [.. release.Take(3), .. release.Skip(4)];
