@@ -1,69 +1,49 @@
-# Package-supplied contexts — implementation plan
+# Package-supplied migrations — implementation plan
 
 ## Goal
 
-Let an explicitly selected LaraSharp package register its own EF Core context against the host's configured database. Package authors write one versioned
-migration sequence using the existing `Laravel.Database` DSL and ship it with their context. The same authored migrations must execute predictably on SQLite and
-Pomelo MySQL through native EF operations; package authors do not write separate migration sequences for each provider. EF loads those migrations from the
-package assembly when a host developer explicitly runs `dotnet ef`; it does not copy migration source into the host. Runtime and design-time contexts must use
-the same provider, database, migration assembly, and isolated history. Installing a package alone does not select it, and host startup does not automatically
-execute migrations.
+Let an explicitly selected package supply versioned migrations written with the existing LaraSharp C# schema DSL. Generate application-owned EF migration
+adapters so host and package migrations run through the same application `DbContext`, migrations assembly, snapshot, and EF history table. EF Core owns
+discovery, ordering, SQL generation, execution, and history; LaraSharp must not implement a migration engine. Package migration bodies stay in their package.
+The desired experience generates commit-ready metadata during a normal build, without rewriting released artifacts. Support SQLite and Pomelo MySQL without
+requiring separately authored migration bodies. Installation alone does not select a package, and application startup does not run migrations.
+
+Package authors' LaraSharp migrations are the canonical history of their schema. Do not require them to maintain separate historical EF models. The build must
+derive the supported schema history from those migrations and provide EF with its required metadata; this model-generation work must not execute migrations or
+replace EF's migration engine. Prove the supported boundary and fail explicitly if an operation cannot supply the metadata EF needs.
 
 ## Fragility audit report
 
-**Scope and evidence.** Reviewed `Application.Configure`, `ApplicationOptions`, `ApplicationBuilder.WithDatabase`, `WithProvider`, `BuildAsync`,
-`ModelRegistryExtension`, the example's EF design-time factory and context disposal, package provider and models, EF 9.0.21 migration discovery,
-`DbContextOperations` and `Migrator`, existing SQLite/MySQL migration tests, and native EF relational options. The registration design is not implemented;
-the later proof tests cover only the explicitly listed example paths. Two acceptance-blocking failure chains are validated.
+**Scope and evidence.** Reviewed the existing DSL adapter, application model registry, example context and factory, EF Core 9.0.21 migration discovery,
+scaffolding, migrator, and SQLite rebuild implementation. The shared-context design and build-time generator are not implemented. The proof in
+`Laravel.Tests/Database/SharedMigrationProofTests.cs` shows that handwritten adapters forward package operations into one EF context and history, including
+SQLite rebuild and rollback and MySQL upgrade and rollback. It does not prove artifact generation, stable released history, or native `dotnet ef`.
 
-- **F1 — package context cannot use the existing registration path (high; confirmed).** `WithProvider<T>` calls a package's `Register` method.
-  `ApplicationBuilder.WithDatabase<TContext>` rejects a second context whenever `_databaseRegistered` is set. Calling it for a package after the host's
-  `WithDatabase` therefore throws and poisons provider registration; package registration through this API cannot coexist with the host. Native DI can register
-  other contexts independently, but doesn't provide the planned package configuration and history contract. Add the distinct `WithPackageDatabase<TContext>`
-  registration below without weakening `WithDatabase`'s existing single-host-context contract. Test the existing rejection and successful host-plus-package
-  registration, duplicate package context, missing host database, and both provider selection orders specified below. Evidence:
-  `Laravel/Foundation/ApplicationBuilder.cs:27-37,84-144`; existing provider failure tests are in `Laravel.Tests/Foundation/ServiceProviderTests.cs`.
-- **F2 — shared EF history can hide an independent migration (high; confirmed).** EF 9.0.21 `Migrator.PopulateMigrations` compares migration IDs against all IDs
-  returned by the configured history repository. Two contexts sharing a history table and the same ID cause the second context's migration to be treated as
-  applied, even though its operation never ran. Use stable, explicitly named, distinct package history tables, verify them against the host and other selected
-  package histories before exposing a context, and test two contexts with the same migration ID and different tables. Do not infer adoption from an existing
-  history table. Evidence: EF Core 9.0.21 [`Migrator.PopulateMigrations`](https://github.com/dotnet/efcore/blob/v9.0.21/src/EFCore.Relational/Migrations/Internal/Migrator.cs).
+- **F1 — an adapter absent from EF discovery never runs (high; confirmed).** EF's `MigrationsAssembly.Migrations` scans one configured assembly and accepts only
+  migration classes bearing the exact active context type. A package migration associated with another context or present only in a referenced assembly is not
+  discovered, so EF cannot execute or record it. This blocks the requested shared context. Generate application-assembly adapters with that exact context,
+  verify each selected package version is represented, and test real EF list, script, update, and downgrade commands.
+- **F2 — an incorrect historical model can break or corrupt a SQLite rebuild (high; confirmed).** EF's `Migrator.GenerateDownSql` passes the previous
+  migration's target model to the provider. `SqliteMigrationsSqlGenerator.RewriteOperations` recreates the table using that model's columns and constraints.
+  A current or incomplete model is not the historical table definition and may omit data or fail SQL generation. This blocks safe rollback of shared
+  migrations. Freeze the complete application target model per migration; verify populated, interleaved upgrades and both rollback directions. Never silently
+  regenerate released targets from the current model.
+- **F3 — migration IDs control application and rollback (high; confirmed).** EF's `Migrator.PopulateMigrations` matches applied IDs against its history and
+  sorts the remaining IDs, not package versions or install order. Duplicate IDs fail discovery or mask an already applied operation; adding an older-sorting ID
+  after a deployed migration makes target migrations and generated scripts represent a different order from deployment. Reject collisions and non-append-only
+  additions before producing artifacts; test package/host collisions and a late-installed package with old package version identifiers.
 
-**Target failure handling.** Reject a missing host database or callback, duplicate context or history identity, invalid history name, non-relational or multiple
-providers, and conflicting package registration with clear exceptions before package DDL. An unsupported migration provider fails before package schema
-operations, although EF may already have created the history table. Errors raised during package provider registration propagate through the existing
-`WithProvider` failure boundary and poison that builder. EF invokes the database options callback lazily during context resolution; its exceptions propagate at
-resolution, not through that earlier provider-registration boundary. Runtime provider and EF errors propagate without translation, except that native EF tooling
-can mask an operation failure if context disposal also fails, as explained below. The existing host/factory owns scope and host disposal; preserve construction
-and cleanup failures within the factory and all failures within context disposal. Do not add a second logging boundary. EF owns
-transaction, connection, DDL, and history behavior. Do not claim transactional rollback for all providers.
-
-**Native EF disposal boundary.** EF Core 9.0.21 `MigrationsOperations.UpdateDatabase` runs `migrator.Migrate` inside `using (var context = ...)`, and
-`ScriptMigration` also uses `using var context`. If the EF operation throws and the context's `Dispose` then throws, C# propagates the disposal exception
-instead of the operation exception. The context cannot inspect the exception already unwinding in EF's caller. The requested preservation of both failures
-therefore conflicts with unmodified native EF tooling. The user chose native tooling and accepts that boundary. The factory preserves its own construction and
-cleanup failures, and the context preserves failures raised by its own base, scope, and host disposal.
-
-**Simplification and coverage.** Reuse the existing DSL's EF operations, an explicit host-supplied provider-and-connection callback, and native EF context
-registration, migration assembly discovery, history repository, and tooling. No assembly scanner, context coordinator, custom migration engine, dependency
-graph, automatic execution, startup DDL, CLI, or custom persistence table beyond EF's separate history is needed. No new retry, lock, or cross-context
-transaction is justified. Explicit skips: web routing and UI are outside the change; speculative network failures without a reached failure chain are not
-findings. EF documentation and EF Core 9.0.21 source establish that the selected migrations assembly defaults to the context assembly and migrations are
-filtered by context type and migration ID.
-
-**Remediation order.** Resolve F1 in the registration slice; resolve F2 in the same slice before running any migrations. Prove package-owned EF tooling and
-disposal in the next slice. For every new failure path, add the focused regression test in its owning slice.
+**Failure handling and simplification.** Fail generation with the package, version, migration ID, and reason before writing partial artifacts when metadata
+cannot be represented, identities conflict, or ordering is unsafe. Preserve existing artifacts on failure. EF owns runtime migration errors and DDL; document
+partial-DDL recovery without claiming universal rollback. Use EF's existing migrations services and schema operations rather than a second executor, history
+table, or runtime schema executor. UI and routing are outside scope. Unsupported native SQL and arbitrary callbacks do not prove a reconstructible EF model; reject
+unsupported automatic generation rather than guess. Remediate discovery and identity before snapshot and provider verification.
 
 ## Out of scope
 
-- Automatically discovering installed packages, adding a package migration scanner, startup DDL, a Spectre CLI, migration orchestration, rollback across contexts,
-  and a dependency graph. Host developers select package providers and explicitly run EF commands per context.
-- Publishing or copying package migration source into the host, tracking published copies, and switching an existing database between published and package-loaded
-  migration ownership. Leave these for a separately designed feature; do not add publication APIs, modes, or speculative extension points.
-- Automatically adopting host-owned package tables or baselining package history. A real existing installation needs a separately reviewed transition; no
-  transition is required for this repository's disposable examples.
-- Combining host and package migrations into one EF context or history; arbitrary cross-context schema customization; separately authored migrations per provider;
-  and silently changing a deployed history table.
+- Separate package contexts, histories, migration engines, automatic startup DDL, cross-context orchestration, and automatic discovery of unselected packages.
+- Copying package migration bodies into the host, modifying released migrations, automatic adoption of existing tables, and automatic history baselining.
+- Automatically inferring complete EF models from arbitrary C# callbacks, native SQL, or provider-specific operations; unknown metadata must fail explicitly.
 
 The existing application and package migrations in this repository are examples, not production migrations. The user explicitly permits replacing, regenerating,
 or removing them for this feature, even when committed. Do not preserve their IDs, snapshots, schemas, or compatibility at the expense of a simpler design.
@@ -74,11 +54,14 @@ its version-to-version upgrade and rollback to prove the intended package contra
 
 | Component | Change | Purpose |
 | --- | --- | --- |
-| `Laravel/Foundation/ApplicationBuilder.cs` | Modify | Register package contexts alongside the single host context while reusing host database setup. |
-| `Laravel/Database/Internal/` | Modify or add | Apply package-specific EF migration assembly and isolated history without changing the host context. |
-| `Laravel.ExamplePackage/` | Modify | Demonstrate a package-owned context, provider registration, and one cross-provider DSL migration sequence. |
-| `Laravel.ExampleApp/` | Modify | Demonstrate native EF design-time creation of the selected package context using the host configuration. |
-| `Laravel.Tests/` | Modify | Verify registration, isolation, EF tooling, failure paths, and real SQLite/MySQL behavior. |
+| `Laravel/Foundation/ApplicationBuilder.cs` | Modify | Select package model and migration contributions for the application context. |
+| `Laravel/Database/` | Modify | Supply the smallest EF-compatible operation bridge and package migration contract. |
+| `Laravel.Generators/` and build integration | Modify | Produce deterministic application-owned adapters and safe commit-ready metadata. |
+| `Laravel.MigrationTool/` | New | Internal build-time tool that loads the host and uses EF design-time model and code-generation services. |
+| `Laravel/Properties/Laravel.targets` and `Laravel/Laravel.csproj` | New / modify | Wire and package the guarded build target and its tool assets. |
+| `Laravel.ExamplePackage/` | Modify | Supply versioned DSL migration bodies and the metadata needed for their model states. |
+| `Laravel.ExampleApp/` | Modify | Show one host context and the native EF design-time workflow. |
+| `Laravel.Tests/` | Modify | Verify the build, EF tooling, unified history, failure paths, and SQLite/MySQL behavior. |
 | Existing READMEs, guidance, and glossary | Modify | Document ownership, tooling, compatibility, and recovery. |
 
 ## Delivery constraints
@@ -99,256 +82,167 @@ The repository also requires the full `Laravel.Tests` project suite and `dotnet 
 
 ## Architecture
 
-### Registration and database ownership
+### Context and migration ownership
 
-Add `ApplicationBuilder.WithPackageDatabaseConfiguration(Action<DbContextOptionsBuilder> configure)` and
-`ApplicationBuilder.WithPackageDatabase<TContext>(string historyTable)` for a `DbContext`. The host calls `WithDatabase<THostContext>`, supplies a reusable
-provider-and-connection callback, then selects package providers. A selected package provider calls `WithPackageDatabase` during `Register`. Reject a missing
-host database or package database callback immediately with a message naming the missing operation. Both methods return the same builder. Reject a null
-callback, a second package database configuration, and calls after build begins before changing builder or service state.
+The application's `WithDatabase<THostContext>` remains the sole database context registration for this feature. The application declares selected package
+providers once in build-readable application-owned metadata. Generated application setup registers those same providers at runtime, so package selection cannot
+silently differ between build and runtime. Existing explicit `WithProvider<T>()` remains available for providers outside this shared selection. Package selection
+contributes its models and migrations to the application context; it does not register a package context, database callback, migrations assembly, or history
+table. Preserve the host's chosen EF provider, connection, migration assembly, history configuration, registries, and design-time factory. The application
+migrations assembly contains adapters
+associated with the exact host context, while package assemblies retain the handwritten bodies. The selected package migrations and host migrations form one
+append-only EF sequence, and EF alone decides what to apply, generates SQL, executes commands, and records history.
 
-Do not replay the complete host `WithDatabase` callback: it may contain a host-only compiled model, seeder, or interceptor. The explicitly supplied package
-database callback configures the same provider and connection as the host, without host-only settings. The host owns keeping these configurations aligned; show
-reuse of one provider-and-connection callback in the example. Register package contexts with native `AddDbContext<TContext>` and invoke the package callback for
-each package's options. Preserve the host's `WithDatabase` behavior, registry selection, model cache key, and exception behavior. Package contexts use their own
-`OnModelCreating` and do not inherit the host's model registries. The package callback must configure exactly one relational provider. Preserve connection and
-provider options while overriding the package's migrations assembly to `typeof(TContext).Assembly` and its history table to the supplied stable name. Use EF 9's
-`RelationalOptionsExtension` clone methods and `IDbContextOptionsBuilderInfrastructure.AddOrUpdateExtension`; preserve the provider extension's runtime type.
-Clear the callback's string migrations assembly, set history name and schema, and set the package assembly object **last**: EF gives the string precedence, and
-its EF 9 relational options copy constructor does not copy the assembly object on subsequent clones. The explicitly named history table uses the provider's
-default schema. Never transfer a callback's migrations assembly or history name into a package. Package migrations derive from
-`Laravel.Database.Migrations.Migration` and use `Schema`, `Blueprint`, and `TableBlueprint`. The framework translates supported DSL operations into native EF
-operations for the active provider; `Id()` already selects its SQLite or MySQL annotation this way. Preserve `Schema.NativeBuilder` and native EF application
-migrations. A native escape hatch remains supported, but provider-specific SQL or annotations are the author's responsibility and do not themselves establish
-cross-provider portability. EF may create its history table before evaluating migration operations; do not claim otherwise.
-
-Validate a nonblank history table containing only ASCII letters, digits, and underscores, with at most 48 characters, leaving room under MySQL's 64-character
-identifier limit; names must be unique under `OrdinalIgnoreCase`. Reserve the default `__EFMigrationsHistory` and compare with a configured host history name
-after host options are materialized. Reject registration of the host context as a package, the same package context twice, an existing DI registration for the
-same context or its options, or a history name conflicting with the host. Do not mutate the service collection on a rejected registration. Freeze package
-registration when `BuildAsync` begins, and preserve independent state per `ApplicationBuilder`.
-
-The explicit history name is an EF table identifier, not a connection string or a migration ID. Package authors must keep it stable across releases. Changing it
-requires an explicit history migration outside this feature. Package providers may register unrelated services and routes as before.
-
-### EF tooling and package-owned artifacts
-
-`Laravel.ExamplePackage` owns a new `ExamplePackageDbContext` and package entities. The implementer may reuse or replace `PackageNote`, the host example model,
-and their example migrations rather than introducing a second entity solely to preserve example history. Register the package context through an explicitly
-selected package provider with history table `__EFMigrationsHistory_ExamplePackage`. Update the example host, package provider, and affected tests together to
-demonstrate the selected design; don't retain a separate provider solely for compatibility with disposable examples.
-
-Create one reversible package-authored DSL migration sequence in the example package and use the repository-local `dotnet-ef` 9.0.21 tool. Replace or regenerate
-existing example migrations when useful. Add a package-specific `IDesignTimeDbContextFactory<ExamplePackageDbContext>` in `Laravel.ExampleApp` that reuses
-`ExampleApplication.Configure`, resolves the package context's options from the built host, and transfers host/scope ownership to the returned context. Give the
-package context a public, explicit design-time resource-attachment method; do not grant the example app access to package internals. Reject null resources,
-repeated attachment, and attachment after disposal without taking ownership of the rejected resources. Runtime DI-created contexts never receive attached resources.
-Dispose both when EF disposes the context, including construction-failure cleanup; preserve all errors within those boundaries.
-Native EF may mask a migration failure when disposal also fails. Use the existing example factory as the starting point. Document that hosts need an equivalent
-design-time factory or another native EF-supported design-time setup; no
-automatic tooling discovery is promised.
-
-The package's context assembly is the sole migration source in this feature; the host does not receive copied migration files or generate a second migration set
-for that package context. Keep package migration IDs and history names stable across releases. Don't add a public contract declaring publication permanently
-unsupported; a future publication feature must explicitly reconcile existing IDs, history, and ownership before switching a deployed database.
-
-The package's context assembly contains its one authored migration sequence. Add EF design-time dependency only to the project that needs it and verify the full
-resolved license tree before adding any package. EF's provider generates SQL from the same operations. Support SQLite and Pomelo MySQL with the same authored
-migration classes and stable IDs, including upgrades and reversals. Native EF discovery and history remain the owners of execution.
-
-**Historical models and snapshot.** Use one package-owned, versioned migration sequence and one package-owned snapshot. For the supported example model, review
-the EF-scaffolded metadata and maintain a frozen target model for each migration plus a separate current snapshot. Omit provider-specific store types from that
-metadata; include the MySQL identity annotation shown by the proof for generated identities. The user accepted the need to maintain this metadata alongside
-scaffolding. Each released historical model must remain unchanged when the current model or a later migration changes. Do not call the live context's model
-builder from historical models or regenerate old targets from the current model. Update the snapshot for each new version, test the same authored migration
-classes on both providers, and reject model drift. Do not claim this example proves every EF model feature is portable.
-
-Do not put the snapshot in the host or generate it at host build time. EF's default migration assembly discovers migrations and snapshot in the same selected
-assembly; a current host model cannot reconstruct historical SQLite rebuild targets. No custom migration service or pending-model warning suppression is needed.
-Keep migration IDs and history stable after release.
-
-Review evidence: EF 9.0.21 `MigrationsAssembly` discovers both migration classes and the snapshot in the one selected assembly; it doesn't merge a host
-snapshot with package migrations. `Migrator.GenerateUpSql` uses the current migration's target model, while `GenerateDownSql` uses the previous migration's
-target model. SQLite's migration SQL generator uses that model to rebuild tables. The existing `ExampleDbContextModelSnapshot` and migration designer files
-contain SQLite `INTEGER` and `TEXT` types; the existing MySQL test has a separate migration and no snapshot, so it doesn't prove the shared-model design.
-The user authorized a narrowly scoped, repository-native implementation and real-provider test during plan review. For this review proof only, the user
-explicitly authorized working in place on `main`
-after the branch-creation command was denied; the implementation delivery constraints below remain unchanged.
-
-Partial proof: `Laravel.ExamplePackage/PortableProofContext.cs` uses one manually authored historical model definition per tested version and a snapshot without
-explicit store types. `PackageMetadataProofTests` exercises the same migration classes against SQLite and MySQL, including a populated upgrade, generated
-identity values, an enforced check constraint, rollback and reapplication, and drift detection. MySQL identity required the snapshot to contain a
-`MySql:ValueGenerationStrategy` identity annotation; SQLite accepted that same snapshot. The focused proof and existing MySQL tests passed together. The proof
-also establishes discovery from the package context assembly. The repository-local `dotnet ef` 9.0.21 tool listed both package migrations, generated a SQLite script with
-the rebuild, and applied both to a disposable SQLite database; direct inspection showed both history entries and the two tables. The proof factory builds the
-example host and derives its SQLite connection string from the host's materialized options; a scoped runtime context and the factory-created context use the
-same provider, connection, package assembly, and isolated history. Context tests cover synchronous and asynchronous disposal, both cleanup failures, and exactly-once
-resource ownership. This proof is limited to the example's SQLite connection-string configuration; it doesn't establish the planned reusable provider callback,
-all construction-failure branches, or that the same metadata technique works for arbitrary model features.
-Pomelo 9.0.0 `UseMySql` does not install EF's relational default warning configuration as SQLite does. Explicitly configure
-`RelationalEventId.PendingModelChangesWarning` to throw after the package provider callback; the proof verifies drift rejection on both providers with that
-setting. EF's pending-model check applies only when migrating to the latest version without an explicit target; targeted migrations have different behavior.
-
-## Implementation steps
-
-### Slice 1 — selected package contexts share the host database safely
-
-Observable result: selecting a provider registers its context alongside the host, while separate histories prevent two same-ID EF migrations from masking each
-other.
-
-The intended public call shape, using a shared provider callback, is:
+The following proposed shape keeps one declaration; these APIs do not exist yet. The integer defines boot order, and duplicate provider types or order values
+fail at build time:
 
 ```csharp
-Action<DbContextOptionsBuilder> configureDatabase = options => options.UseSqlite(connectionString);
+[assembly: PackageProvider(typeof(ExamplePackageServiceProvider), order: 0)]
+
 var builder = Application.Configure(args)
-    .WithDatabase<ExampleDbContext>(configureDatabase, models => models.AddRegistry<Models>())
-    .WithPackageDatabaseConfiguration(configureDatabase)
-    .WithProvider<ExamplePackageServiceProvider>();
-
-// In ExamplePackageServiceProvider.Register:
-builder.WithPackageDatabase<ExamplePackageDbContext>("__EFMigrationsHistory_ExamplePackage");
+    .WithDatabase<ExampleDbContext>(configureDatabase, models =>
+    {
+        models.AddRegistry<Models>();
+        GeneratedPackageProviders.AddModels(models);
+    })
+    .WithGeneratedPackageProviders();
 ```
 
-The two `WithPackageDatabase...` methods are proposed; they do not exist yet. The package provider owns the fixed history name, and the host selects that provider
-after its database setup.
+`AddModels` and `WithGeneratedPackageProviders` are both generated from the same declaration. Model registries must be contributed inside the existing
+`WithDatabase` callback, before `ModelOptions.Freeze()`; runtime providers keep the existing `WithProvider` registration and boot behavior.
 
-1. Check the current branch and main branch as required by delivery constraints. Read `Laravel/AGENTS.md`, repository policies, EF 9.0.21 relational options and DI
-   implementation, and all callers of `WithDatabase`, `WithProvider`, and `BuildAsync`.
-2. In `Laravel/Foundation/ApplicationBuilder.cs`, retain the host context type, explicit package database callback, and a typed resolver for the registered host's
-   `DbContextOptions<THostContext>`; add `WithPackageDatabaseConfiguration(Action<DbContextOptionsBuilder>)` and
-   `WithPackageDatabase<TContext>(string historyTable)` with the validation, lifetime, ordering, duplicate, and failure contracts in Architecture. Keep
-   `WithDatabase` single-host semantics, existing registry behavior, and existing public API. Package registration must use native scoped EF DI.
+`Laravel.Database.Migrations.Migration` already translates DSL callbacks to EF `MigrationOperation` objects. The proof forwards a package migration's
+`UpOperations` and `DownOperations` after setting `ActiveProvider`; the implementation must preserve that provider before accessing either cached list. Preserve
+`Schema.NativeBuilder` and native application migrations. Provider-specific SQL or annotations remain the author's responsibility and aren't proof that a
+portable historical model can be derived.
 
-   > ⚠ **Performance note:** `ModelRegistryCacheKeyFactory.Create` in `Laravel/Database/Internal/ModelRegistryExtension.cs` joins the already-frozen registry
-   > names each time EF requests a model cache key. This occurs during model acquisition, not per query, and its impact is unmeasured. Compute the same identity
-   > once after `ModelOptions.Freeze()` in `ApplicationBuilder.WithDatabase`, pass it to `ModelRegistryExtension`, and reuse it in the cache-key factory. Keep
-   > calling the inner factory for every key and retain the empty-identity fallback and design-time dimension. Extend
-   > `Laravel.Tests/ModelRegistryIntegrationTests.cs` to verify distinct registry sets, repeated contexts, and custom inner keys still produce the same
-   > isolation behavior.
-
-   Proposed changed portions, preserving the existing extension's other arguments:
-
-   ```csharp
-   var registries = modelOptions.Freeze();
-   var registryIdentity = string.Join("|", registries.Select(type => type.AssemblyQualifiedName));
-   // Pass registryIdentity when constructing each ModelRegistryExtension.
-
-   // In ModelRegistryCacheKeyFactory.Create:
-   var extension = context.GetService<IDbContextOptions>().FindExtension<ModelRegistryExtension>();
-   return (inner.Factory.Create(context, designTime), extension?.RegistryIdentity ?? "");
-   ```
-3. In `Laravel/Database/Internal/PackageDatabaseOptions.cs`, apply the explicit package database callback to package options, validate one relational provider,
-   clone that provider's relational extension with package context assembly, stable history name, and no history schema, and add it back via EF's options
-   infrastructure. Clear the migrations assembly string and apply both history changes before setting the package assembly object last. Never mutate or reuse the
-   host's options object. Test that the final concrete extension retains its package assembly after all changes and that no duplicate provider is added. Use the
-   `AddDbContext` service-provider-aware options callback to resolve the existing host options and compare the materialized host history name before package DDL.
-   Reject a missing or conflicting history without opening the database. Don't construct a second host context or invoke its callback separately. After the
-   package callback, configure `RelationalEventId.PendingModelChangesWarning` to throw so Pomelo doesn't silently bypass the required drift check. Cover this
-   behavior for both supported providers without changing host options.
-4. In `Laravel.Tests/Database/PackageDatabaseRegistrationTests.cs`, use existing xUnit and host patterns to prove F1 and F2: select two distinct package contexts,
-   preserve registration order and provider configuration, resolve each in a scope, and assert host/package model and options isolation. Configure two package
-   contexts with the same EF migration ID but different table operations; apply both explicitly and assert each table and independent history. Test duplicates,
-   blank/invalid/overlong names, host-history collision, missing host setup, provider-before-host, non-relational and multiple providers, null and duplicate
-   package configuration, calls after build, callback errors, existing DI registrations, and no mutation after failed registration validation. Assert that options
-   callback errors surface at context resolution and package DDL has not run.
-5. Add real-provider tests for SQLite and MySQL. Reuse `Laravel.Tests/TestSupport/MySqlTestDatabase.cs`, which the proof extracted from
-   `MySqlMigrationIntegrationTests.cs`. For MySQL use a unique database,
-   verify the shared connection target and distinct EF histories, release connections, drop only the allocated database, and preserve both operation and cleanup
-   exceptions. `LARAVEL_TEST_MYSQL` is required; missing or unreachable service fails, not skips.
-6. Run focused database tests, `dotnet build Laravel.sln --no-restore`, and `dotnet test Laravel.Tests/Laravel.Tests.csproj` with a disposable MySQL 8 service and
-   `LARAVEL_TEST_MYSQL` configured. Restore with `dotnet restore Laravel.sln` when needed. Fix failures without suppressions.
-
-### Slice 2 — package authors ship EF migrations and hosts run them explicitly
-
-Observable result: the example host resolves the selected package context and `dotnet ef` applies the package-owned migration independently of the host.
-
-The added table DSL operation is proposed as a typed wrapper around EF's native add-column operation:
+The adapter body proven in the test uses EF's native operation list; the generated class also needs the host context attribute, stable migration ID, `Down`,
+and its frozen application target model:
 
 ```csharp
-// In the later package migration:
-protected override void Up(Schema schema)
-    => schema.Table("package_notes", table => table.AddColumn<string>("description", maxLength: 255, nullable: true));
-
-public override void Down(Schema schema)
-    => schema.Table("package_notes", table => table.DropColumn("description"));
-```
-
-`TableBlueprint.AddColumn<T>` must retain EF's type mapping by leaving the provider-specific store type unset. It does not exist yet. The migration also needs
-the frozen historical target model described above.
-
-For example, the first migration's generated partial calls a version-specific builder that is never changed after release:
-
-```csharp
-protected override void BuildTargetModel(ModelBuilder modelBuilder)
-    => PackageNoteModelV1.Build(modelBuilder);
-```
-
-The current snapshot represents the latest model separately. A later change must not edit `PackageNoteModelV1` or delegate it to the mutable current model.
-
-```csharp
-public OperationBuilder<AddColumnOperation> AddColumn<T>(string name, int? maxLength = null, bool nullable = false)
+protected override void Up(MigrationBuilder builder)
 {
-    ArgumentException.ThrowIfNullOrWhiteSpace(name);
-    return _builder.AddColumn<T>(name, _name, maxLength: maxLength, nullable: nullable);
+    var packageMigration = new PackageInitial { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
+    foreach (var operation in packageMigration.UpOperations)
+    {
+        builder.Operations.Add(operation);
+    }
 }
 ```
 
-1. Add `ExamplePackageDbContext` under `Laravel.ExamplePackage/`, reusing or replacing the package's existing example entities as appropriate. Integrate or
-   replace the review proof in `Laravel.ExamplePackage/PortableProofContext.cs`, `Laravel.ExampleApp/PortableProofContextFactory.cs`, and their tests; do not leave
-   a second proof-only context or factory in the shipped example. Follow the file-deletion confirmation rules if removing proof files. Register it through
-   the example package's selected provider in `Laravel.ExampleApp/ExampleApplication.cs` after `WithDatabase` and `WithPackageDatabaseConfiguration`. Set the
-   stable history table named above. Configure the package model inside its own context, with no dependency on host or other package persistence types. When
-   moving `PackageNote` into that context, remove the host's `Widget.PackageNoteId`, its `HasOne<PackageNote>` mapping, package registry selection, and
-   host-owned package table and foreign-key operations; update the example migration integration and registry tests with the replacement model and schema.
-   Update `Laravel.Tests/ExampleAppTests.cs`: its route test selects `ExamplePackageServiceProvider` without a database today, so configure the host database
-   and package callback first while retaining its route assertions. Keep the unselected-provider test free of package registration.
-2. Add a package-context design-time factory under `Laravel.ExampleApp/` using the same `ExampleApplication.Configure` path as runtime. Make its returned context
-   own the factory-created host and scope and dispose them exactly once; a runtime DI-created context must not own the host. Preserve construction and cleanup
-   failures within the factory and multiple failures within context disposal; don't promise to preserve EF's separate operation exception across its `using`.
-   Verify EF's design-time factory precedence and creation/disposal behavior using EF 9.0.21 source and native tooling.
+### Historical models and build artifacts
 
-   > ⚠ **Performance note:** The proof context's synchronous `Dispose()` blocks on asynchronous scope and host cleanup. A cleanup operation that captures the
-   > caller's single-thread synchronization context can deadlock. Native EF tooling requires synchronous disposal, so the synchronous path must still wait, but
-   > invoke asynchronous owned-resource cleanup on the thread pool rather than starting it on the blocked context. Keep the asynchronous path directly awaited,
-   > retain cleanup ordering and all failure aggregation, and don't offload ordinary runtime context disposal. Add a bounded test using a single-thread
-   > synchronization context and an attached disposable that asynchronously yields; assert that synchronous disposal completes and releases each resource
-   > once. Ensure the test releases or pumps the controlled context in a `finally` block so a regression cannot leave a blocked worker behind. Also keep the
-   > existing synchronous and asynchronous dual-failure tests. The deadlock risk was traced, not reproduced in the audit.
+The package DSL is the canonical schema history. A build-time metadata projection may reconstruct supported table states from those operations, but it must
+not generate SQL, apply or order migrations, maintain a second history, or inspect a live database. EF remains the only migration engine. Reuse EF's model and
+design-time code-generation services where they can express the required state. Do not require package authors to hand-maintain historical snapshots.
 
-   For the synchronous design-time boundary, the relevant shape is:
+EF's snapshot is an EF model, not a list of schema operations: its scaffolder compares the current design-time model with the previous snapshot, and SQLite
+uses each migration's target model for table rebuilds. The existing DSL also permits arbitrary native SQL and C# callbacks, so do not claim all metadata can be
+inferred from syntax. Prove the exact supported operations, including every field needed by a populated rebuild, and fail with an actionable diagnostic before
+writing artifacts for operations that cannot be represented. Existing native migrations and `Schema.NativeBuilder` must keep working; don't silently represent
+unknown schema effects as if they were known.
 
-   ```csharp
-   Task.Run(async () => await DisposeOwnedResourcesAsync().ConfigureAwait(false)).GetAwaiter().GetResult();
-   ```
+The proof shows that provider annotations need translation into EF model semantics: SQLite's `Sqlite:Autoincrement` operation needs a value-generated-on-add
+property in the projected model. Compare projected relational models with EF's models on both providers; copying annotations alone is not enough. A production
+projector must cover every advertised DSL operation, preserve keys, indexes, defaults, constraints, and provider metadata, and reject anything it cannot
+represent. Cover existing `Schema.Create`, `Drop`, `Rename`, and `Table` operations; the `Blueprint` column, identity, timestamp, nullable, unique, and
+annotation operations; and the existing `TableBlueprint` column, index, primary-key, unique-constraint, and foreign-key operations. Add a provider-neutral
+add-column operation for the example. Support native EF operations only when their effects are represented faithfully; reject opaque schema-changing SQL.
+Don't use EF internal APIs that require suppressing analyzer diagnostics.
 
-   Call this only when owned asynchronous resources are attached; preserve exceptions from base disposal and both owned resources as described above.
-3. Pin no new framework version. Verify licenses for the resolved design/tool tree first; add EF design-time dependency only where needed. Scaffold a create
-   migration and a later add-column migration with native EF tooling, then express each once with the existing `Schema` DSL in
-   `Laravel.ExamplePackage/Migrations/`, keeping stable EF migration IDs and reversible `Down` methods. Extend the existing table DSL with a provider-neutral
-   add-column wrapper that creates native EF operations; don't require package
-   authors to use `NativeBuilder` or specify SQLite `TEXT` for this change. Preserve the native escape hatch; update or replace disposable example application
-   migrations as useful. Use the package-owned frozen target models and current snapshot described in Architecture.
-4. Test the exact same package-authored migration classes on real SQLite and MySQL, without provider-specific guards that reject either supported provider. Cover
-   runtime/design-time parity, package-assembly discovery, no publishing, fresh installation, repeat execution, a populated upgrade from the first migration to the
-   second, rollback with retained data, isolated histories, failure/cleanup propagation, and provider-correct identity and types. Include a supported constraint
-   change requiring a SQLite table rebuild and verify both directions using the correct historical EF target models. Verify pending-model validation is enabled and
-   reports actual drift.
-5. Run `dotnet tool restore`; run
-   `dotnet ef migrations list --project Laravel.ExamplePackage --startup-project Laravel.ExampleApp --context ExamplePackageDbContext` and the corresponding
-   `migrations script` and `database update` commands. Use `database update --connection "Data Source=<disposable path>"` against an isolated SQLite database;
-   apply the host migration separately to that same database and inspect the new table and both history tables. Run focused tests, the required build, and the full
-   test project suite with real MySQL configured.
-6. Update `README.md`, `Laravel/README.md`, `Laravel/AGENTS.md`, `Laravel.ExamplePackage/README.md`, `Laravel.ExampleApp/README.md`, and
-   `docs/standards/glossary.md`. State provider registration order, history naming and stability, package ownership, explicit EF commands and separate provider
-   behavior, package-owned loading without publishing, design-time factory setup, supported DSL operations and native escape-hatch limitations, no startup
-   migration, existing-installation non-adoption, partial-DDL recovery, and no cross-context ordering or atomicity guarantee. Do not create ADRs or link durable
-   docs to this plan.
+Each application-owned adapter needs a stable, unique, append-only EF ID and a complete frozen target model for the entire application at that point. The
+application snapshot reflects the latest model. A normal build must preserve existing committed historical artifacts byte-for-byte, produce deterministic new
+artifacts, serialize concurrent writers, and leave committed artifacts unchanged on handled generation errors. A package version supplied after host migrations
+must append to the application sequence, not inherit a timestamp that sorts before already released migrations. Package removal or upgrades must not invalidate existing
+adapters or break rollback. The shared provider declaration is the build-time and runtime source of package selection.
+
+Generate application migration artifacts under `Laravel.ExampleApp/Migrations/PackageGenerated/` for the example and include them in the application assembly;
+keep the single EF snapshot in the application's migration set. The proposed normal-build flow first compiles the host with committed artifacts, runs the
+metadata generator against that compiled host and its design-time services without triggering another EF build, then, only if artifacts changed, invokes one
+guarded compile with generation disabled. The outer build returns the final assembly, not the bootstrap assembly. Reject recursive reentry and validate this
+two-pass flow on clean, incremental, concurrent, and native EF tooling builds before treating it as supported. Stage outputs before publishing and detect an
+interrupted publication on the next build. A failed or interrupted build must not report success or allow EF tooling to use an incomplete generation. Test
+recovery without overwriting existing committed historical artifacts.
+
+Implement the post-compile work in the internal `Laravel.MigrationTool/` .NET tool and invoke it from `Laravel/Properties/Laravel.targets`; package the target
+and tool assets through `Laravel/Laravel.csproj` as build assets. This tool creates metadata and adapters only; it is not a user-facing migration command and
+must not execute migrations or persist migration history. The existing `Laravel.Generators` analyzer generates the shared selection and registration from the
+application compilation. Verify project-reference and packed-package consumption, dependency loading, and license compliance for the tool's full resolved tree.
+
+For first-time allocation, sort newly selected package migrations by declared provider order and package version order. Starting after the latest committed EF
+timestamp, assign each an ID with the next valid `yyyyMMddHHmmss` second and a collision-checked package-qualified name. Persist the package identity, version,
+assigned ID, and a deterministic representation of its supported `Up` and `Down` operations for each provider in the generated application artifact. Reuse the
+ID on every later build; compare the released operation representations before writing and reject overflow, conflicts, missing or changed released inputs,
+and non-append-only host migrations with an actionable diagnostic. EF continues to sort and execute the IDs. An application must retain a package version
+that contains every referenced migration body, even after disabling the provider; reject removal while generated adapters still reference it.
+
+**Proof boundary.** `Laravel.Tests/Database/SharedMigrationProofTests.cs` manually forwards package operations and projects the example's create-table,
+add-column, and add-check operations into historical target models. EF's relational model differ finds no differences from the reference models for the two
+tested versions with SQLite and MySQL provider configuration. Populated SQLite and MySQL upgrades and rollbacks pass with host and package migrations
+interleaved in one EF history; the SQLite case performs table rebuilds. The proof also creates a fresh previous migration target model and applies an interleaved
+host change and package operations through EF's mutable metadata API, matching the reference relational model on both providers. It reconstructs those models at
+runtime only for the test; production must instead freeze generated historical metadata. It does not prove committed build artifacts, stable history, arbitrary
+host-model composition, or native EF commands. The separate-context proof is not evidence for the new architecture.
+
+## Implementation steps
+
+### Slice 1 — prove generation for one shared-context migration sequence
+
+Observable result: a normal example-app build produces commit-ready adapters and EF metadata from a package's LaraSharp migrations, and `dotnet ef` applies
+them through the existing application context and history. This slice is a feasibility gate: if it cannot meet the metadata and immutability requirements,
+stop and report the exact counterexample rather than shipping guessed models or creating a migration engine.
+
+1. Check the branch and main branch, read the applicable guidance and policies, and trace the existing generator, model selection, context factory, migration
+   adapter, and EF 9.0.21 design-time paths. Preserve unrelated working-tree changes. Add module guidance and a README for `Laravel.MigrationTool/`, and link
+   them from the root README.
+2. Implement the single-provider declaration and generated runtime registration for the example, then extend
+   `Laravel.Tests/Database/SharedMigrationProofTests.cs` and the existing example projects to demonstrate a host migration, a package create migration,
+   a host migration, and a package alter migration. Derive package schema states from the handwritten DSL operations, not handwritten historical models.
+   Include keys, indexes, identity, nullability, lengths, and a constraint change that requires a populated SQLite table rebuild.
+3. For each new adapter, instantiate the immediately preceding application migration and obtain its fresh, uninitialized `TargetModel`. Project the package
+   operations into its `IMutableModel` before EF finalizes it, following the bounded proof. For an initial migration, start with an empty model. Use EF's
+   `IMigrationsCodeGenerator.GenerateMetadata` and `GenerateSnapshot` to emit a frozen application target model and the current snapshot; never retain runtime
+   replay of old migrations.
+   Compare generated models against EF's relational models, including the current context model. Reject unsupported schema operations, a non-mutable previous
+   target model, and unknown metadata rather than omit them. Prove composition with real native EF-generated host migrations, not only the proof's model.
+4. Generate application-context adapter classes that forward each package migration's operations with the active provider, retaining EF migration IDs and
+   context attributes. Confirm native `dotnet ef migrations list`, `migrations script`, and `database update` discover and execute the generated adapters.
+   Verify each host and package migration appears exactly once in the host's history, no second history is created, and startup performs no DDL.
+5. Exercise fresh install, repeat application, populated upgrade, targeted downgrade across both host and package migrations, and reapplication using real
+   SQLite and MySQL. Test identity, types, constraints, data retention, model drift, failure propagation, and partial-DDL recovery.
+6. Test clean and incremental builds, identical repeat output, concurrent builds, interrupted generation and recovery, a package first
+   installed at its latest version, and an upgrade after a later host migration. Verify released artifacts remain byte-identical and only newly appended IDs are
+   allocated. Missing, changed, duplicate, or unsupported inputs fail before changing committed output.
+7. Run focused tests, `dotnet build Laravel.sln --no-restore`, and `dotnet test Laravel.Tests/Laravel.Tests.csproj` using the existing disposable MySQL fixture.
+   Do not skip tests, suppress EF pending-model warnings, or use a scratch project.
+
+### Slice 2 — make package migration selection and upgrades reliable
+
+Observable result: a host selects a package, builds its artifacts, and uses ordinary EF tooling for host and package changes without copying package migration
+bodies or maintaining a second database history.
+
+1. Turn the proved mechanism into the smallest public package migration contract and build integration. Generate runtime provider registration from the same
+   build-readable application declaration used for migrations. Cover multiple packages, unselected packages, duplicate selection, a
+   missing package version, and package removal without silently losing released migrations.
+2. Give each package migration a durable package identity and version. Allocate and persist a distinct application EF ID in append order; never use an old
+   package timestamp to insert a migration before existing application history. Validate all IDs, package identities, version sequences, and artifacts before
+   writing. A package upgrade that changes or removes an already referenced migration fails clearly; a package removal cannot leave missing executable history.
+3. Preserve native host EF migration generation, historical metadata, configured migrations assembly, and the design-time factory. Verify native EF-generated
+   host migrations can be interleaved with generated package adapters. Include `dotnet ef migrations add`, list, script, update, and downgrade in the example
+   application and compare runtime and design-time models. The build must not mutate released artifacts when EF invokes a nested design-time build.
+4. Keep the same package DSL migration classes on SQLite and MySQL, including reversible upgrade and rollback. Extend the DSL only where the example needs a
+   provider-neutral operation; keep `Schema.NativeBuilder` and document the unsupported automatic-projection boundary. Check the full resolved license tree
+   before adding dependencies.
+5. Update `README.md`, `Laravel/README.md`, `Laravel/AGENTS.md`, `Laravel.Generators/README.md`, `Laravel.ExamplePackage/README.md`,
+   `Laravel.ExampleApp/README.md`, and `docs/standards/glossary.md`. Explain package selection, generated committed artifacts, stable IDs, native EF commands,
+   package upgrade and removal, supported DSL and native escape hatch, no startup DDL, existing-installation non-adoption, and partial-DDL recovery.
+6. Run focused tests, the required solution build, and the full test project suite. Include real provider tests and preserve cleanup errors.
 
 ### Final engineering gates
 
 1. After all behavioral slices and tests pass, load `change-audit` with the `skill` tool; account for every changed branch file, implement accepted data-structure,
    state-representation, and control-flow simplifications, and rerun focused tests plus the required build and full test suite.
-2. For the final fragility-audit verification, load `fragility-verify-changes` with the `skill` tool after `change-audit`; verify F1, F2, all changed paths, cleanup,
+2. For the final fragility-audit verification, load `fragility-verify-changes` with the `skill` tool after `change-audit`; verify F1, F2, F3, all changed paths, cleanup,
    and failure behavior. Remediate each
    eligible proved finding in this same verification step, add focused tests, and repeat until clean; do not create another plan. Run `qlty smells --all` from the
    repository root, compare against the baseline, and fix new smells in changed code.
@@ -357,15 +251,13 @@ public OperationBuilder<AddColumnOperation> AddColumn<T>(string name, int? maxLe
 
 ## Configuration
 
-No new environment variables, configuration keys, or CLI flags. `historyTable` is a required package registration argument, not a host configuration setting;
-the history name is fixed by the package and must not change between releases. The host explicitly supplies the shared provider-and-connection callback,
-separate from host-only EF settings.
+No package-specific history table or provider callback. The application has one build-readable provider selection declaration shared with generated runtime
+registration. A private MSBuild reentry guard must disable generation in the single guarded compile; it is not a public application configuration setting.
 
 ## Migration
 
-The example package creates its example table and adds a nullable column through two reversible, package-authored DSL migrations and a separate
-`__EFMigrationsHistory_ExamplePackage` table managed by EF. No production backfill or automatic adoption is included. Existing repository example migrations and
-snapshots may be replaced. Host developers explicitly choose when to run each context's migrations.
+The example package supplies reversible create and alter DSL migrations. Their generated application adapters and host migrations use the application's one EF
+history table. No production backfill or automatic adoption is included. Existing repository example migrations and snapshots may be replaced.
 
 ## Tests
 
@@ -373,19 +265,22 @@ Use xUnit v3 in `Laravel.Tests/`; the exact project command is `dotnet test Lara
 project command for each slice, plus `dotnet build Laravel.sln --no-restore`. Use existing SQLite in-memory connection patterns, host-backed registration tests,
 and isolated real MySQL database patterns. No scratch runner, bespoke harness, skipped tests, or new test dependency.
 
-Cover each success and error scenario named in the steps, including same-ID independent histories, model and options isolation, design-time parity, disposal and
-dual-failure preservation, pending-model validation, repeated application, reverse migration, and no automatic DDL. Run real native EF commands. Qlty baseline
-from `qlty smells --all`: complexity 18 in `Laravel.Generators/ModelRegistryGenerator.cs:Emit`; it is outside planned affected code. No baseline smell is
-assigned. Final verification runs `qlty smells --all` and adds no changed-code smells.
+Cover each success and error scenario named in the steps, including unified history, append-only IDs, immutable artifacts, design-time parity, pending-model
+validation, populated rebuilds, reverse migration, and no automatic DDL. Run real native EF commands. Qlty baseline from `qlty smells --all`: complexity 18 in
+`Laravel.Generators/ModelRegistryGenerator.cs:Emit`. If this method is changed, assign its smell to that slice and run the affected-path scan; otherwise leave it
+untouched. Final verification runs `qlty smells --all` and adds no changed-code smells.
 
 ## Documentation updates
 
-Update the six maintained documentation files listed in Slice 2. Record rationale and ownership in those existing docs, not an ADR. Synchronize
+Update the maintained documentation files listed in Slice 2. Record rationale and ownership in those existing docs, not an ADR. Synchronize
 `docs/_planning/_index.md` with this active plan and remove its entry when execution completes.
 
 ## Plan validation
 
 **Status:** Validated by plan-review; workflow lenses and planning review are complete.
+
+The build-time artifact flow is a proposed design, not a completed proof. Slice 1 is a hard feasibility gate: stop if the required generated models, native EF
+tooling, immutable history, or two-pass build cannot be demonstrated without a migration engine.
 
 ## Plan lifecycle
 
