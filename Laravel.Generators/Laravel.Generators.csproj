@@ -8,6 +8,8 @@
         <NoWarn>$(NoWarn);RS2008</NoWarn>
     </PropertyGroup>
     <ItemGroup>
+        <Compile Remove="LinqQuerySyntaxAnalyzer.cs"/>
+        <Compile Remove="Style/**/*.cs"/>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all"/>
         <PackageReference Include="Microsoft.NETCore.Platforms" PrivateAssets="all"/>
     </ItemGroup>
