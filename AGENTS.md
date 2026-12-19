@@ -10,6 +10,7 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 | Work | Read |
 | --- | --- |
 | Library and routing | [Library guidance](Laravel/AGENTS.md) |
+| GitHub tooling | [Tool guidance](tools/LaraSharp.Tools/AGENTS.md) |
 | Versions and tooling | [Technology stack](docs/standards/technology-stack.md) |
 | Architectural decisions | [Decision guide](docs/standards/decisions/README.md) |
 | Terminology | [Glossary](docs/standards/glossary.md) |

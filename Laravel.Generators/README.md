@@ -18,6 +18,10 @@ The bundled analyzer reports `LARAVEL002` when the same middleware type appears 
 local pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary
 control flow or method boundaries. The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
+`LARAVEL003` reports C# LINQ query expressions as errors and asks for method syntax. The separate style analyzer assembly lets this repository apply the rule
+through `Directory.Build.props` without running registry generators in every project. Generated code is not analyzed. Consumers can opt out by setting
+`dotnet_diagnostic.LARAVEL003.severity = none` in their own `.editorconfig`.
+
 ## Model registry generator
 
 The model registry generator finds concrete subclasses of `Laravel.Database.Models.Model` declared in the consuming compilation. It emits

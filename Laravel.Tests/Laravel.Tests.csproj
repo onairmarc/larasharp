@@ -17,6 +17,7 @@
         <ProjectReference Include="../Laravel/Laravel.csproj"/>
         <ProjectReference Include="../Laravel.ExampleApp/Laravel.ExampleApp.csproj"/>
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj"/>
+        <ProjectReference Include="../Laravel.Generators/Style/Laravel.StyleAnalyzers.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <Compile Remove="DomainRouteTests.cs"/>
