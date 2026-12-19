@@ -40,9 +40,10 @@ internal sealed partial class PullRequestGate(
         {
             await ProcessAsync();
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for pull request {PullRequestNumber}.", operation, number);
+            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for pull request {PullRequestNumber}. Failure type: {FailureType}; HTTP status: {HttpStatus}.",
+                operation, number, exception.GetType().Name, FailureDetails.HttpStatus(exception));
 
             throw;
         }

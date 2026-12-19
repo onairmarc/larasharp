@@ -4,6 +4,10 @@ on:
     pull_request_target:
         types: [ opened, edited, reopened, synchronize, closed ]
 
+concurrency:
+    group: github-issue-policy
+    queue: max
+
 permissions:
     contents: read
     issues: write

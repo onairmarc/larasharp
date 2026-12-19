@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LaraSharp.Tools.GitHub;
 using LaraSharp.Tools.PullRequestGate;
 using Microsoft.Extensions.Logging;
 using Octokit;
@@ -75,9 +76,10 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, Cl
 
             logger.LogInformation("[LaraSharp.Tools] Issue {IssueNumber} triage completed with {LabelCount} labels.", number, labels.Count);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for issue {IssueNumber}.", operation, number);
+            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for issue {IssueNumber}. Failure type: {FailureType}; HTTP status: {HttpStatus}.",
+                operation, number, exception.GetType().Name, FailureDetails.HttpStatus(exception));
 
             throw;
         }

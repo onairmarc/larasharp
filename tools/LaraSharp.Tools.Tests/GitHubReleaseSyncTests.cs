@@ -130,6 +130,8 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         Assert.NotEqual(0, result.ExitCode);
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH");
         Assert.DoesNotContain("test-secret", result.Output);
+        Assert.Contains("Failure type:", result.Output);
+        if (failure == "read-error") Assert.Contains("HTTP status: 500", result.Output);
     }
 
     [Fact]

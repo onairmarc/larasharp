@@ -158,6 +158,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         if (scenario == "write") operation = "comment on pull request";
         if (scenario == "graphql") operation = "read linked issues";
         Assert.Contains($"Failed to {operation} for pull request 42.", result.Output);
+        Assert.Contains("Failure type:", result.Output);
+        if (scenario != "graphql") Assert.Contains("HTTP status: 500", result.Output);
         Assert.Equal(1, result.Output.Split("[LaraSharp.Tools] Failed", StringSplitOptions.None).Length - 1);
         Assert.DoesNotContain("test-secret", result.Output);
         Assert.DoesNotContain(sensitive, result.Output);
@@ -629,6 +631,53 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         Assert.All(writes.Where(request => request.Path.EndsWith("/issues/7", StringComparison.Ordinal)),
             request => Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(request.Body).RootElement.GetProperty("milestone").ValueKind));
         Assert.Equal(writes.Length, server.Requests.Count(request => request.Method == "PATCH"));
+    }
+
+    [Fact]
+    public async Task Claim_SequentialPullRequests_OnlyFirstClaimsIssue()
+    {
+        var issueClaim = "";
+        var assigned = false;
+        var graph = Graph.Replace("\"nodes\":[]",
+            "\"nodes\":[{\"number\":7,\"repository\":{\"name\":\"repo\",\"owner\":{\"login\":\"owner\"}}}]", StringComparison.Ordinal);
+        await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
+        {
+            if (request.Method == "POST" && request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal))
+            {
+                using var document = JsonDocument.Parse(request.Body);
+                issueClaim = document.RootElement.GetProperty("body").GetString() ?? "";
+            }
+            if (request.Method == "POST" && request.Path.EndsWith("/issues/7/assignees", StringComparison.Ordinal))
+            {
+                assigned = true;
+            }
+
+            var response = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}" :
+                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
+                request.Path.EndsWith("/pulls/43", StringComparison.Ordinal)
+                    ? Pull.Replace("\"number\":42", "\"number\":43", StringComparison.Ordinal)
+                        .Replace("\"alice\"", "\"bob\"", StringComparison.Ordinal) :
+                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
+                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
+                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                    ? assigned ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                        : """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""" :
+                request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && issueClaim != ""
+                    ? JsonSerializer.Serialize(new[] { new { id = 20, user = new { login = "github-actions[bot]" }, body = issueClaim } }) :
+                request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal) ? """{"name":"claimed","color":"0e8a16"}""" : "[]";
+            await JsonAsync(context, response);
+        });
+
+        var first = await RunAsync(server.Address);
+        var second = await tool.ExecuteAsync("""{"action":"synchronize","pull_request":{"number":43}}""",
+            server.Address, TestContext.Current.CancellationToken, command: "pr");
+
+        Assert.True(first.ExitCode == 0, first.Output);
+        Assert.True(second.ExitCode == 0, second.Output);
+        var claim = Assert.Single(server.Requests, request =>
+            request.Method == "POST" && request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal));
+        Assert.Contains("pr-gate:claim pr=42 author=alice", claim.Body);
+        Assert.Contains(server.Requests, request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/43", StringComparison.Ordinal));
     }
 
     [Theory]

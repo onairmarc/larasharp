@@ -112,16 +112,22 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
                 (failure == "write" && request.Method == "POST"))
             {
                 context.Response.StatusCode = failure == "issue" ? 404 : 500;
-                await JsonAsync(context, """{"message":"failure"}""");
+                await JsonAsync(context, """{"message":"private-response-and-test-secret"}""");
                 return;
             }
             await RespondAsync(context, request);
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.Equal(failure == "issue" ? 0 : 1, result.ExitCode);
+        if (failure != "issue")
+        {
+            Assert.Contains("Failure type:", result.Output);
+            Assert.Contains("HTTP status: 500", result.Output);
+        }
         Assert.Equal(failure == "write" ? 1 : 0,
             server.Requests.Count(request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)));
         Assert.DoesNotContain("test-secret", result.Output);
+        Assert.DoesNotContain("private-response", result.Output);
     }
 
     [Theory]

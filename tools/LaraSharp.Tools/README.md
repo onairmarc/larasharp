@@ -6,6 +6,10 @@ This MIT-licensed tool is for CI use. The commands are `issue triage`, `issue as
 The workflows in `.github/workflows/` run issue policy on issue opening and assignment and pull request policy on pull request changes. Run **Release milestone sync**
 from the Actions tab with the release pull request number and milestone number. Policy jobs build the tool from the default branch, not the pull request revision.
 
+Issue and pull request policy workflows share a repository-wide GitHub Actions concurrency group. Runs wait for earlier runs, so two pull requests cannot claim the
+same issue from simultaneous snapshots. GitHub queues up to 100 waiting runs; rerun canceled runs if the queue fills. When running policy commands outside these
+workflows, operators must ensure that no other issue or pull request policy command runs against the same repository at the same time.
+
 GitHub Actions policy must allow `pull_request_target` for the pull request policy to run; GitHub may block that event by default for public repositories.
 
 Set `GITHUB_REPOSITORY` to `owner/repository` and `GITHUB_TOKEN` to a nonempty token. Commands other than `release-sync` also require `GITHUB_EVENT_PATH` to point to a
@@ -56,6 +60,7 @@ milestones and rerun after correcting the failure; the command reads live state 
 Issue writes need issues write permission; pull request policy writes need pull-requests write permission. The workflows grant these permissions to their respective
 jobs. Treat the token and event file as sensitive. The origin guard rejects requests and redirects to a different scheme, host, or port before sending credentials.
 REST and GraphQL redirects are limited to three hops. Logs omit tokens and event bodies.
+Failure logs include the exception type and, when available, the HTTP status; they omit exception messages and API response bodies.
 Release synchronization needs repository metadata and pull request read access, plus issues write permission for milestone updates.
 
 The tool is a separate non-packable executable in `Laravel.sln`. The framework project does not reference it, and it is not included in framework binaries or packages. It

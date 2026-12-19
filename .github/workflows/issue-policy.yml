@@ -4,6 +4,10 @@ on:
     issues:
         types: [ opened, assigned ]
 
+concurrency:
+    group: github-issue-policy
+    queue: max
+
 permissions:
     contents: read
     issues: write

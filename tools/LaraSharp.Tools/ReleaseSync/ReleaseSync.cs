@@ -50,9 +50,10 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
             }
             return true;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for resource {Resource}.", operation, resource);
+            logger.LogError("[LaraSharp.Tools] Failed to {Operation} for resource {Resource}. Failure type: {FailureType}; HTTP status: {HttpStatus}.",
+                operation, resource, exception.GetType().Name, FailureDetails.HttpStatus(exception));
             return false;
         }
     }
