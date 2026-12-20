@@ -15,7 +15,7 @@ Today, the framework includes:
 - Application bootstrapping around the native ASP.NET Core host.
 - Explicit route definitions with route groups and endpoint middleware.
 - Generated scoped registrations for eligible middleware and marked controllers.
-- EF Core migrations with Laravel-inspired table creation and native EF operations.
+- Explicit application and package migrations with Laravel-inspired schema operations and EF provider execution.
 - Access to native dependency injection, routing, authorization, and middleware.
 
 This is an independent, early-stage project, not officially endorsed by Laravel.
@@ -35,10 +35,9 @@ dotnet run --project Laravel.ExampleApp
 Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](Laravel.ExampleApp/README.md)
 for more details.
 
-Applications own EF migration sets and snapshots; use separate sets when provider models differ. The
-[example tooling guide](Laravel.ExampleApp/README.md#ef-migration-tooling) covers local EF commands and native bundles. SQLite rebuilds may need generated
-target models in both directions. After failed DDL, inspect the actual schema and EF history before recovery; providers do not all roll back DDL
-transactionally. The [library guide](Laravel/README.md#migrations) describes the tested SQLite and MySQL behavior and timestamp limits.
+Applications and explicitly selected packages register named migrations. The scoped runner applies them only when called, using Pomelo MySQL and one shared
+`migrations` history. Rollback reverses the latest batch. Unsupported providers fail before database work. MySQL DDL can commit partially; inspect the schema and
+history before retrying. SQLite remains supported outside this runner. See the [library guide](Laravel/README.md#migrations) for usage and provider limits.
 
 ## Register and map routes
 

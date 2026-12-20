@@ -16,29 +16,33 @@ dotnet run --project Laravel.ExampleApp
 
 The `Laravel.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the
 command above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `http://localhost:5180/api/users/42` for the service response. For database
-setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime. EF
-owns migration discovery, history, and execution. See the [library guide](../Laravel/README.md) for migration and provider behavior. The example mixes LaraSharp
-schema operations and native EF migrations. Existing-table changes use explicit indexes and foreign keys; generated designer metadata and the snapshot remain
-EF-owned. SQLite constraint changes may rebuild a table and require the table in the appropriate generated target model in both directions. After failed DDL,
-inspect the schema and EF history before recovery because the provider may have applied part of the change.
+setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime.
+`ExampleApplication` registers application migrations and selects the package provider, which registers package migrations. Startup does not apply them.
 
-### EF migration tooling
+### Explicit migrations
 
-The example uses SQLite and selects both generated model registries at runtime and design time. From the repository root, restore the local EF 9.0.21 tool and
-run the native commands below. Replace the database path with a new disposable path; `database update` applies migrations to that file.
+The default example context uses SQLite for the running app; the LaraSharp migration runner supports Pomelo MySQL only and rejects SQLite before database work.
+With the Pomelo provider installed, use a separate explicit operation with a MySQL connection:
 
-```sh
-dotnet tool restore
-dotnet ef migrations list --project Laravel.ExampleApp --context ExampleDbContext --no-connect
-dotnet ef database update --project Laravel.ExampleApp --context ExampleDbContext --connection "Data Source=/path/to/disposable.db"
-dotnet ef migrations script --project Laravel.ExampleApp --context ExampleDbContext
-dotnet ef migrations add ToolingProbe --project Laravel.ExampleApp --context ExampleDbContext
-dotnet ef migrations remove --project Laravel.ExampleApp --context ExampleDbContext
+```csharp
+using Laravel.Database.Migrations;
+using Laravel.ExampleApp;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+var builder = ExampleApplication.Configure(args,
+    options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))));
+await using var app = await builder.BuildAsync();
+await using var scope = app.NativeApp.Services.CreateAsyncScope();
+var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+var applied = await runner.MigrateAsync(cancellationToken);
+// Call separately when rolling back the latest batch:
+var reversed = await runner.RollbackAsync(cancellationToken);
 ```
 
-Remove only an unapplied probe; don't use `--force` against an applied migration. Review generated migration and designer files and keep the snapshot. For
-deployment, EF also supports native migration bundles via `dotnet ef migrations bundle`; review the generated SQL and provider behavior before applying changes.
-Use separate application-owned migration sets and snapshots for providers whose models differ.
+The app and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
+reverses the latest batch in recorded order. MySQL DDL can commit partially. After a failure, inspect the schema and LaraSharp history before recovery or retry.
+Native EF migrations and SQLite behavior remain separate; see the [library guide](../Laravel/README.md#migrations).
 
 The bootstrap mounts `ApiRoutes` with `WithRoutes<ApiRoutes>(prefix: "/api")`; its routes use relative paths. The prefix defaults to `""`, is explicit startup
 configuration, and is not hot-reloaded. It does not imply API middleware, statelessness, or authentication. Its callback group's explicitly configured

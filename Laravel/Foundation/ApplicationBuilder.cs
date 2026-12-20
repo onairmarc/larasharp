@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Laravel.Database.Internal;
+using Laravel.Database.Migrations;
 using Laravel.Database.Models;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
@@ -16,6 +17,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly HashSet<Type> _providerTypes = [];
     private readonly List<ServiceProvider?> _providers = [];
     private readonly List<Assembly> _routeAssemblies = [];
+    private readonly List<MigrationRegistration> _migrations = [];
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private bool _databaseRegistered;
@@ -23,6 +25,18 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private int _registeringProviders;
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
+
+    public ApplicationBuilder WithMigrations(IEnumerable<MigrationRegistration> registrations)
+    {
+        ThrowIfUnavailable();
+        ArgumentNullException.ThrowIfNull(registrations);
+
+        var catalog = new MigrationCatalog(_migrations.Concat(registrations));
+        _migrations.Clear();
+        _migrations.AddRange(catalog.Registrations);
+
+        return this;
+    }
 
     public ApplicationBuilder WithDatabase<TContext>(
         Action<DbContextOptionsBuilder>? configure = null,
@@ -76,6 +90,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
         });
+        NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
+            provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationCatalog>()));
         _databaseRegistered = true;
 
         return this;
@@ -248,6 +264,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     private async Task<Application> BuildCoreAsync()
     {
+        NativeBuilder.Services.AddSingleton(new MigrationCatalog(_migrations));
+
         foreach (var assembly in _routeAssemblies)
         foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
         {

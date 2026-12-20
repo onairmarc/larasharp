@@ -1,4 +1,5 @@
 using Laravel.ExampleApp.Generated;
+using Laravel.ExampleApp.Migrations;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
 using Laravel.ExamplePackage;
@@ -9,15 +10,16 @@ namespace Laravel.ExampleApp;
 
 public static class ExampleApplication
 {
-    public static ApplicationBuilder Configure(string[] args)
+    public static ApplicationBuilder Configure(string[] args, Action<DbContextOptionsBuilder>? configureDatabase = null)
         => Application.Configure(args)
             .WithDatabase<ExampleDbContext>(
-                options => options.UseSqlite("Data Source=example.db"),
+                configureDatabase ?? (options => options.UseSqlite("Data Source=example.db")),
                 models =>
                 {
                     models.AddRegistry<Models>();
                     models.AddRegistry<ExamplePackage.Generated.Models>();
                 })
+            .WithMigrations(ExampleMigrations.All)
             .WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>()
             .WithRoutes<WebRoutes>()
