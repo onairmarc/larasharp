@@ -17,7 +17,7 @@ public class StartupMigrationTests(MySqlTestServer server) : IClassFixture<MySql
         {
             var builder = Application.Configure([])
                 .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations([new("startup", () => new CreateStartupTable())])
+                .WithMigrations(new MigrationRegistry([new("startup", () => new CreateStartupTable())]))
                 .MigrateOnStartup()
                 .WithProvider<BootObserverProvider>();
             var observer = new BootObserver();
@@ -79,10 +79,10 @@ public class StartupMigrationTests(MySqlTestServer server) : IClassFixture<MySql
         {
             var builder = Application.Configure([])
                 .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations([
+                .WithMigrations(new MigrationRegistry([
                     new("a", () => new CreateStartupTable()),
                     new("b", () => new FailingStartupMigration())
-                ])
+                ]))
                 .MigrateOnStartup();
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);

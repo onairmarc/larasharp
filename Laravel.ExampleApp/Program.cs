@@ -1,3 +1,4 @@
+using Laravel.Database.Migrations;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
 using Laravel.ExampleApp.Generated;
@@ -13,7 +14,11 @@ var builder = Laravel.Application.Configure(args)
             models.AddRegistry<Laravel.ExamplePackage.Generated.Models>();
         },
         defaultConnectionString: "Data Source=example.db")
-    .WithMigrations(ExampleMigrations.All)
+    .WithMigrations(new MigrationRegistry([
+        CreateWidgets.Registration,
+        AddWidgetDescription.Registration,
+        LinkPackageNotes.Registration
+    ]))
     .MigrateOnStartup()
     .WithProvider<ExamplePackageServiceProvider>()
     .WithProvider<ExampleServiceProvider>()

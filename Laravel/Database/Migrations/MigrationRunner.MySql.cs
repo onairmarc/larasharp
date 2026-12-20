@@ -1,9 +1,21 @@
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using MySqlConnector;
 
 namespace Laravel.Database.Migrations;
 
 public sealed partial class MigrationRunner
 {
+    private async Task CreateHistoryTableAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteOperationsAsync(HistoryTableOperations(MySqlProvider), cancellationToken);
+        }
+        catch (MySqlException error) when (error.Number == 1050)
+        {
+        }
+    }
+
     private async Task CheckProcedureCollisionsAsync(
         IEnumerable<(MigrationRegistration Entry, Migration Migration)> migrations, bool up, CancellationToken cancellationToken)
     {

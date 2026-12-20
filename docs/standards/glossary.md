@@ -15,7 +15,7 @@
   assembly.
 - **Model registry** — a generated collection of an assembly's model types, explicitly selected through `WithDatabase` for an EF context.
 - **Migration** — an application- or package-owned named schema change registered explicitly; the Laravel base adapts schema operations to EF operations.
-- **Migration catalog** — the host-owned, ordinally sorted snapshot of selected migration registrations.
+- **Migration registry** — an ordinally sorted snapshot of migration registrations; the host merges application and package registries.
 - **Migration batch** — the pending migrations applied together by one explicit runner call, recorded in the shared LaraSharp history for reverse-order rollback.
 - **Native EF migration set** — a separate group of EF migrations and its snapshot, not discovered by the LaraSharp runner.
 - **Migration bundle** — an EF-generated executable for native EF migrations, separate from the LaraSharp runner.

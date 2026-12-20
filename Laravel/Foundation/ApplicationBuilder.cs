@@ -27,14 +27,14 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
 
-    public ApplicationBuilder WithMigrations(IEnumerable<MigrationRegistration> registrations)
+    public ApplicationBuilder WithMigrations(MigrationRegistry registrations)
     {
         ThrowIfUnavailable();
         ArgumentNullException.ThrowIfNull(registrations);
 
-        var catalog = new MigrationCatalog(_migrations.Concat(registrations));
+        var registry = new MigrationRegistry(_migrations.Concat(registrations));
         _migrations.Clear();
-        _migrations.AddRange(catalog.Registrations);
+        _migrations.AddRange(registry.Registrations);
 
         return this;
     }
@@ -122,7 +122,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
         });
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
-            provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationCatalog>()));
+            provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationRegistry>()));
         _databaseRegistered = true;
 
         return this;
@@ -300,7 +300,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     private async Task<Application> BuildCoreAsync()
     {
-        NativeBuilder.Services.AddSingleton(new MigrationCatalog(_migrations));
+        NativeBuilder.Services.AddSingleton(new MigrationRegistry(_migrations));
 
         foreach (var assembly in _routeAssemblies)
         foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())

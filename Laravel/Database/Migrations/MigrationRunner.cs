@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Runtime.ExceptionServices;
+using Laravel.Database.Schemas;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Laravel.Database.Migrations;
 
-public sealed partial class MigrationRunner(DbContext context, MigrationCatalog catalog)
+public sealed partial class MigrationRunner(DbContext context, MigrationRegistry registry)
 {
     private const string MySqlProvider = "Pomelo.EntityFrameworkCore.MySql";
 
@@ -18,17 +19,15 @@ public sealed partial class MigrationRunner(DbContext context, MigrationCatalog 
         var migrations = CreateMigrations();
         return await WithConnectionAsync(async () =>
         {
-            var history = await HistoryExistsAsync(cancellationToken) ? await ReadHistoryAsync(cancellationToken) : [];
+            var historyExists = await HistoryExistsAsync(cancellationToken);
+            var history = historyExists ? await ReadHistoryAsync(cancellationToken) : [];
             var applied = history.Select(row => row.Name).ToHashSet(StringComparer.Ordinal);
-            var pending = catalog.Registrations.Where(entry => !applied.Contains(entry.Name)).ToArray();
+            var pending = registry.Registrations.Where(entry => !applied.Contains(entry.Name)).ToArray();
             await CheckProcedureCollisionsAsync(pending.Select(entry => (entry, migrations[entry.Name])), true, cancellationToken);
-            await ExecuteAsync("""
-                CREATE TABLE IF NOT EXISTS `migrations` (
-                    `id` BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
-                    `migration` LONGTEXT NOT NULL,
-                    `batch` INT NOT NULL
-                )
-                """, cancellationToken);
+            if (!historyExists)
+            {
+                await CreateHistoryTableAsync(cancellationToken);
+            }
             if (pending.Length == 0)
             {
                 return 0;
@@ -62,7 +61,7 @@ public sealed partial class MigrationRunner(DbContext context, MigrationCatalog 
             }
 
             var batch = history.Max(row => row.Batch);
-            var registrations = catalog.Registrations.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+            var registrations = registry.Registrations.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
             var latest = history.Where(row => row.Batch == batch).OrderByDescending(row => row.Id).ToArray();
             foreach (var row in latest)
             {
@@ -91,7 +90,19 @@ public sealed partial class MigrationRunner(DbContext context, MigrationCatalog 
     }
 
     private Dictionary<string, Migration> CreateMigrations()
-        => catalog.Registrations.ToDictionary(entry => entry.Name, entry => entry.CreateMigration(), StringComparer.Ordinal);
+        => registry.Registrations.ToDictionary(entry => entry.Name, entry => entry.CreateMigration(), StringComparer.Ordinal);
+
+    private static IReadOnlyList<MigrationOperation> HistoryTableOperations(string provider)
+    {
+        var builder = new MigrationBuilder(provider);
+        new Schema(builder).Create("migrations", table =>
+        {
+            table.Id();
+            table.String("migration").NativeOperation.MaxLength = null;
+            table.Int("batch");
+        });
+        return builder.Operations;
+    }
 
     private async Task<T> WithConnectionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
@@ -277,16 +288,17 @@ public sealed partial class MigrationRunner(DbContext context, MigrationCatalog 
             DECLARE column_name_value VARCHAR(255);
             DECLARE column_type_value VARCHAR(255);
             DECLARE column_comment_value TEXT;
-            SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT INTO column_name_value, column_type_value, column_comment_value
+            DECLARE column_extra_value VARCHAR(255);
+            SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_name_value, column_type_value, column_comment_value, column_extra_value
             FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
-              AND EXTRA = 'auto_increment' AND COLUMN_KEY = 'PRI' LIMIT 1;
+              AND LOCATE('auto_increment', EXTRA) > 0 AND COLUMN_KEY = 'PRI' LIMIT 1;
             IF column_name_value IS NOT NULL THEN
                 SET @larasharp_identity_columns = JSON_ARRAY_APPEND(@larasharp_identity_columns, '$',
                     JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_value));
                 SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
                     REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_value, '`', '``'), '` ', column_type_value,
-                    ' NOT NULL COMMENT ', QUOTE(column_comment_value));
+                    ' NOT NULL', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
                 PREPARE migration_statement FROM @migration_sql;
                 EXECUTE migration_statement;
                 DEALLOCATE PREPARE migration_statement;
@@ -299,14 +311,15 @@ public sealed partial class MigrationRunner(DbContext context, MigrationCatalog 
         BEGIN
             DECLARE column_type_value VARCHAR(255);
             DECLARE column_comment_value TEXT;
-            SELECT COLUMN_TYPE, COLUMN_COMMENT INTO column_type_value, column_comment_value FROM information_schema.COLUMNS
+            DECLARE column_extra_value VARCHAR(255);
+            SELECT COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_type_value, column_comment_value, column_extra_value FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
               AND COLUMN_NAME = column_name_arg AND COLUMN_TYPE LIKE '%int%' AND COLUMN_KEY = 'PRI' LIMIT 1;
             IF column_type_value IS NOT NULL AND JSON_CONTAINS(@larasharp_identity_columns,
                 JSON_ARRAY(JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_arg))) THEN
                 SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
                     REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_arg, '`', '``'), '` ', column_type_value,
-                    ' NOT NULL AUTO_INCREMENT COMMENT ', QUOTE(column_comment_value));
+                    ' NOT NULL AUTO_INCREMENT', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
                 PREPARE migration_statement FROM @migration_sql;
                 EXECUTE migration_statement;
                 DEALLOCATE PREPARE migration_statement;

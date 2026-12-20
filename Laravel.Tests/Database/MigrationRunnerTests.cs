@@ -20,13 +20,13 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var first = new MigrationRunner(context, new MigrationCatalog([
+            var first = new MigrationRunner(context, new MigrationRegistry([
                 new("z", () => new CreateItems()),
             ]));
             Assert.Equal(0, await first.RollbackAsync(token));
             Assert.Equal(1, await first.MigrateAsync(token));
             Assert.Equal(0, await first.MigrateAsync(token));
-            var next = new MigrationRunner(context, new MigrationCatalog([
+            var next = new MigrationRunner(context, new MigrationRegistry([
                 new("z", () => new CreateItems()),
                 new("a", () => new RenameItems()),
                 new("A", () => new EmptyMigration()),
@@ -36,6 +36,14 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT COUNT(*) FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'migrations'
+                  AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment' AND is_nullable = 'NO')
+                    OR (column_name = 'migration' AND data_type = 'longtext' AND is_nullable = 'NO')
+                    OR (column_name = 'batch' AND data_type = 'int' AND is_nullable = 'NO'))
+                """;
+            Assert.Equal(3L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
             command.CommandText = "SELECT COUNT(*) FROM migrations WHERE BINARY migration IN (BINARY 'A', BINARY 'a')";
             Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
             Assert.Equal(2, await next.RollbackAsync(token));
@@ -53,12 +61,12 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var all = new MigrationRunner(context, new MigrationCatalog([
+            var all = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new CreateItems()),
                 new("b", () => new RenameItems()),
             ]));
             Assert.Equal(2, await all.MigrateAsync(token));
-            var partial = new MigrationRunner(context, new MigrationCatalog([new("b", () => new RenameItems())]));
+            var partial = new MigrationRunner(context, new MigrationRegistry([new("b", () => new RenameItems())]));
             Assert.Contains("a", (await Assert.ThrowsAsync<InvalidOperationException>(() => partial.RollbackAsync(token))).Message);
             Assert.Equal(2, await all.RollbackAsync(token));
         });
@@ -71,7 +79,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new CreateItems()),
                 new("b", () => new FailureMigration()),
             ]));
@@ -96,7 +104,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new MySqlSchemaMigration()),
                 new("b", () => new ChangeSchema())
             ]));
@@ -121,7 +129,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("annotated", () => new AnnotatedColumnMigration())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("annotated", () => new AnnotatedColumnMigration())]));
             Assert.Equal(1, await runner.MigrateAsync(token));
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(token);
@@ -145,7 +153,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new CreateItems()),
                 new("b", () => new ChangePrimaryKey()),
             ]));
@@ -167,7 +175,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 ? "CREATE TABLE items (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT 'preserved')"
                 : "CREATE TABLE items (id BIGINT NOT NULL PRIMARY KEY COMMENT 'preserved')", token);
             await context.Database.ExecuteSqlRawAsync("INSERT INTO items (id) VALUES (42)", token);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("key", () => new ChangePrimaryKey())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new ChangePrimaryKey())]));
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
@@ -194,6 +202,36 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             }
         });
 
+    [Fact]
+    public Task Runner_PrimaryKeyChanges_PreservesInvisibleIdentity()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<MySqlFailureContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
+            await using var context = new MySqlFailureContext(options);
+            await context.Database.ExecuteSqlRawAsync(
+                "CREATE TABLE items (id BIGINT NOT NULL AUTO_INCREMENT INVISIBLE PRIMARY KEY COMMENT 'preserved', value INT NOT NULL DEFAULT 0)", token);
+            await context.Database.ExecuteSqlRawAsync("INSERT INTO items (id) VALUES (42)", token);
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new ChangePrimaryKey())]));
+            Assert.Equal(1, await runner.MigrateAsync(token));
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var extra = await context.Database.SqlQueryRaw<string>(
+                    "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
+                    .SingleAsync(token);
+                Assert.Contains("auto_increment", extra);
+                Assert.Contains("INVISIBLE", extra);
+                Assert.Equal(1, await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM items WHERE id = 42").SingleAsync(token));
+                await context.Database.ExecuteSqlRawAsync("INSERT INTO items (value) VALUES (1)", token);
+                Assert.True(await context.Database.SqlQueryRaw<long>("SELECT MAX(id) AS Value FROM items").SingleAsync(token) > 42);
+                if (pass == 0)
+                {
+                    Assert.Equal(1, await runner.RollbackAsync(token));
+                }
+            }
+        });
+
     [Theory]
     [InlineData("POMELO_BEFORE_DROP_PRIMARY_KEY")]
     [InlineData("POMELO_AFTER_ADD_PRIMARY_KEY")]
@@ -207,7 +245,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await context.Database.ExecuteSqlRawAsync(procedure == "POMELO_BEFORE_DROP_PRIMARY_KEY"
                 ? "CREATE PROCEDURE `POMELO_BEFORE_DROP_PRIMARY_KEY`() SELECT 123"
                 : "CREATE PROCEDURE `POMELO_AFTER_ADD_PRIMARY_KEY`() SELECT 123", token);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("key", () => new ChangePrimaryKey())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new ChangePrimaryKey())]));
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.MigrateAsync(token));
             Assert.Contains(procedure, error.ToString());
             await using var connection = new MySqlConnection(connectionString);
@@ -228,7 +266,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
             await context.Database.ExecuteSqlRawAsync("CREATE PROCEDURE `POMELO_BEFORE_DROP_PRIMARY_KEY`() SELECT 123", token);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("empty", () => new EmptyMigration())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("empty", () => new EmptyMigration())]));
             Assert.Equal(0, await runner.RollbackAsync(token));
             Assert.Equal(1, await runner.MigrateAsync(token));
             Assert.Equal(0, await runner.MigrateAsync(token));
@@ -244,7 +282,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
             await context.Database.ExecuteSqlRawAsync("CREATE TABLE items (id BIGINT NOT NULL PRIMARY KEY)", token);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("key", () => new ChangePrimaryKey())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new ChangePrimaryKey())]));
             Assert.Equal(1, await runner.MigrateAsync(token));
             await context.Database.ExecuteSqlRawAsync("CREATE PROCEDURE `POMELO_BEFORE_DROP_PRIMARY_KEY`() SELECT 123", token);
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RollbackAsync(token));
@@ -268,7 +306,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("slow", () => new SlowMigration())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("slow", () => new SlowMigration())]));
             using var cancellation = new CancellationTokenSource();
             var migration = runner.MigrateAsync(cancellation.Token);
             await using var connection = new MySqlConnection(connectionString);
@@ -295,7 +333,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("invalid", () => null!)]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("invalid", () => null!)]));
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.MigrateAsync(token));
             Assert.Contains("invalid", error.Message);
@@ -314,11 +352,11 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var invalid = new MigrationRunner(context, new MigrationCatalog([new("null", () => null!)]));
+            var invalid = new MigrationRunner(context, new MigrationRegistry([new("null", () => null!)]));
             var factoryError = await Assert.ThrowsAsync<InvalidOperationException>(() => invalid.MigrateAsync(token));
             Assert.Contains("null", factoryError.Message);
             Assert.Contains("returned null", factoryError.Message);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("no_down", () => new NoDownMigration())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("no_down", () => new NoDownMigration())]));
             Assert.Equal(1, await runner.MigrateAsync(token));
             Assert.Equal(1, await runner.RollbackAsync(token));
             Assert.Equal(0, await runner.RollbackAsync(token));
@@ -338,7 +376,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([]));
             using var cancellation = new CancellationTokenSource();
             await cancellation.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.MigrateAsync(cancellation.Token));
@@ -354,7 +392,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
             var instances = new List<ProviderMigration>();
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("provider", () =>
                 {
                     var instance = new ProviderMigration();
@@ -377,7 +415,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new FailureDown()),
                 new("b", () => new EmptyMigration()),
             ]));
@@ -395,13 +433,13 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var empty = new MigrationRunner(context, new MigrationCatalog([]));
+            var empty = new MigrationRunner(context, new MigrationRegistry([]));
             Assert.Equal(0, await empty.MigrateAsync(token));
             await context.Database.ExecuteSqlRawAsync("""
                 CREATE TRIGGER reject_migration BEFORE INSERT ON migrations FOR EACH ROW
                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'history rejected'
                 """, token);
-            var runner = new MigrationRunner(context, new MigrationCatalog([new("create", () => new CreateItems())]));
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("create", () => new CreateItems())]));
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.MigrateAsync(token));
             Assert.Contains("create", error.Message);
             Assert.Contains("Up", error.Message);
@@ -423,7 +461,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationCatalog([
+            var runner = new MigrationRunner(context, new MigrationRegistry([
                 new("a", () => new CreateItems()),
                 new("b", () => new DisconnectMigration()),
             ]));
@@ -446,9 +484,9 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var first = new MigrationRunner(context, new MigrationCatalog([new("z", () => new CreateItems())]));
+            var first = new MigrationRunner(context, new MigrationRegistry([new("z", () => new CreateItems())]));
             Assert.Equal(1, await first.MigrateAsync(token));
-            var late = new MigrationRunner(context, new MigrationCatalog([
+            var late = new MigrationRunner(context, new MigrationRegistry([
                 new("z", () => new CreateItems()),
                 new("a", () => new RenameItems()),
             ]));
@@ -470,7 +508,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         var options = new DbContextOptionsBuilder<MySqlFailureContext>()
             .UseMySql(connection.ConnectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
         await using var context = new MySqlFailureContext(options);
-        var runner = new MigrationRunner(context, new MigrationCatalog([]));
+        var runner = new MigrationRunner(context, new MigrationRegistry([]));
         var token = TestContext.Current.CancellationToken;
         await Assert.ThrowsAsync<MySqlException>(() => up ? runner.MigrateAsync(token) : runner.RollbackAsync(token));
     }
@@ -482,7 +520,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
     {
         var options = new DbContextOptionsBuilder<MySqlFailureContext>().UseSqlite("Data Source=/nonexistent/path/database.sqlite").Options;
         await using var context = new MySqlFailureContext(options);
-        var runner = new MigrationRunner(context, new MigrationCatalog([]));
+        var runner = new MigrationRunner(context, new MigrationRegistry([]));
         var token = TestContext.Current.CancellationToken;
         var error = await Assert.ThrowsAsync<NotSupportedException>(() => up ? runner.MigrateAsync(token) : runner.RollbackAsync(token));
         Assert.Contains("MySQL", error.Message);

@@ -1,10 +1,11 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 
 namespace Laravel.Database.Migrations;
 
-public sealed class MigrationCatalog
+public sealed class MigrationRegistry : IReadOnlyCollection<MigrationRegistration>
 {
-    public MigrationCatalog(IEnumerable<MigrationRegistration> registrations)
+    public MigrationRegistry(IEnumerable<MigrationRegistration> registrations)
     {
         ArgumentNullException.ThrowIfNull(registrations);
 
@@ -31,4 +32,24 @@ public sealed class MigrationCatalog
     }
 
     public ReadOnlyCollection<MigrationRegistration> Registrations { get; }
+
+    private int _count { get; set; }
+    public int Count
+    {
+        get
+        {
+            if (_count == 0)
+            {
+                _count = Registrations.Count;
+            }
+
+            return _count;
+        }
+    }
+
+    public IEnumerator<MigrationRegistration> GetEnumerator()
+        => Registrations.GetEnumerator();
+
+    IEnumerator IEnumerable.GetEnumerator()
+        => GetEnumerator();
 }

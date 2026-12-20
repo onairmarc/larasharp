@@ -42,7 +42,7 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations([ExampleMigrations.All[0], ExamplePackageMigrations.All[0]]);
+                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, CreatePackageNotes.Registration]));
 
             await using (var initial = await builder.BuildAsync())
                 await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
@@ -61,7 +61,7 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
                         models.AddRegistry<Models>();
                         models.AddRegistry<ExamplePackage.Generated.Models>();
                     })
-                .WithMigrations(ExampleMigrations.All)
+                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
                 .WithProvider<ExamplePackageServiceProvider>()
                 .WithProvider<ExampleServiceProvider>()
                 .WithRoutes<WebRoutes>()
@@ -97,7 +97,8 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
                     names.Add(reader.GetString(0));
                 }
 
-                Assert.Equal(ExampleMigrations.All.Concat(ExamplePackageMigrations.All).Select(entry => entry.Name).Order(StringComparer.Ordinal), names);
+                Assert.Equal(new[] { CreateWidgets.Registration, CreatePackageNotes.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration }
+                    .Select(entry => entry.Name).Order(StringComparer.Ordinal), names);
             }
 
             for (var pass = 0; pass < 2; pass++)
@@ -151,13 +152,31 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(ExampleMigrations.All);
+                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration]));
             await using var app = await builder.BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
             Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync(token));
             var context = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
             Assert.Equal(0, await context.Database.SqlQueryRaw<int>(
                 "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'package_notes'").SingleAsync(token));
+        });
+
+    [Fact]
+    public Task PackageSelectedWithoutApplicationMigrations_OnlyPackageMigrationsRun()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            await using var app = await Application.Configure([])
+                .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+                .WithProvider<ExamplePackageServiceProvider>()
+                .BuildAsync();
+            await using var scope = app.NativeApp.Services.CreateAsyncScope();
+            var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+            Assert.Equal(1, await runner.MigrateAsync(token));
+            var context = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
+            Assert.Equal(1, await context.Database.SqlQueryRaw<int>(
+                "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'package_notes'").SingleAsync(token));
+            Assert.Equal(1, await runner.RollbackAsync(token));
         });
 
     [Fact]
@@ -180,7 +199,7 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
         {
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(ExampleMigrations.All)
+                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
                 .WithProvider<ExamplePackageServiceProvider>()
                 .BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
