@@ -35,9 +35,10 @@ dotnet run --project Laravel.ExampleApp
 Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](Laravel.ExampleApp/README.md)
 for more details.
 
-Applications and explicitly selected packages register named migrations. The scoped runner applies them only when called, using Pomelo MySQL and one shared
-`migrations` history. Rollback reverses the latest batch. Unsupported providers fail before database work. MySQL DDL can commit partially; inspect the schema and
-history before retrying. SQLite remains supported outside this runner. See the [library guide](Laravel/README.md#migrations) for usage and provider limits.
+Applications and explicitly selected packages register named migrations. The scoped runner applies them when called or when the host opts in to startup migrations,
+using Pomelo MySQL and one shared `migrations` history. Rollback reverses the latest batch. Unsupported providers fail before database work. MySQL DDL can commit
+partially; inspect the schema and history before retrying. SQLite remains supported outside this runner. See the [library guide](Laravel/README.md#migrations)
+for usage and provider limits.
 
 ## Register and map routes
 

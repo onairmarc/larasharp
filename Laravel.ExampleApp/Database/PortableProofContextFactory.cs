@@ -1,21 +1,29 @@
+using System.Runtime.ExceptionServices;
+using Laravel.ExampleApp.Generated;
 using Laravel.ExamplePackage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.DependencyInjection;
-using System.Runtime.ExceptionServices;
 using ApplicationBuilder = Laravel.Foundation.ApplicationBuilder;
 
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Database;
 
 public sealed class PortableProofContextFactory : IDesignTimeDbContextFactory<PortableProofContext>
 {
-    public PortableProofContext CreateDbContext(string[] args) => CreateContextAsync(args).GetAwaiter().GetResult();
+    public PortableProofContext CreateDbContext(string[] args)
+        => CreateContextAsync(args).GetAwaiter().GetResult();
 
     internal static ApplicationBuilder ConfigureProof(string[] args)
     {
-        var builder = ExampleApplication.Configure(args);
+        var builder = Laravel.Application.Configure(args)
+            .WithDatabase<ExampleDbContext>(
+                options => options.UseSqlite("Data Source=example.db"),
+                models =>
+                {
+                    models.AddRegistry<Models>();
+                    models.AddRegistry<ExamplePackage.Generated.Models>();
+                });
         builder.NativeBuilder.Services.AddDbContext<PortableProofContext>((services, options) =>
         {
             var host = services.GetRequiredService<DbContextOptions<ExampleDbContext>>();
@@ -23,6 +31,7 @@ public sealed class PortableProofContextFactory : IDesignTimeDbContextFactory<Po
             options.UseSqlite(connection, sqlite => sqlite.MigrationsHistoryTable("__EFMigrationsHistory_PortableProof"));
             options.ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning));
         });
+
         return builder;
     }
 
@@ -30,17 +39,20 @@ public sealed class PortableProofContextFactory : IDesignTimeDbContextFactory<Po
     {
         var app = await ConfigureProof(args).BuildAsync();
         AsyncServiceScope? scope = null;
+
         try
         {
             scope = app.NativeApp.Services.CreateAsyncScope();
             var options = scope.Value.ServiceProvider.GetRequiredService<DbContextOptions<PortableProofContext>>();
             var context = new PortableProofContext(options);
             context.AttachDesignTimeResources(scope.Value, app);
+
             return context;
         }
         catch (Exception error)
         {
             List<Exception> failures = [error];
+
             try
             {
                 if (scope is not null)
@@ -68,6 +80,7 @@ public sealed class PortableProofContextFactory : IDesignTimeDbContextFactory<Po
             }
 
             ExceptionDispatchInfo.Capture(error).Throw();
+
             throw;
         }
     }

@@ -9,13 +9,15 @@ public static class ExamplePackageMigrations
 {
     public static MigrationRegistration[] All =>
     [
-        new("202612190002_create_package_notes", () => new CreatePackageNotes()),
-        new("202612190004_link_package_notes", () => new LinkPackageNotes())
+        CreatePackageNotes.Registration,
+        LinkPackageNotes.Registration
     ];
 }
 
 public sealed class CreatePackageNotes : Migration
 {
+    public static MigrationRegistration Registration => new("202612190002_create_package_notes", () => new CreatePackageNotes());
+
     protected override void Up(Schema schema)
         => schema.Create("package_notes", table =>
         {
@@ -28,6 +30,8 @@ public sealed class CreatePackageNotes : Migration
 
 public sealed class LinkPackageNotes : Migration
 {
+    public static MigrationRegistration Registration => new("202612190004_link_package_notes", () => new LinkPackageNotes());
+
     protected override void Up(Schema schema)
     {
         schema.NativeBuilder.AddColumn<long>("package_note_id", "widgets", nullable: true);

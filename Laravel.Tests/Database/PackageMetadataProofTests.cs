@@ -6,6 +6,7 @@ using Microsoft.Data.Sqlite;
 using MySqlConnector;
 using Laravel.ExamplePackage;
 using Laravel.ExampleApp;
+using Laravel.ExampleApp.Database;
 using Laravel.Tests.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -84,6 +85,7 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
     public void Snapshot_UnchangedModel_HasNoPendingChanges(bool mysql)
     {
         var options = new DbContextOptionsBuilder<PackageMetadataProofContext>();
+
         if (mysql)
         {
             options.UseMySql("Server=localhost;Database=unused;User ID=root;Password=unused",
@@ -104,6 +106,7 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
     public async Task Snapshot_ChangedModel_RejectsMigration(bool mysql)
     {
         var options = new DbContextOptionsBuilder<PortableDriftContext>();
+
         if (mysql)
         {
             options.UseMySql("Server=localhost;Database=unused;User ID=root;Password=unused",

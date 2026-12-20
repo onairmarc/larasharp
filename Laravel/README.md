@@ -26,21 +26,30 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications and selected packages contribute named factories with `WithMigrations`. Implement `Up(Schema)` and `Down(Schema)` in a
-`Laravel.Database.Migrations.Migration`; the default `Down` throws `NotSupportedException`. Use `Schema.NativeBuilder` for native EF operations.
+Applications and selected packages contribute named factories with `WithMigrations`. Keep each migration's name and factory in its migration class.
+Implement `Up(Schema)` and `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
+Use `Schema.NativeBuilder` for native EF operations.
 LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
 are separate and are not discovered by this runner.
 
 Configure a context with Pomelo MySQL and explicitly select each package provider. The application supplies its own list, and each selected package provider
-calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Host build and provider registration never run migrations.
+calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Migrations run only when explicitly requested; provider registration never runs them.
+
+To run pending migrations during application startup, opt in before building the host:
+
+```csharp
+builder.MigrateOnStartup();
+await using var app = await builder.BuildAsync();
+```
+
+`MigrateOnStartup()` requires `WithDatabase` and runs migrations in a disposable scope during `BuildAsync`, before providers boot and routes are mapped. A
+failure stops the build and disposes the host. Without this option, host build does not run migrations.
 
 ```csharp
 using Laravel.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
-builder.WithMigrations([
-    new MigrationRegistration("202612190001_create_widgets", () => new CreateWidgets())
-]);
+builder.WithMigrations([CreateWidgets.Registration]);
 builder.WithProvider<MyPackageProvider>();
 
 await using var app = await builder.BuildAsync();
@@ -51,10 +60,29 @@ var applied = await runner.MigrateAsync(cancellationToken);
 var reversed = await runner.RollbackAsync(cancellationToken);
 ```
 
+For example, `CreateWidgets` declares its stable registration alongside its migration operations:
+
+```csharp
+using Laravel.Database.Migrations;
+using Laravel.Database.Schemas;
+
+public sealed class CreateWidgets : Migration
+{
+    public static MigrationRegistration Registration => new("202612190001_create_widgets", () => new CreateWidgets());
+
+    protected override void Up(Schema schema)
+        => schema.Create("widgets", table => table.Id());
+
+    public override void Down(Schema schema)
+        => schema.Drop("widgets");
+}
+```
+
 The runner uses the configured context and supports Pomelo MySQL only; both operations reject other providers before database work. It creates one `migrations`
 table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
 Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
-Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. Keep released names and migration bodies
+Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
+its changes intact, but rollback still removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies
 stable. Do not run migrations concurrently against the same database.
 
 MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
@@ -84,6 +112,11 @@ The former migration-only metadata attributes, their enums, and `IGeneratedMigra
 `Laravel.Database.Models.ModelKeyType` declares `Integer` and `Guid` key kinds.
 
 ### Entity Framework models
+
+When `WithDatabase` has no explicit options callback, the framework reads `ConnectionStrings:DefaultConnection` and `Database:Provider` from the native
+ASP.NET Core configuration. The provider defaults to `sqlite`; set it to `mysql` for Pomelo MySQL. MySQL uses `Database:MySqlServerVersion`, defaulting to
+`8.0.0`. For environment variables, use `ConnectionStrings__DefaultConnection`, `Database__Provider`, and `Database__MySqlServerVersion`. A caller may supply
+`defaultConnectionString` as a SQLite fallback when no connection string is configured. An explicit options callback overrides these settings.
 
 Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly. Installing a
 package doesn't select its models; add its registry explicitly.

@@ -1,7 +1,7 @@
 using Laravel.ExamplePackage;
 using Microsoft.EntityFrameworkCore;
 
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Database;
 
 public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options) : DbContext(options)
 {

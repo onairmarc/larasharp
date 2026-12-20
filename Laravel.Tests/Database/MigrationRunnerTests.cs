@@ -307,7 +307,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         });
 
     [Fact]
-    public Task Runner_FactoryFailureAndIrreversibleDown_PreserveHistory()
+    public Task Runner_FactoryFailureAndDefaultDown_HandlesHistory()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
@@ -318,12 +318,17 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var factoryError = await Assert.ThrowsAsync<InvalidOperationException>(() => invalid.MigrateAsync(token));
             Assert.Contains("null", factoryError.Message);
             Assert.Contains("returned null", factoryError.Message);
-            var irreversible = new MigrationRunner(context, new MigrationCatalog([new("irreversible", () => new FailureDown())]));
-            Assert.Equal(1, await irreversible.MigrateAsync(token));
-            var error = await Assert.ThrowsAsync<NotSupportedException>(() => irreversible.RollbackAsync(token));
-            Assert.Contains("irreversible", error.Message);
-            Assert.IsType<NotSupportedException>(error.InnerException);
-            Assert.Equal(0, await irreversible.MigrateAsync(token));
+            var runner = new MigrationRunner(context, new MigrationCatalog([new("no_down", () => new NoDownMigration())]));
+            Assert.Equal(1, await runner.MigrateAsync(token));
+            Assert.Equal(1, await runner.RollbackAsync(token));
+            Assert.Equal(0, await runner.RollbackAsync(token));
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync(token);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'retained'";
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            command.CommandText = "SELECT COUNT(*) FROM migrations";
+            Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
         });
 
     [Fact]
@@ -536,6 +541,12 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
     public sealed class FailureDown : Migration
     {
         protected override void Up(Schema schema) { }
+        public override void Down(Schema schema) => throw new NotSupportedException("Rollback is unavailable.");
+    }
+
+    public sealed class NoDownMigration : Migration
+    {
+        protected override void Up(Schema schema) => schema.Create("retained", table => table.Id());
     }
 
     public sealed class ProviderMigration : Migration

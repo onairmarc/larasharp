@@ -8,30 +8,42 @@ app does not register the package's route directly. The bootstrap awaits `builde
 the host once entered, including on startup failure. A synchronous URL setup failure before the run loop starts leaves disposal to the caller. Code that builds
 without running the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
 
-From the repository root, run:
+The `Laravel.ExampleApp` launch profile in `Properties/launchSettings.json` selects MySQL and contains a placeholder connection string. Before running the app,
+replace the placeholders locally with the connection details for an existing database on your MySQL server. Don't commit real credentials.
 
 ```sh
 dotnet run --project Laravel.ExampleApp
 ```
 
+The framework reads these settings through ASP.NET Core configuration. MySQL 8.0.0 is the default server version; set `Database__MySqlServerVersion` in the
+profile if your server differs. Launch-profile values override shell environment variables. For CI or other environments that supply their own values, use
+`dotnet run --project Laravel.ExampleApp --no-launch-profile` and set `Database__Provider` and `ConnectionStrings__DefaultConnection`. A directly launched
+executable also needs those settings supplied externally. These settings are separate from `LARAVEL_TEST_MYSQL`, which configures the test suite.
+
 The `Laravel.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the
 command above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `http://localhost:5180/api/users/42` for the service response. For database
 setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime.
-`ExampleApplication` registers application migrations and selects the package provider, which registers package migrations. Startup does not apply them.
+`Program.cs` registers application migrations and selects the package provider, which registers package migrations. Each example migration owns its
+stable name and factory through its `Registration` property. The example opts in to startup migrations, which require MySQL configuration.
 
 ### Explicit migrations
 
-The default example context uses SQLite for the running app; the LaraSharp migration runner supports Pomelo MySQL only and rejects SQLite before database work.
-With the Pomelo provider installed, use a separate explicit operation with a MySQL connection:
+The LaraSharp migration runner supports Pomelo MySQL only. With MySQL configured, add `builder.MigrateOnStartup()` before `BuildAsync()` to apply pending
+migrations during startup. Alternatively, use a separate explicit operation with a MySQL connection:
 
 ```csharp
 using Laravel.Database.Migrations;
-using Laravel.ExampleApp;
+using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp.Database.Migrations;
+using Laravel.ExamplePackage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
-var builder = ExampleApplication.Configure(args,
-    options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))));
+var builder = Laravel.Application.Configure(args)
+    .WithDatabase<ExampleDbContext>(
+        options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+    .WithMigrations(ExampleMigrations.All)
+    .WithProvider<ExamplePackageServiceProvider>();
 await using var app = await builder.BuildAsync();
 await using var scope = app.NativeApp.Services.CreateAsyncScope();
 var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
@@ -43,6 +55,8 @@ var reversed = await runner.RollbackAsync(cancellationToken);
 The app and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
 reverses the latest batch in recorded order. MySQL DDL can commit partially. After a failure, inspect the schema and LaraSharp history before recovery or retry.
 Native EF migrations and SQLite behavior remain separate; see the [library guide](../Laravel/README.md#migrations).
+The example app and its EF design-time factory use the same framework database configuration and model selections. An explicit database callback overrides
+that configuration.
 
 The bootstrap mounts `ApiRoutes` with `WithRoutes<ApiRoutes>(prefix: "/api")`; its routes use relative paths. The prefix defaults to `""`, is explicit startup
 configuration, and is not hot-reloaded. It does not imply API middleware, statelessness, or authentication. Its callback group's explicitly configured

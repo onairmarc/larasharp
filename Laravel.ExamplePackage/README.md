@@ -2,11 +2,12 @@
 
 This project demonstrates a separate package that contributes a service and routes to an application. Select `ExamplePackageServiceProvider` with
 `WithProvider<ExamplePackageServiceProvider>()`. Its `Register` method adds `PackageGreeting` to native dependency injection, registers `PackageRoutes` under
-`/example-package`, and contributes `ExamplePackageMigrations.All` to the shared migration catalog. The `/example-package/hello` route resolves that service.
+`/example-package`, and contributes `ExamplePackageMigrations.All` to the shared migration catalog. Each package migration defines its stable name and factory
+in its `Registration` property. The `/example-package/hello` route resolves that service.
 
 Referencing the package alone does not register the provider, its route, or migrations. See the [example app](../Laravel.ExampleApp/README.md) for a runnable host. Package
 models also require explicit selection of the package's generated model registry in the application's `WithDatabase` configuration. Use the same selection for
 runtime and EF design-time tooling; selecting the service provider alone does not select models. Package and application migration names share the MySQL runner's
-history and batches. The caller invokes the scoped runner explicitly; startup does not apply migrations. Rollback reverses the latest batch. Other providers are
+history and batches. The caller invokes the scoped runner explicitly or opts in to startup migrations. Rollback reverses the latest batch. Other providers are
 rejected before database work. MySQL can commit partial DDL, so inspect schema and LaraSharp history before retrying. Native SQLite and EF migration behavior
 outside the runner remains available.
