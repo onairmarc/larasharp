@@ -133,6 +133,25 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
         var options = new DbContextOptionsBuilder<PortableProofContext>().UseSqlite(connection)
             .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning)).Options;
         await using var context = new PortableProofContext(options);
+        await AssertPortableMetadataAsync(context,
+            () => Assert.ThrowsAsync<SqliteException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token)), token);
+    }
+
+    [Fact]
+    public Task PortableMetadata_MySql_UpgradesAndRollsBack()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<PortableProofContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0)))
+                .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning)).Options;
+            await using var context = new PortableProofContext(options);
+            await AssertPortableMetadataAsync(context,
+                () => Assert.ThrowsAsync<MySqlException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token)), token);
+        });
+
+    private static async Task AssertPortableMetadataAsync(PortableProofContext context, Func<Task> assertConstraintFailure, CancellationToken token)
+    {
         Assert.False(context.Database.HasPendingModelChanges());
         var assembly = context.GetService<IMigrationsAssembly>();
         Assert.Equal(typeof(PortableProofContext).Assembly, assembly.Assembly);
@@ -151,7 +170,7 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
         await context.Set<PortableProofRow>().Where(row => row.Id == 1)
             .ExecuteUpdateAsync(update => update.SetProperty(row => row.Note, "kept"), token);
         Assert.Equal("kept", (await context.Set<PortableProofRow>().SingleAsync(token)).Note);
-        await Assert.ThrowsAsync<SqliteException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token));
+        await assertConstraintFailure();
         await migrator.MigrateAsync("20261217000000_ProofInitial", token);
         Assert.Equal(1L, await context.Set<PortableProofRow>().Select(row => row.Id).SingleAsync(token));
         await context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token);
@@ -159,42 +178,6 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
         await context.Database.MigrateAsync(token);
         Assert.Equal(1L, await context.Set<PortableProofRow>().Select(row => row.Id).SingleAsync(token));
     }
-
-    [Fact]
-    public Task PortableMetadata_MySql_UpgradesAndRollsBack()
-        => MySqlTestDatabase.RunAsync(server, async connectionString =>
-        {
-            var token = TestContext.Current.CancellationToken;
-            var options = new DbContextOptionsBuilder<PortableProofContext>()
-                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0)))
-                .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning)).Options;
-            await using var context = new PortableProofContext(options);
-            Assert.False(context.Database.HasPendingModelChanges());
-            var assembly = context.GetService<IMigrationsAssembly>();
-            Assert.Equal(typeof(PortableProofContext).Assembly, assembly.Assembly);
-            Assert.IsType<PortableProofSnapshot>(assembly.ModelSnapshot);
-            Assert.Equal(2, assembly.Migrations.Count);
-            var migrator = context.GetService<IMigrator>();
-            await migrator.MigrateAsync("20261217000000_ProofInitial", token);
-            await context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (1)", token);
-            await context.Database.MigrateAsync(token);
-            await context.Database.MigrateAsync(token);
-            Assert.Equal(2, (await context.Database.GetAppliedMigrationsAsync(token)).Count());
-            var generated = new PortableGeneratedRow();
-            context.Add(generated);
-            await context.SaveChangesAsync(token);
-            Assert.True(generated.Id > 0);
-            await context.Set<PortableProofRow>().Where(row => row.Id == 1)
-                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Note, "kept"), token);
-            Assert.Equal("kept", (await context.Set<PortableProofRow>().SingleAsync(token)).Note);
-            await Assert.ThrowsAsync<MySqlException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token));
-            await migrator.MigrateAsync("20261217000000_ProofInitial", token);
-            Assert.Equal(1L, await context.Set<PortableProofRow>().Select(row => row.Id).SingleAsync(token));
-            await context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token);
-            await context.Database.ExecuteSqlRawAsync("DELETE FROM proof_rows WHERE Id = 0", token);
-            await context.Database.MigrateAsync(token);
-            Assert.Equal(1L, await context.Set<PortableProofRow>().Select(row => row.Id).SingleAsync(token));
-        });
 }
 
 public sealed class PackageMetadataProofContext(DbContextOptions<PackageMetadataProofContext> options) : DbContext(options)

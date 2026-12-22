@@ -44,6 +44,9 @@ public class MigrationRegistrationTests
         var registry = new MigrationRegistry(entries);
         entries.Clear();
 
+        Assert.Equal(2, registry.Count);
+        Assert.Equal(2, registry.Count);
+        Assert.Empty(new MigrationRegistry([]));
         Assert.Equal(["A", "a"], registry.Registrations.Select(entry => entry.Name));
         Assert.NotSame(registry.Registrations[0].CreateMigration(), registry.Registrations[0].CreateMigration());
     }

@@ -474,6 +474,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
 
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.MigrateAsync(token));
             Assert.Contains("invalid", error.Message);
+            Assert.Contains("returned null", error.Message);
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
@@ -482,17 +483,13 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         });
 
     [Fact]
-    public Task Runner_FactoryFailureAndDefaultDown_HandlesHistory()
+    public Task Runner_DefaultDown_HandlesHistory()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var invalid = new MigrationRunner(context, new MigrationRegistry([new("null", () => null!)]));
-            var factoryError = await Assert.ThrowsAsync<InvalidOperationException>(() => invalid.MigrateAsync(token));
-            Assert.Contains("null", factoryError.Message);
-            Assert.Contains("returned null", factoryError.Message);
             var runner = new MigrationRunner(context, new MigrationRegistry([new("no_down", () => new NoDownMigration())]));
             Assert.Equal(1, await runner.MigrateAsync(token));
             Assert.Equal(1, await runner.RollbackAsync(token));

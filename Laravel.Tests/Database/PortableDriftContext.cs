@@ -9,20 +9,8 @@ public sealed class PortableDriftContext(DbContextOptions<PortableDriftContext> 
 {
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        builder.Entity<PortableProofRow>(entity =>
-        {
-            entity.ToTable("proof_rows", table => table.HasCheckConstraint("CK_proof_positive", "Id > 0"));
-            entity.HasKey(row => row.Id);
-            entity.Property(row => row.Id).ValueGeneratedNever();
-            entity.Property(row => row.Note).HasMaxLength(100);
-            entity.Property<string>("Extra");
-        });
-        builder.Entity<PortableGeneratedRow>(entity =>
-        {
-            entity.ToTable("proof_generated");
-            entity.HasKey(row => row.Id);
-            entity.Property(row => row.Id).HasColumnName("id").ValueGeneratedOnAdd();
-        });
+        PortableProofContext.ConfigureModel(builder);
+        builder.Entity<PortableProofRow>().Property<string>("Extra");
     }
 }
 
