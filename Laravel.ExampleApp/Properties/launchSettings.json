@@ -6,8 +6,7 @@
             "applicationUrl": "http://localhost:5180",
             "environmentVariables": {
                 "ASPNETCORE_ENVIRONMENT": "Development",
-                "Database__Provider": "mysql",
-                "ConnectionStrings__DefaultConnection": "Server=127.0.0.1;Port=3306;Database=larasharp;User ID=root;Password="
+                "Database__Provider": "mysql"
             }
         }
     }

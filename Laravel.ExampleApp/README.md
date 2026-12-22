@@ -8,15 +8,26 @@ app does not register the package's route directly. The bootstrap awaits `builde
 the host once entered, including on startup failure. A synchronous URL setup failure before the run loop starts leaves disposal to the caller. Code that builds
 without running the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
 
-The `Laravel.ExampleApp` launch profile in `Properties/launchSettings.json` selects MySQL and contains a placeholder connection string. Before running the app,
-replace the placeholders locally with the connection details for an existing database on your MySQL server. Don't commit real credentials.
+The `Laravel.ExampleApp` launch profile in `Properties/launchSettings.json` selects MySQL. Before running the app, create
+`Laravel.ExampleApp/appsettings.Development.json` with the connection details for an existing database on your MySQL server:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "<your local connection string>"
+  }
+}
+```
+
+The file is ignored by Git. The connection string remains plaintext, so use development credentials.
 
 ```sh
 dotnet run --project Laravel.ExampleApp
 ```
 
 The framework reads these settings through ASP.NET Core configuration. MySQL 8.0.0 is the default server version; set `Database__MySqlServerVersion` in the
-profile if your server differs. Launch-profile values override shell environment variables. For CI or other environments that supply their own values, use
+profile if your server differs. Environment variables and command-line arguments override the local JSON settings. Launch-profile values override shell environment
+variables. For CI or other environments that supply their own values, use
 `dotnet run --project Laravel.ExampleApp --no-launch-profile` and set `Database__Provider` and `ConnectionStrings__DefaultConnection`. A directly launched
 executable also needs those settings supplied externally. These settings are separate from `LARAVEL_TEST_MYSQL`, which configures the test suite.
 

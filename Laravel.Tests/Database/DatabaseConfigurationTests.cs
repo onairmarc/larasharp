@@ -1,14 +1,57 @@
 using Laravel.Tests.TestSupport;
 using Laravel.ExampleApp.Database;
+using Laravel.Foundation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.DependencyInjection;
+using MySqlConnector;
+using System.Text.Json;
 using Xunit;
 
 namespace Laravel.Tests.Database;
 
 public class DatabaseConfigurationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
+    [Fact]
+    public async Task WithDatabase_DevelopmentSettings_UsesLocalConnection()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var connectionString = new MySqlConnectionStringBuilder { Server = "localhost", Database = "local_test" }.ConnectionString;
+            var settings = new Dictionary<string, Dictionary<string, string>>
+            {
+                ["ConnectionStrings"] = new() { ["DefaultConnection"] = connectionString }
+            };
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "appsettings.Development.json"),
+                JsonSerializer.Serialize(settings), TestContext.Current.CancellationToken);
+            var builder = Application.Configure(new ApplicationOptions([])
+            {
+                ContentRootPath = directory.FullName,
+                EnvironmentName = "Development"
+            });
+            foreach (var source in builder.NativeBuilder.Configuration.Sources.OfType<EnvironmentVariablesConfigurationSource>().ToArray())
+            {
+                builder.NativeBuilder.Configuration.Sources.Remove(source);
+            }
+            builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Database:Provider"] = "mysql" });
+            Assert.Equal(connectionString, builder.NativeBuilder.Configuration.GetConnectionString("DefaultConnection"));
+            builder.WithDatabase<MySqlFailureContext>();
+
+            await using var app = await builder.BuildAsync();
+            await using var scope = app.NativeApp.Services.CreateAsyncScope();
+            var context = scope.ServiceProvider.GetRequiredService<MySqlFailureContext>();
+            var configured = new MySqlConnectionStringBuilder(context.Database.GetConnectionString() ?? throw new InvalidOperationException());
+            Assert.Equal("localhost", configured.Server);
+            Assert.Equal("local_test", configured.Database);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public Task WithDatabase_ConfiguredMySql_ConnectsWithoutStartupMigrations()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
