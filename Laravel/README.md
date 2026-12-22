@@ -57,8 +57,7 @@ await using var app = await builder.BuildAsync();
 await using var scope = app.NativeApp.Services.CreateAsyncScope();
 var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
 var applied = await runner.MigrateAsync(cancellationToken);
-// In a separate explicit operation, reverse the most recent batch:
-var reversed = await runner.RollbackAsync(cancellationToken);
+// In a separate explicit operation: await runner.RollbackAsync(cancellationToken);
 ```
 
 For example, `CreateWidgets` declares its stable registration alongside its migration operations:
@@ -89,7 +88,7 @@ stable. Do not run migrations concurrently against the same database.
 
 MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
 Inspect the schema and LaraSharp history before choosing a recovery action or retrying. `Down` cannot recover deleted data. Cancellation and provider failures
-propagate; failure messages identify the migration and direction.
+propagate. Failures wrapped during an individual migration identify the migration and direction.
 
 Primary-key changes use short-lived Pomelo-named database procedures. If a needed procedure name already exists, the runner stops before changing the schema or
 history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so

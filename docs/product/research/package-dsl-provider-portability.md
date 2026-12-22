@@ -7,8 +7,8 @@ it does not claim a new cross-provider implementation has been tested.
 
 One package-authored DSL sequence that produces native EF migration operations is feasible for a defined, tested intersection of SQLite and Pomelo MySQL
 features. It is not implemented as a complete package migration system, and native operation objects alone do not guarantee equivalent behavior or remove EF's
-need for historical target models. Provider-specific native operations and SQL remain an escape hatch, not a portability guarantee. The present documented
-contract instead gives applications ownership of migration sets and snapshots and calls for separate sets when provider models differ.
+need for historical target models. Provider-specific native operations and SQL remain an escape hatch, not a portability guarantee. The host merges explicit
+application and package `MigrationRegistry` registrations, and the runner owns their history. Native EF migrations and snapshots follow a separate path.
 
 The requested policy that the DSL is the only supported **package authoring** path can coexist with existing native **application** migrations. It must not be
 confused with banning `Schema.NativeBuilder`: that property exposes the full EF builder inside a DSL migration, including raw SQL and provider extensions.
@@ -17,22 +17,23 @@ Nor should it imply existing application migrations are converted, replaced, or 
 ## Current implementation
 
 - `Laravel/Database/Migrations/Migration.cs:7-18` subclasses EF `Migration`, seals the EF `Up` and `Down` overrides, and wraps their builder in `Schema`.
-  Default `Down(Schema)` throws. EF still supplies the provider and owns execution.
+  Default `Down(Schema)` is empty and performs no rollback. The runner still removes the history entry, leaving the schema unchanged; authors must not rely on
+  rollback being rejected. The runner executes the operations using the configured provider.
 - `Laravel/Database/Schemas/Schema.cs:5-43` exposes `NativeBuilder`, appends a `CreateTableOperation` and indexes, and delegates drop, rename, and table changes
-  to EF. `Blueprint.cs:23-67` adds `int`, `long`, `DateTime`, and bounded strings; `Id()` adds a primary key and branches on the active provider.
+  to EF. `Blueprint.cs` adds `int`, `long`, `DateTime`, and bounded strings; `Id()` adds a primary key and a generated-identity marker.
   `TableBlueprint.cs:18-103` emits native column drops and renames, indexes, primary and unique constraints, and foreign keys. It doesn't expose an add-column
   wrapper. `SchemaExpression.cs` builds expression trees but has no migration execution path; see `Laravel/README.md:18-25`.
-- `Blueprint.cs:7-11,39-49` writes SQLite `Sqlite:Autoincrement = true` or Pomelo `MySql:ValueGenerationStrategy = 1`, and rejects all other provider names
-  for `Id()`. Pomelo's [enum](https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/blob/9.0.0/src/EFCore.MySql/Metadata/MySqlValueGenerationStrategy.cs)
+- `Schema.Create` translates the `Laravel:GeneratedIdentity` marker to SQLite `Sqlite:Autoincrement = true` or Pomelo `MySql:ValueGenerationStrategy = 1`.
+  For other providers it leaves the marker without a native identity annotation. Pomelo's
+  [enum](https://github.com/PomeloFoundation/Pomelo.EntityFrameworkCore.MySql/blob/9.0.0/src/EFCore.MySql/Metadata/MySqlValueGenerationStrategy.cs)
   assigns `IdentityColumn` the numeric value 1. The MySQL integration test proves this annotation works for its tested server, not that arbitrary annotations
   are portable. SQLite's generator consumes its autoincrement annotation while inlining a single-column primary key.
 - `Laravel.Tests/Database/SchemaCreationTests.cs` and `SchemaTableTests.cs` verify operation shape, ordering, validation, and the native escape hatch.
   `ExampleMigrationIntegrationTests.cs:18-56` exercises mixed Laravel and native migrations, history, SQLite rebuilds, rollback, and row preservation.
   `MySqlMigrationIntegrationTests.cs:16-78,181-208` exercises a separate DSL migration on a real MySQL server and demonstrates partial DDL after failure.
   These tests do not run one identical authored migration sequence and historical models against both providers.
-- The SQLite example uses `NativeBuilder.AddColumn` with explicit `INTEGER` in `Laravel.ExampleApp/Migrations/20261217011446_AddWidgetNote.cs:14-18`;
-  the later native migration uses `TEXT`. Its designers and snapshot also contain SQLite `INTEGER` and `TEXT` types. They aren't evidence of a
-  provider-independent model. The same example includes a package model, but the migrations themselves are application-owned.
+- The current native EF metadata proof is exercised in `Laravel.Tests/Database/PackageMetadataProofTests.cs` and uses the package's
+  `Laravel.ExamplePackage/PortableProofContext.cs`. It is separate from the runner-managed application and package migrations.
 
 ## EF discovery, history, and models
 

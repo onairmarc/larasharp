@@ -107,9 +107,10 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
     public async Task ExecuteAsync(DbContext context, IReadOnlyList<MigrationOperation> operations, CancellationToken cancellationToken)
     {
         TranslateIdentity(operations);
-        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(operations);
         var dropKey = operations.Any(operation => operation is DropPrimaryKeyOperation);
         var addKey = operations.Any(operation => operation is AddPrimaryKeyOperation);
+        var commands = context.GetService<IMigrationsSqlGenerator>().Generate(
+            dropKey ? AddIdentityTrackingOperations(context, operations) : operations);
         var createdDropKey = false;
         var createdAddKey = false;
         Exception? failure = null;
@@ -166,6 +167,49 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         {
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
+    }
+
+    private static IReadOnlyList<MigrationOperation> AddIdentityTrackingOperations(DbContext context, IReadOnlyList<MigrationOperation> operations)
+    {
+        var strings = context.GetService<IRelationalTypeMappingSource>().GetMapping(typeof(string));
+        string Literal(string? value) => value is null ? "NULL" : strings.GenerateSqlLiteral(value);
+        var result = new List<MigrationOperation>();
+        foreach (var operation in operations)
+        {
+            result.Add(operation);
+            string? sql = operation switch
+            {
+                RenameColumnOperation column => $"""
+                    SET @larasharp_identity_columns = (
+                        SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(schema_name, table_name,
+                            IF(schema_name = COALESCE({Literal(column.Schema)}, DATABASE()) AND table_name = {Literal(column.Table)}
+                               AND column_name = {Literal(column.Name)}, {Literal(column.NewName)}, column_name))), JSON_ARRAY())
+                        FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
+                            schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
+                            column_name VARCHAR(255) PATH '$[2]')) AS identities)
+                    """,
+                RenameTableOperation table => $"""
+                    SET @larasharp_identity_columns = (
+                        SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(
+                            IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
+                               COALESCE({Literal(table.NewSchema)}, schema_name), schema_name),
+                            IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
+                               COALESCE({Literal(table.NewName)}, table_name), table_name), column_name)), JSON_ARRAY())
+                        FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
+                            schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
+                            column_name VARCHAR(255) PATH '$[2]')) AS identities)
+                    """,
+                AddPrimaryKeyOperation key when key.Columns.Length > 1 => string.Join("\n", key.Columns.Select(column =>
+                    $"CALL POMELO_AFTER_ADD_PRIMARY_KEY({Literal(key.Schema)}, {Literal(key.Table)}, {Literal(column)});")),
+                _ => null
+            };
+            if (sql is not null)
+            {
+                result.Add(new SqlOperation { Sql = sql });
+            }
+        }
+
+        return result;
     }
 
     private static void TranslateIdentity(IReadOnlyList<MigrationOperation> operations)

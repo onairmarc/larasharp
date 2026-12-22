@@ -339,6 +339,44 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             }
         });
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public Task Runner_CompositeKeyAfterRenames_PreservesIdentity(bool identity, bool rename)
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<MySqlFailureContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
+            await using var context = new MySqlFailureContext(options);
+            await context.Database.ExecuteSqlRawAsync(identity
+                ? "CREATE TABLE items (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, other INT NOT NULL)"
+                : "CREATE TABLE items (id BIGINT NOT NULL PRIMARY KEY, other INT NOT NULL)", token);
+            await context.Database.ExecuteSqlRawAsync("INSERT INTO items (id, other) VALUES (42, 1)", token);
+            var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new CompositeKeyMigration(rename))]));
+            Assert.Equal(1, await runner.MigrateAsync(token));
+            var table = rename ? "renamed_items" : "items";
+            var column = rename ? "renamed_id" : "id";
+            var extra = await context.Database.SqlQuery<string>(
+                $"SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = {table} AND column_name = {column}")
+                .SingleAsync(token);
+            Assert.Equal(identity ? "auto_increment" : "", extra);
+            if (identity)
+            {
+                await context.Database.ExecuteSqlRawAsync(rename
+                    ? "INSERT INTO renamed_items (other) VALUES (2)" : "INSERT INTO items (other) VALUES (2)", token);
+                Assert.True(await context.Database.SqlQueryRaw<long>(rename
+                    ? "SELECT MAX(renamed_id) AS Value FROM renamed_items" : "SELECT MAX(id) AS Value FROM items").SingleAsync(token) > 42);
+            }
+            Assert.Equal(1, await runner.RollbackAsync(token));
+            extra = await context.Database.SqlQueryRaw<string>(
+                "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
+                .SingleAsync(token);
+            Assert.Equal(identity ? "auto_increment" : "", extra);
+        });
+
     [Fact]
     public Task Runner_PrimaryKeyChanges_PreservesInvisibleIdentity()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
@@ -870,6 +908,32 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         {
             schema.Table("items", table => table.DropPrimaryKey("PK_items"));
             schema.NativeBuilder.Sql("KILL CONNECTION_ID()");
+        }
+    }
+
+    public sealed class CompositeKeyMigration(bool rename) : Migration
+    {
+        protected override void Up(Schema schema)
+        {
+            schema.Table("items", table => table.DropPrimaryKey("PK_items"));
+            if (rename)
+            {
+                schema.Table("items", table => table.RenameColumn("id", "renamed_id"));
+                schema.Rename("items", "renamed_items");
+            }
+            schema.Table(rename ? "renamed_items" : "items",
+                table => table.PrimaryKey("PK_items", [rename ? "renamed_id" : "id", "other"]));
+        }
+
+        public override void Down(Schema schema)
+        {
+            schema.Table(rename ? "renamed_items" : "items", table => table.DropPrimaryKey("PK_items"));
+            if (rename)
+            {
+                schema.Rename("renamed_items", "items");
+                schema.Table("items", table => table.RenameColumn("renamed_id", "id"));
+            }
+            schema.Table("items", table => table.PrimaryKey("PK_items", ["id"]));
         }
     }
 

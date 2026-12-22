@@ -9,32 +9,8 @@ using Migration = Laravel.Database.Migrations.Migration;
 
 namespace Laravel.Tests.Database;
 
-public class StartupMigrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+public class StartupMigrationTests
 {
-    [Fact]
-    public Task MigrateOnStartup_OptIn_AppliesMigrationsBeforeBuildReturns()
-        => MySqlTestDatabase.RunAsync(server, async connectionString =>
-        {
-            var builder = Application.Configure([])
-                .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([new("startup", () => new CreateStartupTable())]))
-                .MigrateOnStartup()
-                .WithProvider<BootObserverProvider>();
-            var observer = new BootObserver();
-            builder.NativeBuilder.Services.AddSingleton(observer);
-
-            await using var app = await builder.BuildAsync();
-            Assert.True(observer.TableExists);
-            await using var connection = new MySqlConnection(connectionString);
-            await connection.OpenAsync(TestContext.Current.CancellationToken);
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM migrations WHERE migration = 'startup'";
-            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
-            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'startup_table'";
-            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
-            Assert.Throws<InvalidOperationException>(() => builder.MigrateOnStartup());
-        });
-
     [Fact]
     public async Task MigrateOnStartup_MissingDatabase_FailsBeforeBuild()
     {
@@ -72,27 +48,6 @@ public class StartupMigrationTests(MySqlTestServer server) : IClassFixture<MySql
         Assert.True(tracker.Disposed);
         Assert.True(tracker.HostDisposed);
     }
-
-    [Fact]
-    public Task MigrateOnStartup_MigrationFailure_FailsBuildAndPreservesEarlierHistory()
-        => MySqlTestDatabase.RunAsync(server, async connectionString =>
-        {
-            var builder = Application.Configure([])
-                .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([
-                    new("a", () => new CreateStartupTable()),
-                    new("b", () => new FailingStartupMigration())
-                ]))
-                .MigrateOnStartup();
-
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
-            Assert.Contains("b", error.Message);
-            await using var connection = new MySqlConnection(connectionString);
-            await connection.OpenAsync(TestContext.Current.CancellationToken);
-            await using var command = connection.CreateCommand();
-            command.CommandText = "SELECT COUNT(*) FROM migrations WHERE migration = 'a'";
-            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
-        });
 
     public sealed class CreateStartupTable : Migration
     {
@@ -145,4 +100,50 @@ public class StartupMigrationTests(MySqlTestServer server) : IClassFixture<MySql
     {
         protected override void Up(Schema schema) => schema.NativeBuilder.Sql("INSERT INTO missing_table VALUES (1)");
     }
+}
+
+public class MySqlStartupMigrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+{
+    [Fact]
+    public Task MigrateOnStartup_OptIn_AppliesMigrationsBeforeBuildReturns()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var builder = Application.Configure([])
+                .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+                .WithMigrations(new MigrationRegistry([new("startup", () => new StartupMigrationTests.CreateStartupTable())]))
+                .MigrateOnStartup()
+                .WithProvider<StartupMigrationTests.BootObserverProvider>();
+            var observer = new StartupMigrationTests.BootObserver();
+            builder.NativeBuilder.Services.AddSingleton(observer);
+            await using var app = await builder.BuildAsync();
+            Assert.True(observer.TableExists);
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM migrations WHERE migration = 'startup'";
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'startup_table'";
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+            Assert.Throws<InvalidOperationException>(() => builder.MigrateOnStartup());
+        });
+
+    [Fact]
+    public Task MigrateOnStartup_MigrationFailure_FailsBuildAndPreservesEarlierHistory()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var builder = Application.Configure([])
+                .WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+                .WithMigrations(new MigrationRegistry([
+                    new("a", () => new StartupMigrationTests.CreateStartupTable()),
+                    new("b", () => new StartupMigrationTests.FailingStartupMigration())
+                ]))
+                .MigrateOnStartup();
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
+            Assert.Contains("b", error.Message);
+            await using var connection = new MySqlConnection(connectionString);
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM migrations WHERE migration = 'a'";
+            Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken)));
+        });
 }

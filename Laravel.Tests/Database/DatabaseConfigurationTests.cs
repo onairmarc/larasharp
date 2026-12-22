@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Laravel.Tests.Database;
 
-public class DatabaseConfigurationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+public class DatabaseConfigurationTests
 {
     [Fact]
     public async Task WithDatabase_DevelopmentSettings_UsesLocalConnection()
@@ -52,6 +52,10 @@ public class DatabaseConfigurationTests(MySqlTestServer server) : IClassFixture<
         }
     }
 
+}
+
+public class MySqlDatabaseConfigurationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+{
     [Fact]
     public Task WithDatabase_ConfiguredMySql_ConnectsWithoutStartupMigrations()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
@@ -89,6 +93,10 @@ public class DatabaseConfigurationTests(MySqlTestServer server) : IClassFixture<
             Assert.True(await context.Database.CanConnectAsync(TestContext.Current.CancellationToken));
         });
 
+}
+
+public class DatabaseConfigurationValidationTests
+{
     [Fact]
     public async Task WithDatabase_ExplicitCallback_OverridesConfiguration()
     {

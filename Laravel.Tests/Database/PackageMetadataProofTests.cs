@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Laravel.Tests.Database;
 
-public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+public class PackageMetadataProofTests
 {
     [Fact]
     public async Task Factory_HostOptions_MatchRuntimeAndIsolateHistory()
@@ -137,20 +137,7 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
             () => Assert.ThrowsAsync<SqliteException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token)), token);
     }
 
-    [Fact]
-    public Task PortableMetadata_MySql_UpgradesAndRollsBack()
-        => MySqlTestDatabase.RunAsync(server, async connectionString =>
-        {
-            var token = TestContext.Current.CancellationToken;
-            var options = new DbContextOptionsBuilder<PortableProofContext>()
-                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0)))
-                .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning)).Options;
-            await using var context = new PortableProofContext(options);
-            await AssertPortableMetadataAsync(context,
-                () => Assert.ThrowsAsync<MySqlException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token)), token);
-        });
-
-    private static async Task AssertPortableMetadataAsync(PortableProofContext context, Func<Task> assertConstraintFailure, CancellationToken token)
+    internal static async Task AssertPortableMetadataAsync(PortableProofContext context, Func<Task> assertConstraintFailure, CancellationToken token)
     {
         Assert.False(context.Database.HasPendingModelChanges());
         var assembly = context.GetService<IMigrationsAssembly>();
@@ -178,6 +165,22 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
         await context.Database.MigrateAsync(token);
         Assert.Equal(1L, await context.Set<PortableProofRow>().Select(row => row.Id).SingleAsync(token));
     }
+}
+
+public class PackageMetadataMySqlProofTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+{
+    [Fact]
+    public Task PortableMetadata_MySql_UpgradesAndRollsBack()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var options = new DbContextOptionsBuilder<PortableProofContext>()
+                .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0)))
+                .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.PendingModelChangesWarning)).Options;
+            await using var context = new PortableProofContext(options);
+            await PackageMetadataProofTests.AssertPortableMetadataAsync(context,
+                () => Assert.ThrowsAsync<MySqlException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token)), token);
+        });
 }
 
 public sealed class PackageMetadataProofContext(DbContextOptions<PackageMetadataProofContext> options) : DbContext(options)

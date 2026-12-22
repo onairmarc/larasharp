@@ -20,7 +20,7 @@ using Migration = Laravel.Database.Migrations.Migration;
 
 namespace Laravel.Tests.Database;
 
-public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+public class ExampleMigrationIntegrationTests
 {
     [Fact]
     public void ExampleMigrations_Registrations_UseClassOwnedNames()
@@ -35,6 +35,10 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
         Assert.IsType<LinkPackageNotes>(LinkPackageNotes.Registration.CreateMigration());
     }
 
+}
+
+public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
+{
     [Fact]
     public Task MixedMigrations_ApplyAndReverse_PreserveRowsAndShareHistory()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
@@ -180,20 +184,6 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
         });
 
     [Fact]
-    public async Task MissingTargetTable_ThrowsAndDoesNotRecordMigration()
-    {
-        await using var connection = new SqliteConnection("Data Source=:memory:");
-        var token = TestContext.Current.CancellationToken;
-        await connection.OpenAsync(token);
-        var options = new DbContextOptionsBuilder<MissingTargetContext>().UseSqlite(connection).Options;
-        await using var context = new MissingTargetContext(options);
-        await context.Database.ExecuteSqlRawAsync("CREATE TABLE missing (id INTEGER PRIMARY KEY, parent_id INTEGER)", token);
-        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => context.Database.MigrateAsync(token));
-        Assert.Contains("AddForeignKeyOperation", exception.Message);
-        Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
-    }
-
-    [Fact]
     public Task Migration_CanceledToken_PropagatesCancellation()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
@@ -208,6 +198,24 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
             await cancellation.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runner.MigrateAsync(cancellation.Token));
         });
+
+}
+
+public class ExampleSqliteMigrationIntegrationTests
+{
+    [Fact]
+    public async Task MissingTargetTable_ThrowsAndDoesNotRecordMigration()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        var token = TestContext.Current.CancellationToken;
+        await connection.OpenAsync(token);
+        var options = new DbContextOptionsBuilder<MissingTargetContext>().UseSqlite(connection).Options;
+        await using var context = new MissingTargetContext(options);
+        await context.Database.ExecuteSqlRawAsync("CREATE TABLE missing (id INTEGER PRIMARY KEY, parent_id INTEGER)", token);
+        var exception = await Assert.ThrowsAsync<NotSupportedException>(() => context.Database.MigrateAsync(token));
+        Assert.Contains("AddForeignKeyOperation", exception.Message);
+        Assert.Empty(await context.Database.GetAppliedMigrationsAsync(token));
+    }
 
     [Fact]
     public async Task Migration_ProviderError_PropagatesWithoutHistory()
