@@ -90,6 +90,10 @@ public class ServiceRegistryGeneratorTests
         "public abstract class Base : Microsoft.AspNetCore.Http.IMiddleware { public abstract System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n); } public class Generic<T> : Base { public override System.Threading.Tasks.Task InvokeAsync(Microsoft.AspNetCore.Http.HttpContext c, Microsoft.AspNetCore.Http.RequestDelegate n) => n(c); }",
         "Generic", "generic")]
     [InlineData("public class Outer { [Laravel.Http.Controller] private class Hidden {} }", "Hidden", "inaccessible")]
+    [InlineData("[Laravel.Http.Controller] file class Hidden {}", "Hidden", "inaccessible")]
+    [InlineData("public class Outer<T> { [Laravel.Http.Controller] public class Hidden {} }", "Hidden", "generic")]
+    [InlineData("public class Outer { [Laravel.Http.Controller] protected class Hidden {} }", "Hidden", "inaccessible")]
+    [InlineData("public class Outer { [Laravel.Http.Controller] private protected class Hidden {} }", "Hidden", "inaccessible")]
     public void Generator_UnsupportedType_ReportsError(string source, string name, string reason)
     {
         var result = ServiceRegistryCompilation.Generate(source);
@@ -99,5 +103,6 @@ public class ServiceRegistryGeneratorTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains(name, error.GetMessage());
         Assert.Contains(reason, error.GetMessage());
+        Assert.DoesNotContain(name, result.Text);
     }
 }

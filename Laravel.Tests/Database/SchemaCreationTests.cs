@@ -90,11 +90,14 @@ public class SchemaCreationTests
     }
 
     [Fact]
-    public void Create_UnsupportedProvider_ThrowsWithoutAppending()
+    public void Create_UnknownProvider_PreservesIdentityIntent()
     {
         var builder = new MigrationBuilder("unsupported");
-        Assert.Throws<NotSupportedException>(() => new Schema(builder).Create("widgets", table => table.Id()));
-        Assert.Empty(builder.Operations);
+        new Schema(builder).Create("widgets", table => table.Id());
+        var table = Assert.IsType<CreateTableOperation>(Assert.Single(builder.Operations));
+        Assert.Equal(true, table.Columns[0][SchemaAnnotations.GeneratedIdentity]);
+        Assert.Null(table.Columns[0].FindAnnotation("MySql:ValueGenerationStrategy"));
+        Assert.Null(table.Columns[0].FindAnnotation("Sqlite:Autoincrement"));
     }
 
     [Fact]
@@ -104,5 +107,18 @@ public class SchemaCreationTests
         new Schema(builder).Create("widgets", table => table.Id());
         var table = Assert.IsType<CreateTableOperation>(Assert.Single(builder.Operations));
         Assert.Equal(1, table.Columns[0]["MySql:ValueGenerationStrategy"]);
+        Assert.Equal(true, table.Columns[0][SchemaAnnotations.GeneratedIdentity]);
+    }
+
+    [Theory]
+    [InlineData("Pomelo.EntityFrameworkCore.MySql", "MySql:ValueGenerationStrategy", 0)]
+    [InlineData("Microsoft.EntityFrameworkCore.Sqlite", "Sqlite:Autoincrement", false)]
+    public void Create_AuthoredIdentityAnnotation_IsPreserved(string provider, string annotation, object value)
+    {
+        var builder = new MigrationBuilder(provider);
+        new Schema(builder).Create("widgets", table => table.Id().Annotation(annotation, value));
+        var table = Assert.IsType<CreateTableOperation>(Assert.Single(builder.Operations));
+        Assert.Equal(value, table.Columns[0][annotation]);
+        Assert.Equal(true, table.Columns[0][SchemaAnnotations.GeneratedIdentity]);
     }
 }

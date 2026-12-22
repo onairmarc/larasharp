@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Database;
 
 public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<ExampleDbContext>
 {
@@ -10,7 +10,11 @@ public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<Exampl
 
     private static async Task<ExampleDbContext> CreateOptionsAsync(string[] args)
     {
-        var app = await ExampleApplication.Configure(args).BuildAsync();
+        var app = await Laravel.Application.Configure(args)
+            .WithDatabase<ExampleDbContext>(
+                models: ExampleDbContext.ConfigureModels,
+                defaultConnectionString: "Data Source=example.db")
+            .BuildAsync();
 
         try
         {

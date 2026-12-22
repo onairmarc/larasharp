@@ -26,13 +26,117 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications own their EF Core migrations, designer metadata, snapshots, and migration history. EF tooling discovers and runs migrations; retain the generated
-designer partial and identifier when converting a migration to derive from `Laravel.Database.Migrations.Migration`. Implement `Up(Schema)` and `Down(Schema)`;
-the default `Down` throws `NotSupportedException`. Use `Schema.NativeBuilder` for native EF operations not covered by the schema API.
+Applications and selected packages contribute their own `MigrationRegistry` with `WithMigrations`. The host merges them into one validated registry.
+Keep each migration's name and factory in its migration class.
+Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
+Use `Schema.NativeBuilder` for native EF operations.
+LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
+are separate and are not discovered by this runner.
+
+Configure a context with Pomelo MySQL and explicitly select each package provider. The application supplies its own list, and each selected package provider
+calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Migrations run only when explicitly requested; provider registration never runs them.
+
+To run pending migrations during application startup, opt in before building the host:
+
+```csharp
+builder.MigrateOnStartup();
+await using var app = await builder.BuildAsync();
+```
+
+`MigrateOnStartup()` requires `WithDatabase` and runs migrations in a disposable scope during `BuildAsync`, before providers boot and routes are mapped. A
+failure stops the build and disposes the host. Without this option, host build does not run migrations.
+
+```csharp
+using Laravel.Database.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+builder.WithMigrations(new MigrationRegistry([CreateWidgets.Registration]));
+builder.WithProvider<MyPackageProvider>();
+
+await using var app = await builder.BuildAsync();
+await using var scope = app.NativeApp.Services.CreateAsyncScope();
+var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+var applied = await runner.MigrateAsync(cancellationToken);
+// In a separate explicit operation: await runner.RollbackAsync(cancellationToken);
+```
+
+For example, `CreateWidgets` declares its stable registration alongside its migration operations:
+
+```csharp
+using Laravel.Database.Migrations;
+using Laravel.Database.Schemas;
+
+public sealed class CreateWidgets : Migration
+{
+    public static MigrationRegistration Registration => new("202612190001_create_widgets", () => new CreateWidgets());
+
+    protected override void Up(Schema schema)
+        => schema.Create("widgets", table => table.Id());
+
+    public override void Down(Schema schema)
+        => schema.Drop("widgets");
+}
+```
+
+The runner uses the configured context and one scoped `IDatabaseProvider`. The built-in provider supports Pomelo MySQL; consumers can replace it. Both operations
+reject a provider whose `EfProviderName` does not match the context's EF provider before opening a connection or constructing migrations. It creates one `migrations`
+table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
+Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
+Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
+its changes intact, but rollback removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies stable.
+Do not run migrations concurrently against the same database.
+
+MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
+Inspect the schema and LaraSharp history before choosing a recovery action or retrying. `Down` cannot recover deleted data. Cancellation and provider failures
+propagate. Failures wrapped during an individual migration identify the migration and direction.
+
+Primary-key changes use short-lived Pomelo-named database procedures. If a needed procedure name already exists, the runner stops before changing the schema or
+history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so
+the runner can preserve its `AUTO_INCREMENT` property.
+
+The MySQL database provider owns the framework-authored SQL for history-table discovery, procedure collision checks, and setup and cleanup of those temporary
+procedures. EF generates migration commands; application SQL supplied through `Schema.NativeBuilder` remains an explicit escape hatch. The framework owns history
+rows and migration ordering, not the database provider. Duplicate history-table creation is handled as an existing table and logged once at warning level.
+
+Test-only SQL is separate from those production provider exceptions. Tests query the database independently rather than through `IDatabaseProvider`:
+
+- Isolated database creation and cleanup: `Laravel.Tests/TestSupport/MySqlTestDatabase.cs`.
+- Live schema, constraint, index, procedure, and process-list observations: `Laravel.Tests/Database/DatabaseConfigurationTests.cs`,
+  `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`, `Laravel.Tests/Database/MigrationRunnerTests.cs`,
+  `Laravel.Tests/Database/MySqlMigrationIntegrationTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+- Procedure collision setup and invocation, triggers, sleeping commands, killed connections, and invalid SQL used to inject failures:
+  `Laravel.Tests/Database/MigrationRunnerTests.cs`, `Laravel.Tests/Database/MySqlMigrationIntegrationTests.cs`,
+  `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`, `Laravel.Tests/Database/PackageMetadataProofTests.cs`,
+  `Laravel.Tests/Database/SharedMigrationProofTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+- Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks,
+  and case-sensitive collation assertions: `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`,
+  `Laravel.Tests/Database/MigrationRunnerTests.cs`, `Laravel.Tests/Database/PackageMetadataProofTests.cs`,
+  `Laravel.Tests/Database/SharedMigrationProofTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+
+`WithDatabase` registers `MySqlDatabaseProvider` as the scoped `IDatabaseProvider` default. Register a scoped implementation before `WithDatabase`, or replace
+the default afterward:
+
+```csharp
+using Laravel.Database.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+builder.NativeBuilder.Services.AddScoped<IDatabaseProvider, MyDatabaseProvider>();
+builder.WithDatabase<AppDbContext>(configure);
+// Alternatively, after WithDatabase:
+builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<IDatabaseProvider, MyDatabaseProvider>());
+```
+
+A consumer provider implements history-table discovery and creation, migration preflight, and operation execution, including its provider's cleanup and
+cancellation behavior. Its `EfProviderName` must match the configured EF provider. The host has one configured database and one bound framework database provider;
+there is no automatic provider discovery. The two-argument `MigrationRunner` constructor selects the built-in MySQL provider; the three-argument constructor
+accepts an explicit provider. Native EF migrations do not require an `IDatabaseProvider`.
 
 `Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default. `String`
 defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed 64-bit primary
-key named `id`; it supports SQLite and Pomelo MySQL and throws for other providers. For other providers, use `Long` and native operations. `Timestamps()` adds
+key named `id`, marked with `SchemaAnnotations.GeneratedIdentity` (`Laravel:GeneratedIdentity`, Boolean `true`). A framework database provider translates this
+intent for history and user tables without overwriting native annotations. `Schema.Create` also applies native SQLite or MySQL identity annotations for native EF
+migrations; other providers receive the marker unchanged. `Timestamps()` adds
 nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot preserve a
 `DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration. MySQL `DATETIME` supports up to
 six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision. The MySQL integration tests
@@ -41,17 +145,19 @@ operation access for provider-specific details. Unique indexes default to `IX_<t
 
 `Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and
 foreign keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations. Pass
-`actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`. SQLite
-rebuilds tables for some constraint changes; EF needs the affected table in the generated target model for the migration and in the previous target model when
-reversing it. Keep generated designer models and snapshots intact. Provider limitations and migration errors propagate from EF. A failed migration may leave
-partial DDL: inspect both the database schema and EF migration history before choosing a recovery action. Dropped column values need a separate data migration.
-Do not assume every provider rolls back DDL transactionally. EF also supports native migration bundles; see the
-[example tooling commands](../Laravel.ExampleApp/README.md#ef-migration-tooling).
+`actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`. Native EF
+SQLite migrations remain available outside the runner. SQLite rebuilds some tables for constraint changes and needs the appropriate generated target models in
+both directions. Provider-specific operations may fail; failures are not silently skipped.
 
 The former migration-only metadata attributes, their enums, and `IGeneratedMigration` have been removed; use EF's native metadata instead.
 `Laravel.Database.Models.ModelKeyType` declares `Integer` and `Guid` key kinds.
 
 ### Entity Framework models
+
+When `WithDatabase` has no explicit options callback, the framework reads `ConnectionStrings:DefaultConnection` and `Database:Provider` from the native
+ASP.NET Core configuration. The provider defaults to `sqlite`; set it to `mysql` for Pomelo MySQL. MySQL uses `Database:MySqlServerVersion`, defaulting to
+`8.0.0`. For environment variables, use `ConnectionStrings__DefaultConnection`, `Database__Provider`, and `Database__MySqlServerVersion`. A caller may supply
+`defaultConnectionString` as a SQLite fallback when no connection string is configured. An explicit options callback overrides these settings.
 
 Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly. Installing a
 package doesn't select its models; add its registry explicitly.
@@ -69,8 +175,7 @@ Call `AddRegistry` for each application or package registry needed by the contex
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
 caching distinguishes registry selections and design-time models. Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback;
 their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
-in EF's internal provider. Use the same registry selection at runtime and design time. Keep application-owned migration sets and snapshots per provider when
-their models differ.
+in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets and snapshots remain separate from the runner.
 
 ### Service providers
 

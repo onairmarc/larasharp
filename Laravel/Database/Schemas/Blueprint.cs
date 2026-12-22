@@ -4,17 +4,9 @@ namespace Laravel.Database.Schemas;
 
 public sealed class Blueprint
 {
-    private const string SqliteProvider = "Microsoft.EntityFrameworkCore.Sqlite";
-    private const string MySqlProvider = "Pomelo.EntityFrameworkCore.MySql";
-    private const string SqliteAutoincrement = "Sqlite:Autoincrement";
-    private const string MySqlValueGenerationStrategy = "MySql:ValueGenerationStrategy";
-    private const int MySqlIdentityColumn = 1;
-    private readonly string? _provider;
-
-    internal Blueprint(string name, string? provider)
+    internal Blueprint(string name)
     {
         NativeOperation = new CreateTableOperation { Name = name };
-        _provider = provider;
     }
 
     public CreateTableOperation NativeOperation { get; }
@@ -38,14 +30,8 @@ public sealed class Blueprint
 
     public Column Id()
     {
-        if (_provider is not (SqliteProvider or MySqlProvider))
-        {
-            throw new NotSupportedException($"Identity columns are not supported for provider '{_provider}'.");
-        }
-
         var column = Long("id");
-        column.Annotation(_provider == SqliteProvider ? SqliteAutoincrement : MySqlValueGenerationStrategy,
-            _provider == SqliteProvider ? true : MySqlIdentityColumn);
+        column.Annotation(SchemaAnnotations.GeneratedIdentity, true);
         NativeOperation.PrimaryKey = new AddPrimaryKeyOperation { Name = $"PK_{NativeOperation.Name}", Table = NativeOperation.Name, Columns = ["id"] };
 
         return column;

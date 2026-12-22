@@ -8,37 +8,72 @@ app does not register the package's route directly. The bootstrap awaits `builde
 the host once entered, including on startup failure. A synchronous URL setup failure before the run loop starts leaves disposal to the caller. Code that builds
 without running the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
 
-From the repository root, run:
+The `Laravel.ExampleApp` launch profile in `Properties/launchSettings.json` selects MySQL. Before running the app, create
+`Laravel.ExampleApp/appsettings.Development.json` with the connection details for an existing database on your MySQL server:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "<your local connection string>"
+  }
+}
+```
+
+The file is ignored by Git. The connection string remains plaintext, so use development credentials.
 
 ```sh
 dotnet run --project Laravel.ExampleApp
 ```
 
+The framework reads these settings through ASP.NET Core configuration. MySQL 8.0.0 is the default server version; set `Database__MySqlServerVersion` in the
+profile if your server differs. Environment variables and command-line arguments override the local JSON settings. Launch-profile values override shell environment
+variables. For CI or other environments that supply their own values, use
+`dotnet run --project Laravel.ExampleApp --no-launch-profile` and set `Database__Provider` and `ConnectionStrings__DefaultConnection`. A directly launched
+executable also needs those settings supplied externally. These settings are separate from `LARAVEL_TEST_MYSQL`, which configures the test suite.
+
 The `Laravel.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the
 command above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `http://localhost:5180/api/users/42` for the service response. For database
-setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime. EF
-owns migration discovery, history, and execution. See the [library guide](../Laravel/README.md) for migration and provider behavior. The example mixes LaraSharp
-schema operations and native EF migrations. Existing-table changes use explicit indexes and foreign keys; generated designer metadata and the snapshot remain
-EF-owned. SQLite constraint changes may rebuild a table and require the table in the appropriate generated target model in both directions. After failed DDL,
-inspect the schema and EF history before recovery because the provider may have applied part of the change.
+setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime.
+`Program.cs` registers an application `MigrationRegistry` that includes the app-owned `LinkPackageNotes` integration migration, then selects the package
+provider, which registers its own registry. Each migration owns its stable name and factory through its `Registration` property. The example opts in to startup
+migrations, which require MySQL configuration.
 
-### EF migration tooling
+### Explicit migrations
 
-The example uses SQLite and selects both generated model registries at runtime and design time. From the repository root, restore the local EF 9.0.21 tool and
-run the native commands below. Replace the database path with a new disposable path; `database update` applies migrations to that file.
+The built-in LaraSharp database provider supports Pomelo MySQL; a consumer can replace it with an implementation for its configured EF provider. With MySQL
+configured, add `builder.MigrateOnStartup()` before `BuildAsync()` to apply pending
+migrations during startup. Alternatively, use a separate explicit operation with a MySQL connection:
 
-```sh
-dotnet tool restore
-dotnet ef migrations list --project Laravel.ExampleApp --context ExampleDbContext --no-connect
-dotnet ef database update --project Laravel.ExampleApp --context ExampleDbContext --connection "Data Source=/path/to/disposable.db"
-dotnet ef migrations script --project Laravel.ExampleApp --context ExampleDbContext
-dotnet ef migrations add ToolingProbe --project Laravel.ExampleApp --context ExampleDbContext
-dotnet ef migrations remove --project Laravel.ExampleApp --context ExampleDbContext
+```csharp
+using Laravel.Database.Migrations;
+using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp.Database.Migrations;
+using Laravel.ExamplePackage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+var builder = Laravel.Application.Configure(args)
+    .WithDatabase<ExampleDbContext>(
+        options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+    .WithMigrations(new MigrationRegistry([
+        CreateWidgets.Registration,
+        AddWidgetDescription.Registration,
+        LinkPackageNotes.Registration
+    ]))
+    .WithProvider<ExamplePackageServiceProvider>();
+await using var app = await builder.BuildAsync();
+await using var scope = app.NativeApp.Services.CreateAsyncScope();
+var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+var applied = await runner.MigrateAsync(cancellationToken);
+// Call separately when rolling back the latest batch:
+var reversed = await runner.RollbackAsync(cancellationToken);
 ```
 
-Remove only an unapplied probe; don't use `--force` against an applied migration. Review generated migration and designer files and keep the snapshot. For
-deployment, EF also supports native migration bundles via `dotnet ef migrations bundle`; review the generated SQL and provider behavior before applying changes.
-Use separate application-owned migration sets and snapshots for providers whose models differ.
+The app and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
+reverses the latest batch in recorded order. MySQL DDL can commit partially. After a failure, inspect the schema and LaraSharp history before recovery or retry.
+Native EF migrations and SQLite behavior remain separate; see the [library guide](../Laravel/README.md#migrations).
+The example app and its EF design-time factory use the same framework database configuration and model selections. An explicit database callback overrides
+that configuration.
 
 The bootstrap mounts `ApiRoutes` with `WithRoutes<ApiRoutes>(prefix: "/api")`; its routes use relative paths. The prefix defaults to `""`, is explicit startup
 configuration, and is not hot-reloaded. It does not imply API middleware, statelessness, or authentication. Its callback group's explicitly configured

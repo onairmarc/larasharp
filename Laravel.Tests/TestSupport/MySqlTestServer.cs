@@ -8,6 +8,7 @@ public sealed class MySqlTestServer : IAsyncLifetime
 {
     private const string ContainerName = "larasharp-test-mysql";
     private const string LocalConnection = "Server=127.0.0.1;Port=33067;User ID=root;Password=test-only;Pooling=false;Connection Timeout=2";
+    private static readonly SemaphoreSlim ContainerLock = new(1, 1);
 
     public string ConnectionString { get; private set; } = "";
 
@@ -20,20 +21,28 @@ public sealed class MySqlTestServer : IAsyncLifetime
             return;
         }
 
-        var containers = await Docker("ps", "-a", "--filter", $"name=^{ContainerName}$", "--format", "{{.Names}}");
-        if (string.IsNullOrWhiteSpace(containers))
+        await ContainerLock.WaitAsync();
+        try
         {
-            await Docker("run", "-d", "--name", ContainerName, "-e", "MYSQL_ROOT_PASSWORD=test-only",
-                "-p", "127.0.0.1:33067:3306", "--health-cmd=mysqladmin ping -h localhost -ptest-only",
-                "--health-interval=10s", "--health-timeout=5s", "--health-retries=12", "mysql:8.0");
-        }
-        else
-        {
-            var state = await Docker("inspect", "--format", "{{.State.Running}}", ContainerName);
-            if (state.Trim() != "true")
+            var containers = await Docker("ps", "-a", "--filter", $"name=^{ContainerName}$", "--format", "{{.Names}}");
+            if (string.IsNullOrWhiteSpace(containers))
             {
-                await Docker("start", ContainerName);
+                await Docker("run", "-d", "--name", ContainerName, "-e", "MYSQL_ROOT_PASSWORD=test-only",
+                    "-p", "127.0.0.1:33067:3306", "--health-cmd=mysqladmin ping -h localhost -ptest-only",
+                    "--health-interval=10s", "--health-timeout=5s", "--health-retries=12", "mysql:8.0");
             }
+            else
+            {
+                var state = await Docker("inspect", "--format", "{{.State.Running}}", ContainerName);
+                if (state.Trim() != "true")
+                {
+                    await Docker("start", ContainerName);
+                }
+            }
+        }
+        finally
+        {
+            ContainerLock.Release();
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));

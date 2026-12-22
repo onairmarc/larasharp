@@ -6,6 +6,9 @@
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
+- **Framework database provider** — a scoped `IDatabaseProvider` implementation that performs provider-specific LaraSharp migration operations.
+- **EF Core provider** — the EF implementation configured on a context that supplies database services and generates migration SQL; it must match the framework
+  database provider when running LaraSharp migrations.
 - **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded, and
   implies no API middleware, statelessness, or authentication.
@@ -14,9 +17,11 @@
 - **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that
   assembly.
 - **Model registry** — a generated collection of an assembly's model types, explicitly selected through `WithDatabase` for an EF context.
-- **Migration** — an application-owned EF Core migration; the Laravel migration base adapts schema operations to native EF migration operations.
-- **Migration set** — an application-owned group of EF migrations and its snapshot; providers with different models need separate sets.
-- **Migration bundle** — an EF-generated executable that applies migrations using native EF tooling and provider behavior.
+- **Migration** — an application- or package-owned named schema change registered explicitly; the Laravel base adapts schema operations to EF operations.
+- **Migration registry** — an ordinally sorted snapshot of migration registrations; the host merges application and package registries.
+- **Migration batch** — the pending migrations applied together by one explicit runner call, recorded in the shared LaraSharp history for reverse-order rollback.
+- **Native EF migration set** — a separate group of EF migrations and its snapshot, not discovered by the LaraSharp runner.
+- **Migration bundle** — an EF-generated executable for native EF migrations, separate from the LaraSharp runner.
 - **Schema blueprint** — the table definition used by `Schema.Create` to collect columns and indexes as native EF operations.
 - **Router** — a per-host wrapper that forwards route mapping to an ASP.NET Core endpoint builder.
 - **Route group** — a native ASP.NET Core group sharing a path prefix and endpoint conventions with its member endpoints and nested groups. Laravel callback

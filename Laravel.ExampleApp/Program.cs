@@ -1,6 +1,24 @@
-using Laravel.ExampleApp;
+using Laravel.Database.Migrations;
+using Laravel.ExampleApp.Database;
+using Laravel.ExampleApp.Database.Migrations;
+using Laravel.ExampleApp.Providers;
+using Laravel.ExampleApp.Routes;
+using Laravel.ExamplePackage;
 
-var builder = ExampleApplication.Configure(args);
+var builder = Laravel.Application.Configure(args)
+    .WithDatabase<ExampleDbContext>(
+        models: ExampleDbContext.ConfigureModels,
+        defaultConnectionString: "Data Source=example.db")
+    .WithMigrations(new MigrationRegistry([
+        CreateWidgets.Registration,
+        AddWidgetDescription.Registration,
+        LinkPackageNotes.Registration
+    ]))
+    .MigrateOnStartup()
+    .WithProvider<ExamplePackageServiceProvider>()
+    .WithProvider<ExampleServiceProvider>()
+    .WithRoutes<WebRoutes>()
+    .WithRoutes<ApiRoutes>(prefix: "/api");
 
 var app = await builder.BuildAsync();
 

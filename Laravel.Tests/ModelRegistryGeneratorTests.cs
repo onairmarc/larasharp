@@ -20,6 +20,7 @@ public class ModelRegistryGeneratorTests
                               public partial class Apple : Model;
                               public partial class Apple;
                               public abstract class Base : Model;
+                              internal class Outer { internal sealed class Nested : Model; }
                               """;
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ModelRegistryGenerator().AsSourceGenerator());
@@ -29,6 +30,7 @@ public class ModelRegistryGeneratorTests
         Assert.Empty(output.GetDiagnostics(TestContext.Current.CancellationToken).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
         var generated = Assert.Single(driver.GetRunResult().Results.Single().GeneratedSources).SourceText.ToString();
         Assert.Contains("namespace Generated;", generated);
+        Assert.Contains("global::Outer.Nested", generated);
         Assert.True(generated.IndexOf("global::Apple", StringComparison.Ordinal) < generated.IndexOf("global::Zebra", StringComparison.Ordinal));
         Assert.Equal(1, generated.Split("typeof(global::Apple)").Length - 1);
         Assert.DoesNotContain("typeof(global::Base)", generated);
@@ -71,14 +73,21 @@ public class ModelRegistryGeneratorTests
     }
 
     [Theory]
-    [InlineData("public sealed class Invalid<T> : Model;")]
-    [InlineData("public class Container { private sealed class Invalid : Model; }")]
-    public void Generator_UnsupportedModel_ReportsError(string declaration)
+    [InlineData("public sealed class Invalid<T> : Model;", "generic")]
+    [InlineData("public class Container { private sealed class Invalid : Model; }", "inaccessible")]
+    [InlineData("file sealed class Invalid : Model;", "inaccessible")]
+    [InlineData("public class Container<T> { public sealed class Invalid : Model; }", "generic")]
+    [InlineData("public class Container { protected sealed class Invalid : Model; }", "inaccessible")]
+    [InlineData("public class Container { private protected sealed class Invalid : Model; }", "inaccessible")]
+    public void Generator_UnsupportedModel_ReportsError(string declaration, string reason)
     {
         var compilation = ServiceRegistryCompilation.Generate("using Laravel.Database.Models; " + declaration, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ModelRegistryGenerator().AsSourceGenerator());
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
-        Assert.Contains(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id == "LARAVEL020" && diagnostic.Severity == DiagnosticSeverity.Error);
+        var error = Assert.Single(driver.GetRunResult().Diagnostics.Where(diagnostic => diagnostic.Id == "LARAVEL020"));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains(reason, error.GetMessage());
+        Assert.DoesNotContain("Invalid", driver.GetRunResult().Results.Single().GeneratedSources.Single().SourceText.ToString());
     }
 
     [Fact]
