@@ -29,9 +29,9 @@ public sealed class Schema(MigrationBuilder nativeBuilder)
             {
                 column.AddAnnotation("Sqlite:Autoincrement", true);
             }
-            else if (NativeBuilder.ActiveProvider == "Pomelo.EntityFrameworkCore.MySql" && column.FindAnnotation(MySqlAnnotations.ValueGenerationStrategy) is null)
+            else if (NativeBuilder.ActiveProvider == "Pomelo.EntityFrameworkCore.MySql")
             {
-                column.AddAnnotation(MySqlAnnotations.ValueGenerationStrategy, 1);
+                MySqlAnnotations.TranslateIdentity(column);
             }
         }
 

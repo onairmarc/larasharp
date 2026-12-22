@@ -86,7 +86,7 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var reason = UnsupportedReason(type);
+            var reason = GeneratedTypeEligibility.UnsupportedReason(type);
 
             if (reason is not null)
             {
@@ -101,22 +101,4 @@ public sealed class ServiceRegistryGenerator : IIncrementalGenerator
         return names;
     }
 
-    private static string? UnsupportedReason(INamedTypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.ContainingType)
-        {
-            if (current.Arity != 0)
-            {
-                return "open generic types are not supported";
-            }
-
-            if (current.DeclaredAccessibility is Accessibility.Private or Accessibility.Protected or Accessibility.ProtectedAndInternal ||
-                current.IsFileLocal)
-            {
-                return "the type is inaccessible from assembly-level code";
-            }
-        }
-
-        return null;
-    }
 }

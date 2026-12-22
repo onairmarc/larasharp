@@ -1,10 +1,18 @@
 using Laravel.ExamplePackage;
+using Laravel.Database.Models;
+using Laravel.ExampleApp.Generated;
 using Microsoft.EntityFrameworkCore;
 
 namespace Laravel.ExampleApp.Database;
 
 public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options) : DbContext(options)
 {
+    internal static void ConfigureModels(ModelOptions models)
+    {
+        models.AddRegistry<Models>();
+        models.AddRegistry<ExamplePackage.Generated.Models>();
+    }
+
     internal IAsyncDisposable? DesignTimeHost;
     internal IAsyncDisposable? DesignTimeScope;
 

@@ -1,5 +1,4 @@
 using System.Runtime.ExceptionServices;
-using Laravel.ExampleApp.Generated;
 using Laravel.ExamplePackage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
@@ -19,11 +18,7 @@ public sealed class PortableProofContextFactory : IDesignTimeDbContextFactory<Po
         var builder = Laravel.Application.Configure(args)
             .WithDatabase<ExampleDbContext>(
                 options => options.UseSqlite("Data Source=example.db"),
-                models =>
-                {
-                    models.AddRegistry<Models>();
-                    models.AddRegistry<ExamplePackage.Generated.Models>();
-                });
+                ExampleDbContext.ConfigureModels);
         builder.NativeBuilder.Services.AddDbContext<PortableProofContext>((services, options) =>
         {
             var host = services.GetRequiredService<DbContextOptions<ExampleDbContext>>();

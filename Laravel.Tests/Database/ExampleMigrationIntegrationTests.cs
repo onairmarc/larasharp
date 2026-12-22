@@ -247,8 +247,13 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);
+        await using var configuredApp = await Application.Configure([])
+            .WithDatabase<ExampleDbContext>(models: ExampleDbContext.ConfigureModels, defaultConnectionString: "Data Source=example.db")
+            .BuildAsync();
+        await using var configuredScope = configuredApp.NativeApp.Services.CreateAsyncScope();
+        var configured = configuredScope.ServiceProvider.GetRequiredService<ExampleDbContext>();
 
-        foreach (var context in new[] { runtime, designTime })
+        foreach (var context in new[] { runtime, designTime, configured })
         {
             Assert.NotNull(context.Model.FindEntityType(typeof(Widget)));
             Assert.NotNull(context.Model.FindEntityType(typeof(PackageNote)));
@@ -259,6 +264,8 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
 
         Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
             designTime.Model.GetEntityTypes().Select(type => type.Name).Order());
+        Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
+            configured.Model.GetEntityTypes().Select(type => type.Name).Order());
     }
 
     [Fact]

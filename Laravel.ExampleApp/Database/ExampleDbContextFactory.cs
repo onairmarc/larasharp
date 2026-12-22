@@ -1,4 +1,3 @@
-using Laravel.ExampleApp.Generated;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -13,11 +12,7 @@ public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<Exampl
     {
         var app = await Laravel.Application.Configure(args)
             .WithDatabase<ExampleDbContext>(
-                models: models =>
-                {
-                    models.AddRegistry<Models>();
-                    models.AddRegistry<ExamplePackage.Generated.Models>();
-                },
+                models: ExampleDbContext.ConfigureModels,
                 defaultConnectionString: "Data Source=example.db")
             .BuildAsync();
 

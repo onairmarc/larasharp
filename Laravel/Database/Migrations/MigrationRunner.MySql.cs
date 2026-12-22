@@ -172,9 +172,9 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
     {
         foreach (var table in operations.OfType<CreateTableOperation>())
         {
-            foreach (var column in table.Columns.Where(column => column[SchemaAnnotations.GeneratedIdentity] is true && column.FindAnnotation(MySqlAnnotations.ValueGenerationStrategy) is null))
+            foreach (var column in table.Columns)
             {
-                column.AddAnnotation(MySqlAnnotations.ValueGenerationStrategy, 1);
+                MySqlAnnotations.TranslateIdentity(column);
             }
         }
     }
