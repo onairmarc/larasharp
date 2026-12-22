@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Laravel.Database.Internal;
 using Laravel.Database.Migrations;
 using Laravel.Database.Models;
@@ -46,6 +47,12 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         _migrateOnStartup = true;
         return this;
     }
+
+    [OverloadResolutionPriority(1)]
+    public ApplicationBuilder WithDatabase<TContext>(
+        Action<DbContextOptionsBuilder>? configure = null,
+        Action<ModelOptions>? models = null) where TContext : DbContext
+        => WithDatabase<TContext>(configure, models, null);
 
     public ApplicationBuilder WithDatabase<TContext>(
         Action<DbContextOptionsBuilder>? configure = null,

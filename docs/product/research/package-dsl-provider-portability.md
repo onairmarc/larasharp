@@ -17,8 +17,8 @@ Nor should it imply existing application migrations are converted, replaced, or 
 ## Current implementation
 
 - `Laravel/Database/Migrations/Migration.cs:7-18` subclasses EF `Migration`, seals the EF `Up` and `Down` overrides, and wraps their builder in `Schema`.
-  Default `Down(Schema)` is empty and performs no rollback. The runner still removes the history entry, leaving the schema unchanged; authors must not rely on
-  rollback being rejected. The runner executes the operations using the configured provider.
+  Default `Down(Schema)` is empty. Rollback removes the history entry and leaves the schema unchanged, so a later migration run attempts `Up` again.
+  The runner executes the operations using the configured provider.
 - `Laravel/Database/Schemas/Schema.cs:5-43` exposes `NativeBuilder`, appends a `CreateTableOperation` and indexes, and delegates drop, rename, and table changes
   to EF. `Blueprint.cs` adds `int`, `long`, `DateTime`, and bounded strings; `Id()` adds a primary key and a generated-identity marker.
   `TableBlueprint.cs:18-103` emits native column drops and renames, indexes, primary and unique constraints, and foreign keys. It doesn't expose an add-column

@@ -28,7 +28,7 @@ This type only builds and validates expression trees; the migration API does not
 
 Applications and selected packages contribute their own `MigrationRegistry` with `WithMigrations`. The host merges them into one validated registry.
 Keep each migration's name and factory in its migration class.
-Implement `Up(Schema)` and `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
+Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
 Use `Schema.NativeBuilder` for native EF operations.
 LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
 are separate and are not discovered by this runner.
@@ -83,8 +83,8 @@ reject a provider whose `EfProviderName` does not match the context's EF provide
 table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
 Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
 Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
-its changes intact, but rollback still removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies
-stable. Do not run migrations concurrently against the same database.
+its changes intact, but rollback removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies stable.
+Do not run migrations concurrently against the same database.
 
 MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
 Inspect the schema and LaraSharp history before choosing a recovery action or retrying. `Down` cannot recover deleted data. Cancellation and provider failures

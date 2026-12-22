@@ -521,22 +521,27 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         });
 
     [Fact]
-    public Task Runner_DefaultDown_HandlesHistory()
+    public Task Runner_DefaultDown_ContinuesRollingBackBatch()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
             var options = new DbContextOptionsBuilder<MySqlFailureContext>()
                 .UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))).Options;
             await using var context = new MySqlFailureContext(options);
-            var runner = new MigrationRunner(context, new MigrationRegistry([new("no_down", () => new NoDownMigration())]));
-            Assert.Equal(1, await runner.MigrateAsync(token));
-            Assert.Equal(1, await runner.RollbackAsync(token));
+            var runner = new MigrationRunner(context, new MigrationRegistry([
+                new("a", () => new CreateItems()),
+                new("no_down", () => new NoDownMigration())
+            ]));
+            Assert.Equal(2, await runner.MigrateAsync(token));
+            Assert.Equal(2, await runner.RollbackAsync(token));
             Assert.Equal(0, await runner.RollbackAsync(token));
             await using var connection = new MySqlConnection(connectionString);
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'retained'";
             Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+            command.CommandText = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'items'";
+            Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
             command.CommandText = "SELECT COUNT(*) FROM migrations";
             Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
         });

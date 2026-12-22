@@ -1,6 +1,7 @@
 using Laravel.Tests.TestSupport;
 using Laravel.ExampleApp.Database;
 using Laravel.Foundation;
+using Laravel.Database.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
@@ -97,6 +98,25 @@ public class MySqlDatabaseConfigurationTests(MySqlTestServer server) : IClassFix
 
 public class DatabaseConfigurationValidationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithDatabase_PublicSignatures_RegisterContext(bool withDefaultConnectionString)
+    {
+        var types = withDefaultConnectionString
+            ? new[] { typeof(Action<DbContextOptionsBuilder>), typeof(Action<ModelOptions>), typeof(string) }
+            : new[] { typeof(Action<DbContextOptionsBuilder>), typeof(Action<ModelOptions>) };
+        var method = typeof(ApplicationBuilder).GetMethod(nameof(ApplicationBuilder.WithDatabase), types);
+        Assert.NotNull(method);
+        var builder = Application.Configure([]);
+        Action<DbContextOptionsBuilder> configure = options => options.UseSqlite("Data Source=:memory:");
+        object?[] arguments = withDefaultConnectionString ? [configure, null, "Data Source=unused.db"] : [configure, null];
+        Assert.Same(builder, method.MakeGenericMethod(typeof(MySqlFailureContext)).Invoke(builder, arguments));
+        await using var app = await builder.BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+        Assert.Equal("Microsoft.EntityFrameworkCore.Sqlite", scope.ServiceProvider.GetRequiredService<MySqlFailureContext>().Database.ProviderName);
+    }
+
     [Fact]
     public async Task WithDatabase_ExplicitCallback_OverridesConfiguration()
     {
