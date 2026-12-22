@@ -148,7 +148,8 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
         context.Add(generated);
         await context.SaveChangesAsync(token);
         Assert.True(generated.Id > 0);
-        await context.Database.ExecuteSqlRawAsync("UPDATE proof_rows SET Note = 'kept' WHERE Id = 1", token);
+        await context.Set<PortableProofRow>().Where(row => row.Id == 1)
+            .ExecuteUpdateAsync(update => update.SetProperty(row => row.Note, "kept"), token);
         Assert.Equal("kept", (await context.Set<PortableProofRow>().SingleAsync(token)).Note);
         await Assert.ThrowsAsync<SqliteException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token));
         await migrator.MigrateAsync("20261217000000_ProofInitial", token);
@@ -183,7 +184,8 @@ public class PackageMetadataProofTests(MySqlTestServer server) : IClassFixture<M
             context.Add(generated);
             await context.SaveChangesAsync(token);
             Assert.True(generated.Id > 0);
-            await context.Database.ExecuteSqlRawAsync("UPDATE proof_rows SET Note = 'kept' WHERE Id = 1", token);
+            await context.Set<PortableProofRow>().Where(row => row.Id == 1)
+                .ExecuteUpdateAsync(update => update.SetProperty(row => row.Note, "kept"), token);
             Assert.Equal("kept", (await context.Set<PortableProofRow>().SingleAsync(token)).Note);
             await Assert.ThrowsAsync<MySqlException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token));
             await migrator.MigrateAsync("20261217000000_ProofInitial", token);

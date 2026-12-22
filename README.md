@@ -36,9 +36,9 @@ Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://loc
 for more details.
 
 Applications and explicitly selected packages register named migrations. The scoped runner applies them when called or when the host opts in to startup migrations,
-using Pomelo MySQL and one shared `migrations` history. Rollback reverses the latest batch. Unsupported providers fail before database work. MySQL DDL can commit
-partially; inspect the schema and history before retrying. SQLite remains supported outside this runner. See the [library guide](Laravel/README.md#migrations)
-for usage and provider limits.
+using one shared `migrations` history. The built-in database provider supports Pomelo MySQL and can be replaced by a consumer implementation. A provider mismatch
+fails before database work. Rollback reverses the latest batch. MySQL DDL can commit partially; inspect the schema and history before retrying. SQLite remains
+supported outside this runner. See the [library guide](Laravel/README.md#migrations) for usage and provider limits.
 
 ## Register and map routes
 

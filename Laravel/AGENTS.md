@@ -34,6 +34,7 @@ This project provides Laravel-inspired application setup and route definitions o
 - The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.
 - LaraSharp owns explicit migration registration, ordering, execution, and history; EF provider services generate SQL. Native EF migrations are separate.
   Keep `Schema.NativeBuilder` available and select the same model registries at design time and runtime.
-- The runner supports Pomelo MySQL only. Startup migration is opt-in through `MigrateOnStartup()`; after failed DDL, inspect the schema and history before recovery.
+- The scoped framework database provider owns provider-specific migration SQL; Pomelo MySQL is the only built-in implementation and consumers may replace it.
+  The runner owns migration ordering and history. Startup migration is opt-in; after failed MySQL DDL, inspect the schema and history before recovery.
 - Preserve existing SQLite behavior outside the runner, including native EF target models for table rebuilds. Never promise universal transactional DDL rollback.
   MySQL timestamps require a consistent UTC convention and lose precision beyond the configured column precision.

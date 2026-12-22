@@ -29,7 +29,8 @@ migrations, which require MySQL configuration.
 
 ### Explicit migrations
 
-The LaraSharp migration runner supports Pomelo MySQL only. With MySQL configured, add `builder.MigrateOnStartup()` before `BuildAsync()` to apply pending
+The built-in LaraSharp database provider supports Pomelo MySQL; a consumer can replace it with an implementation for its configured EF provider. With MySQL
+configured, add `builder.MigrateOnStartup()` before `BuildAsync()` to apply pending
 migrations during startup. Alternatively, use a separate explicit operation with a MySQL connection:
 
 ```csharp

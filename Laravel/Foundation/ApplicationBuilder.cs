@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Laravel.Foundation;
 
@@ -64,39 +65,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         var registries = modelOptions.Freeze();
         var modelList = modelOptions.Models;
 
-        if (configure is null)
-        {
-            var provider = NativeBuilder.Configuration["Database:Provider"] ?? "sqlite";
-            var connectionString = NativeBuilder.Configuration.GetConnectionString("DefaultConnection");
-            if (connectionString is null && string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase))
-            {
-                connectionString = defaultConnectionString;
-            }
-
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be set.");
-            }
-
-            if (string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase))
-            {
-                configure = options => options.UseSqlite(connectionString);
-            }
-            else if (string.Equals(provider, "mysql", StringComparison.OrdinalIgnoreCase))
-            {
-                var versionValue = NativeBuilder.Configuration["Database:MySqlServerVersion"] ?? "8.0.0";
-                if (!Version.TryParse(versionValue, out var version) || version.Major < 1 || version.Minor < 0)
-                {
-                    throw new InvalidOperationException("Database:MySqlServerVersion must be a valid MySQL version.");
-                }
-
-                configure = options => options.UseMySql(connectionString, new MySqlServerVersion(version));
-            }
-            else
-            {
-                throw new InvalidOperationException($"Database:Provider '{provider}' is not supported. Use 'sqlite' or 'mysql'.");
-            }
-        }
+        configure ??= DatabaseConfiguration(defaultConnectionString);
 
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
@@ -121,11 +90,44 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
             ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
         });
+        NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
-            provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationRegistry>()));
+            provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationRegistry>(), provider.GetRequiredService<IDatabaseProvider>()));
         _databaseRegistered = true;
 
         return this;
+    }
+
+    private Action<DbContextOptionsBuilder> DatabaseConfiguration(string? defaultConnectionString)
+    {
+        var provider = NativeBuilder.Configuration["Database:Provider"] ?? "sqlite";
+        var connectionString = NativeBuilder.Configuration.GetConnectionString("DefaultConnection");
+        if (connectionString is null && string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            connectionString = defaultConnectionString;
+        }
+
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("ConnectionStrings:DefaultConnection must be set.");
+        }
+
+        if (string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase))
+        {
+            return options => options.UseSqlite(connectionString);
+        }
+        if (string.Equals(provider, "mysql", StringComparison.OrdinalIgnoreCase))
+        {
+            var versionValue = NativeBuilder.Configuration["Database:MySqlServerVersion"] ?? "8.0.0";
+            if (!Version.TryParse(versionValue, out var version) || version.Major < 1 || version.Minor < 0)
+            {
+                throw new InvalidOperationException("Database:MySqlServerVersion must be a valid MySQL version.");
+            }
+
+            return options => options.UseMySql(connectionString, new MySqlServerVersion(version));
+        }
+
+        throw new InvalidOperationException($"Database:Provider '{provider}' is not supported. Use 'sqlite' or 'mysql'.");
     }
 
     public ApplicationBuilder WithProvider<TProvider>() where TProvider : ServiceProvider, new()

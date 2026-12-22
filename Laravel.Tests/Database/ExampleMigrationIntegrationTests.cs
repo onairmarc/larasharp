@@ -103,8 +103,8 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
 
             for (var pass = 0; pass < 2; pass++)
             {
-                command.CommandText = "SELECT quantity FROM widgets WHERE name = 'kept'";
-                Assert.Equal(42, Convert.ToInt32(await command.ExecuteScalarAsync(token)));
+                Assert.Equal(42, await fullContext.Set<Widget>().AsNoTracking()
+                    .Where(widget => widget.Name == "kept").Select(widget => widget.Quantity).SingleAsync(token));
                 command.CommandText = """
                                       SELECT COUNT(*) FROM information_schema.table_constraints
                                       WHERE constraint_schema = DATABASE() AND
@@ -120,8 +120,8 @@ public class ExampleMigrationIntegrationTests(MySqlTestServer server) : IClassFi
                 command.CommandText = "SELECT COUNT(*) FROM migrations WHERE batch = 2";
                 Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
                 Assert.Equal(2, await fullRunner.RollbackAsync(token));
-                command.CommandText = "SELECT quantity FROM widgets WHERE name = 'kept'";
-                Assert.Equal(42, Convert.ToInt32(await command.ExecuteScalarAsync(token)));
+                Assert.Equal(42, await fullContext.Set<Widget>().AsNoTracking()
+                    .Where(widget => widget.Name == "kept").Select(widget => widget.Quantity).SingleAsync(token));
                 command.CommandText = "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'";
                 Assert.Equal(0L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
                 command.CommandText = """

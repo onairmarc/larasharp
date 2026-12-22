@@ -66,7 +66,8 @@ public class SharedMigrationProofTests
         Assert.Equal(4, (await context.Database.GetAppliedMigrationsAsync(token)).Count());
         await Assert.ThrowsAsync<SqliteException>(() => context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token));
         await migrator.MigrateAsync("20261218000001_PackageInitial", token);
-        Assert.Equal(1, await context.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM proof_rows WHERE Id = 1").SingleAsync(token));
+        Assert.Equal(1, await context.Set<Dictionary<string, object>>("Laravel.ExamplePackage.PortableProofRow")
+            .CountAsync(row => EF.Property<long>(row, "Id") == 1, token));
         await context.Database.ExecuteSqlRawAsync("INSERT INTO proof_rows (Id) VALUES (0)", token);
     }
 }
@@ -87,7 +88,8 @@ public class SharedMigrationMySqlProofTests(MySqlTestServer server) : IClassFixt
             await migrator.MigrateAsync(null, token);
             Assert.Equal(4, (await context.Database.GetAppliedMigrationsAsync(token)).Count());
             await migrator.MigrateAsync("20261218000001_PackageInitial", token);
-            Assert.Equal(1, await context.Database.SqlQueryRaw<long>("SELECT COUNT(*) AS Value FROM proof_rows WHERE Id = 1").SingleAsync(token));
+            Assert.Equal(1, await context.Set<Dictionary<string, object>>("Laravel.ExamplePackage.PortableProofRow")
+                .CountAsync(row => EF.Property<long>(row, "Id") == 1, token));
         });
 }
 

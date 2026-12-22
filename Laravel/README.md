@@ -79,7 +79,8 @@ public sealed class CreateWidgets : Migration
 }
 ```
 
-The runner uses the configured context and supports Pomelo MySQL only; both operations reject other providers before database work. It creates one `migrations`
+The runner uses the configured context and one scoped `IDatabaseProvider`. The built-in provider supports Pomelo MySQL; consumers can replace it. Both operations
+reject a provider whose `EfProviderName` does not match the context's EF provider before opening a connection or constructing migrations. It creates one `migrations`
 table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
 Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
 Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
@@ -94,9 +95,49 @@ Primary-key changes use short-lived Pomelo-named database procedures. If a neede
 history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so
 the runner can preserve its `AUTO_INCREMENT` property.
 
+The MySQL database provider owns the framework-authored SQL for history-table discovery, procedure collision checks, and setup and cleanup of those temporary
+procedures. EF generates migration commands; application SQL supplied through `Schema.NativeBuilder` remains an explicit escape hatch. The framework owns history
+rows and migration ordering, not the database provider. Duplicate history-table creation is handled as an existing table and logged once at warning level.
+
+Test-only SQL is separate from those production provider exceptions. Tests query the database independently rather than through `IDatabaseProvider`:
+
+- Isolated database creation and cleanup: `Laravel.Tests/TestSupport/MySqlTestDatabase.cs`.
+- Live schema, constraint, index, procedure, and process-list observations: `Laravel.Tests/Database/DatabaseConfigurationTests.cs`,
+  `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`, `Laravel.Tests/Database/MigrationRunnerTests.cs`,
+  `Laravel.Tests/Database/MySqlMigrationIntegrationTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+- Procedure collision setup and invocation, triggers, sleeping commands, killed connections, and invalid SQL used to inject failures:
+  `Laravel.Tests/Database/MigrationRunnerTests.cs`, `Laravel.Tests/Database/MySqlMigrationIntegrationTests.cs`,
+  `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`, `Laravel.Tests/Database/PackageMetadataProofTests.cs`,
+  `Laravel.Tests/Database/SharedMigrationProofTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+- Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks,
+  and case-sensitive collation assertions: `Laravel.Tests/Database/ExampleMigrationIntegrationTests.cs`,
+  `Laravel.Tests/Database/MigrationRunnerTests.cs`, `Laravel.Tests/Database/PackageMetadataProofTests.cs`,
+  `Laravel.Tests/Database/SharedMigrationProofTests.cs`, and `Laravel.Tests/Database/StartupMigrationTests.cs`.
+
+`WithDatabase` registers `MySqlDatabaseProvider` as the scoped `IDatabaseProvider` default. Register a scoped implementation before `WithDatabase`, or replace
+the default afterward:
+
+```csharp
+using Laravel.Database.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+builder.NativeBuilder.Services.AddScoped<IDatabaseProvider, MyDatabaseProvider>();
+builder.WithDatabase<AppDbContext>(configure);
+// Alternatively, after WithDatabase:
+builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<IDatabaseProvider, MyDatabaseProvider>());
+```
+
+A consumer provider implements history-table discovery and creation, migration preflight, and operation execution, including its provider's cleanup and
+cancellation behavior. Its `EfProviderName` must match the configured EF provider. The host has one configured database and one bound framework database provider;
+there is no automatic provider discovery. The two-argument `MigrationRunner` constructor selects the built-in MySQL provider; the three-argument constructor
+accepts an explicit provider. Native EF migrations do not require an `IDatabaseProvider`.
+
 `Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default. `String`
 defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed 64-bit primary
-key named `id`; it supports SQLite and Pomelo MySQL and throws for other providers. For other providers, use `Long` and native operations. `Timestamps()` adds
+key named `id`, marked with `SchemaAnnotations.GeneratedIdentity` (`Laravel:GeneratedIdentity`, Boolean `true`). A framework database provider translates this
+intent for history and user tables without overwriting native annotations. `Schema.Create` also applies native SQLite or MySQL identity annotations for native EF
+migrations; other providers receive the marker unchanged. `Timestamps()` adds
 nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot preserve a
 `DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration. MySQL `DATETIME` supports up to
 six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision. The MySQL integration tests
