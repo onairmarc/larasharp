@@ -6,7 +6,7 @@
         <Content Include="$(MSBuildThisFileDirectory)appsettings.Development.json"
                  Link="appsettings.Development.json"
                  CopyToOutputDirectory="PreserveNewest"
-                 Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Development.json')" />
+                 Condition="Exists('$(MSBuildThisFileDirectory)appsettings.Development.json')"/>
     </ItemGroup>
 
 </Project>

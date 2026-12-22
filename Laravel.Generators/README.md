@@ -18,6 +18,8 @@ The bundled analyzer reports `LARAVEL002` when the same middleware type appears 
 local pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary
 control flow or method boundaries. The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
+The separate [analyzers project](../Laravel.Analyzers/README.md) owns the `LARAVEL003` style rule.
+
 ## Model registry generator
 
 The model registry generator finds concrete subclasses of `Laravel.Database.Models.Model` declared in the consuming compilation. It emits

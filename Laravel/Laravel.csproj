@@ -15,6 +15,8 @@
         <ProjectReference Include="../Laravel.Generators/Laravel.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"/>
         <None Include="../Laravel.Generators/bin/$(Configuration)/netstandard2.0/Laravel.Generators.dll"
               Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
+        <None Include="../Laravel.Analyzers/bin/$(Configuration)/netstandard2.0/Laravel.Analyzers.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
         <None Update="Properties/Laravel.props" Pack="true" PackagePath="buildTransitive/Laravel.props"/>
     </ItemGroup>
 
