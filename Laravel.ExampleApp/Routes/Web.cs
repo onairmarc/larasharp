@@ -16,6 +16,7 @@ public sealed class WebRoutes : IRouteDefinition
                         <h1>Laravel for C#</h1>
                         <p>A small application using Laravel-inspired route definitions and ASP.NET Core.</p>
                         <p>Visit <a href="/api/hello">the example API</a>.</p>
+                        <p><a href="/profile">View your profile</a></p>
                     </main>
                 </body>
                 </html>

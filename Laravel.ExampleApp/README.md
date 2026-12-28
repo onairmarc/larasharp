@@ -38,6 +38,28 @@ setup, select the application and package model registries explicitly with `With
 provider, which registers its own registry. Each migration owns its stable name and factory through its `Registration` property. The example opts in to startup
 migrations, which require MySQL configuration.
 
+### Sign in locally
+
+`WithAuth<User>` uses the example database. The `CreateUsers` migration creates the `users` table and a unique index on `normalized_email`.
+The app has no default account. To create one, add this top-level section to `appsettings.Development.json` and replace both placeholders:
+
+```json
+{
+  "DevelopmentUser": {
+    "Enabled": true,
+    "Email": "<your email address>",
+    "Password": "<a unique local password>"
+  }
+}
+```
+
+Only the Development environment registers the startup service. After migrations run, it creates the account through `UserManager<User>` if the email is new.
+It leaves existing accounts unchanged. Remove the section after the first successful startup to clear the plaintext password from the file. The account stays
+in the database.
+
+Open [your profile](http://localhost:5180/profile). The app redirects guests to `/login` and returns them to a local `ReturnUrl` after sign-in.
+Select **Remember me** for a persistent cookie. Use **Sign out** on the profile page to end the session. Both forms include an antiforgery token.
+
 ### Explicit migrations
 
 The built-in LaraSharp database provider supports Pomelo MySQL; a consumer can replace it with an implementation for its configured EF provider. With MySQL
@@ -58,7 +80,8 @@ var builder = Laravel.Application.Configure(args)
     .WithMigrations(new MigrationRegistry([
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration
+        LinkPackageNotes.Registration,
+        CreateUsers.Registration
     ]))
     .WithProvider<ExamplePackageServiceProvider>();
 await using var app = await builder.BuildAsync();

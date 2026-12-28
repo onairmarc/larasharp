@@ -8,6 +8,7 @@ using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
 using Laravel.ExamplePackage;
 using Laravel.Tests.TestSupport;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -33,12 +34,58 @@ public class ExampleMigrationIntegrationTests
         Assert.IsType<CreatePackageNotes>(CreatePackageNotes.Registration.CreateMigration());
         Assert.Equal("202612190004_link_package_notes", LinkPackageNotes.Registration.Name);
         Assert.IsType<LinkPackageNotes>(LinkPackageNotes.Registration.CreateMigration());
+        Assert.Equal("202612280001_create_users", CreateUsers.Registration.Name);
+        Assert.IsType<CreateUsers>(CreateUsers.Registration.CreateMigration());
     }
 
 }
 
 public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
+    [Fact]
+    public Task CreateUsers_MigratedDatabase_SupportsIdentityAndRollback()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            await using var app = await Application.Configure([])
+                .WithDatabase<ExampleDbContext>(
+                    options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
+                    ExampleDbContext.ConfigureModels)
+                .WithAuth<User>(options => options.LoginPath = "/login")
+                .WithMigrations(new MigrationRegistry([CreateUsers.Registration]))
+                .MigrateOnStartup()
+                .WithRoutes<AccountRoutes>()
+                .BuildAsync();
+
+            var password = $"Test-{Guid.NewGuid()}!1";
+            await using (var scope = app.NativeApp.Services.CreateAsyncScope())
+            {
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+                var result = await users.CreateAsync(new User { Email = "Ada@example.com" }, password);
+                Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Code)));
+                Assert.True((await users.CreateAsync(new User { Email = "grace@example.com" })).Succeeded);
+            }
+
+            await using var verification = app.NativeApp.Services.CreateAsyncScope();
+            var manager = verification.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var saved = await manager.FindByEmailAsync("ada@example.com");
+            Assert.NotNull(saved);
+            Assert.True(saved.Id > 0);
+            Assert.True(await manager.CheckPasswordAsync(saved, password));
+            var context = verification.ServiceProvider.GetRequiredService<ExampleDbContext>();
+            Assert.Null((await context.Set<User>().SingleAsync(user => user.Email == "grace@example.com", token)).PasswordHash);
+            Assert.Equal(1, await context.Database.SqlQueryRaw<int>(
+                """
+                SELECT COUNT(*) AS Value FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'normalized_email' AND non_unique = 0
+                """).SingleAsync(token));
+
+            var runner = verification.ServiceProvider.GetRequiredService<MigrationRunner>();
+            Assert.Equal(1, await runner.RollbackAsync(token));
+            Assert.Equal(0, await context.Database.SqlQueryRaw<int>(
+                "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'users'").SingleAsync(token));
+        });
+
     [Fact]
     public Task MixedMigrations_ApplyAndReverse_PreserveRowsAndShareHistory()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>

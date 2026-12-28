@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Laravel.Auth;
 using Laravel.Database.Internal;
 using Laravel.Database.Migrations;
 using Laravel.Database.Models;
@@ -22,7 +23,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly List<MigrationRegistration> _migrations = [];
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
-    private bool _databaseRegistered;
+    private Func<IServiceProvider, DbContext>? _database;
+    private bool _authRegistered;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
     private int _registeringProviders;
@@ -61,7 +63,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     {
         ThrowIfUnavailable();
 
-        if (_databaseRegistered || NativeBuilder.Services.Any(service =>
+        if (_database is not null || NativeBuilder.Services.Any(service =>
                 service.ServiceType == typeof(TContext) || service.ServiceType == typeof(DbContextOptions<TContext>)))
         {
             throw new InvalidOperationException("A database has already been registered.");
@@ -100,7 +102,22 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
             provider.GetRequiredService<TContext>(), provider.GetRequiredService<MigrationRegistry>(), provider.GetRequiredService<IDatabaseProvider>()));
-        _databaseRegistered = true;
+        _database = provider => provider.GetRequiredService<TContext>();
+
+        return this;
+    }
+
+    public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
+    {
+        ThrowIfUnavailable();
+        if (_authRegistered)
+        {
+            throw new InvalidOperationException("Browser authentication has already been registered.");
+        }
+
+        var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
+        BrowserAuthentication.Register<TUser>(NativeBuilder, database, configure);
+        _authRegistered = true;
 
         return this;
     }
@@ -297,7 +314,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             throw new InvalidOperationException("Cannot build while a provider is registering.");
         }
 
-        if (_migrateOnStartup && !_databaseRegistered)
+        if (_migrateOnStartup && _database is null)
         {
             throw new InvalidOperationException("MigrateOnStartup requires a database configured with WithDatabase.");
         }
@@ -344,6 +361,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 }
 
                 await scope.DisposeAsync();
+            }
+
+            if (_authRegistered)
+            {
+                BrowserAuthentication.Use(app);
             }
 
             foreach (var provider in _providers.OfType<ServiceProvider>())

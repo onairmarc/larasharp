@@ -14,6 +14,7 @@ Today, the framework includes:
 
 - Application bootstrapping around the native ASP.NET Core host.
 - Explicit route definitions with route groups and endpoint middleware.
+- [Browser authentication](Laravel/README.md#browser-authentication) with ASP.NET Core Identity and a LaraSharp EF user store.
 - Generated scoped registrations for eligible middleware and marked controllers.
 - Explicit application and package migrations with Laravel-inspired schema operations and EF provider execution.
 - Access to native dependency injection, routing, authorization, and middleware.
