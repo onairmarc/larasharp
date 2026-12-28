@@ -10,12 +10,34 @@ namespace Laravel.Tests.Auth;
 public sealed class BrowserAuthTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WithAuth_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
+    {
+        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ => { });
+
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuth<User>(options =>
+        {
+            if (build)
+            {
+                _ = builder.BuildAsync();
+            }
+            else
+            {
+                builder.WithAuth<User>();
+            }
+        }));
+
+        builder.WithAuth<User>();
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuth<User>());
+    }
+
+    [Theory]
     [InlineData("/validate", HttpStatusCode.Unauthorized)]
     [InlineData("/trusted", HttpStatusCode.OK)]
     public async Task Authenticate_ValidationOrTrustedSignIn_OnlySignInPersists(string path, HttpStatusCode expected)
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         using var result = await host.SendAsync(path, HttpMethod.Post);
         Assert.Equal(HttpStatusCode.NoContent, result.StatusCode);
         using var after = await host.SendAsync("/api");
@@ -28,8 +50,7 @@ public sealed class BrowserAuthTests
     [InlineData(null, "/private", HttpStatusCode.Unauthorized)]
     public async Task Challenge_Guest_UsesEndpointAndLoginConfiguration(string? login, string path, HttpStatusCode expected)
     {
-        await using var host = new BrowserAuthHost(login);
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync(login);
         using var response = await host.SendAsync(path);
         Assert.Equal(expected, response.StatusCode);
         if (expected == HttpStatusCode.Redirect)
@@ -43,8 +64,7 @@ public sealed class BrowserAuthTests
     [InlineData(true)]
     public async Task Login_ValidCredentials_RestoresUserUntilLogout(bool remember)
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         using var login = await host.LoginAsync(remember, email: "ADA@example.com");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.Contains("Identity.Application"));
@@ -66,8 +86,7 @@ public sealed class BrowserAuthTests
     [Fact]
     public async Task Login_MissingToken_RejectsBeforeSignIn()
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         using var login = await host.SendAsync("/attempt?email=ada@example.com&remember=false&wrong=false", HttpMethod.Post, csrf: false);
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         using var after = await host.SendAsync("/api");
@@ -79,8 +98,7 @@ public sealed class BrowserAuthTests
     [InlineData(true)]
     public async Task Authenticate_DeletedOrRevokedUser_RejectsRememberCookieImmediately(bool delete)
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         using var login = await host.LoginAsync(remember: true);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         await using var scope = host.Services.CreateAsyncScope();
@@ -95,8 +113,7 @@ public sealed class BrowserAuthTests
     [Fact]
     public async Task AttemptAsync_RepeatedFailures_ThrottlesNormalizedLogin()
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         await using var scope = host.Services.CreateAsyncScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
         var user = await users.FindByEmailAsync(BrowserAuthHost.Email);
@@ -116,23 +133,20 @@ public sealed class BrowserAuthTests
     [InlineData("//external.example", "/profile")]
     public async Task ExampleLogin_ValidForm_RedirectsLocallyAndShowsProfile(string intended, string expected)
     {
-        await using var host = new BrowserAuthHost();
-        await host.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync();
         using var page = await host.SendAsync("/login");
         var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        var token = Assert.Single(html.Split("name=\"__RequestVerificationToken\" value=\"").Skip(1)).Split('"')[0];
-        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        using var login = await host.PostFormAsync("/login", html, new Dictionary<string, string>
         {
             ["email"] = BrowserAuthHost.Email,
             ["password"] = BrowserAuthHost.Password,
-            ["__RequestVerificationToken"] = WebUtility.HtmlDecode(token),
             ["ReturnUrl"] = intended
         });
-        using var login = await host.SendAsync("/login", HttpMethod.Post, csrf: false, content: form);
         Assert.Equal(expected, login.Headers.Location?.OriginalString);
         using var profile = await host.SendAsync("/profile");
-        Assert.Contains(BrowserAuthHost.Email, await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var logout = await host.SendAsync("/logout", HttpMethod.Post);
+        var profileHtml = await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(BrowserAuthHost.Email, profileHtml);
+        using var logout = await host.PostFormAsync("/logout", profileHtml, []);
         Assert.Equal("/", logout.Headers.Location?.OriginalString);
         using var after = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);

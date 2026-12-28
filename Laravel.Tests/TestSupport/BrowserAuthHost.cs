@@ -14,58 +14,96 @@ using Xunit;
 
 namespace Laravel.Tests.TestSupport;
 
-internal sealed class BrowserAuthHost(string? loginPath = "/login") : IAsyncDisposable
+internal sealed class BrowserAuthHost : IAsyncDisposable
 {
     internal const string Email = "ada@example.com";
     internal const string Password = "Sample-password-47!";
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
+    private readonly SqliteConnection _connection;
     private readonly CookieContainer _cookies = new();
-    private Application? _app;
+    private readonly Application _app;
     private static readonly Uri Origin = new("https://localhost");
-    private HttpClient? _client;
-    internal IServiceProvider Services => _app!.NativeApp.Services;
+    private readonly HttpClient _client;
+    internal IServiceProvider Services => _app.NativeApp.Services;
 
-    internal async Task StartAsync()
+    private BrowserAuthHost(Application app, SqliteConnection connection)
     {
-        var builder = Application.Configure([])
-            .WithDatabase<Accounts>(options => options.UseSqlite(_connection))
-            .WithAuth<Account>(options => options.LoginPath = loginPath)
-            .WithRoutes<AccountRoutes>();
-        builder.NativeBuilder.WebHost.UseTestServer();
-        _app = await builder.BuildAsync();
+        _app = app;
+        _connection = connection;
+        _client = app.NativeApp.GetTestClient();
+        _client.BaseAddress = Origin;
+    }
+
+    internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login")
+    {
+        var connection = new SqliteConnection("Data Source=:memory:");
+        Application? app = null;
+        try
+        {
+            var builder = Application.Configure([])
+                .WithDatabase<Accounts>(options => options.UseSqlite(connection))
+                .WithAuth<Account>(options => options.LoginPath = loginPath)
+                .WithRoutes<AccountRoutes>();
+            builder.NativeBuilder.WebHost.UseTestServer();
+            app = await builder.BuildAsync();
+            await connection.OpenAsync(TestContext.Current.CancellationToken);
+            await SeedAsync(app.NativeApp.Services);
+            MapRoutes(app);
+            await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+            return new BrowserAuthHost(app, connection);
+        }
+        catch
+        {
+            await using var failedConnection = connection;
+            await using var failedApp = app;
+            throw;
+        }
+    }
+
+    private static async Task SeedAsync(IServiceProvider services)
+    {
         var token = TestContext.Current.CancellationToken;
-        await _connection.OpenAsync(token);
-        await using var scope = Services.CreateAsyncScope();
+        await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<Accounts>().Database.EnsureCreatedAsync(token);
         var users = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
         Assert.True((await users.CreateAsync(new Account { Email = Email }, Password)).Succeeded);
+    }
 
-        _app.Routes.Get("/csrf", (HttpContext context, IAntiforgery csrf) => csrf.GetAndStoreTokens(context).RequestToken!);
-        _app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
+    private static void MapRoutes(Application app)
+    {
+        app.Routes.Get("/csrf", (HttpContext context, IAntiforgery csrf) => csrf.GetAndStoreTokens(context).RequestToken!);
+        app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
         {
             var result = await auth.AttemptAsync(email, wrong ? "wrong" : Password, remember);
             return result.Succeeded && auth.Check() ? Results.Ok() : Results.Unauthorized();
         }).Guest();
-        _app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
-        _app.Routes.Get("/api", () => "private").RequireAuthorization().DisableCookieRedirect();
-        _app.Routes.Post("/validate", async (Auth<Account> auth) =>
+        app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
+        app.Routes.Get("/api", () => "private").RequireAuthorization().DisableCookieRedirect();
+        app.Routes.Post("/validate", async (Auth<Account> auth) =>
             await auth.ValidateAsync(Email, Password) && auth.Guest() ? Results.NoContent() : Results.BadRequest());
-        _app.Routes.Post("/trusted", async (Auth<Account> auth) =>
+        app.Routes.Post("/trusted", async (Auth<Account> auth) =>
             await auth.LoginUsingIdAsync(1) && auth.Id() == 1 ? Results.NoContent() : Results.BadRequest());
-        _app.Routes.Post("/end", async (Auth<Account> auth) =>
+        app.Routes.Post("/end", async (Auth<Account> auth) =>
         {
             await auth.LogoutAsync();
             return auth.Guest() && await auth.UserAsync() is null ? Results.NoContent() : Results.BadRequest();
         }).RequireAuthorization();
-        await _app.NativeApp.StartAsync(token);
-        _client = _app.NativeApp.GetTestClient();
-        _client.BaseAddress = Origin;
     }
 
     internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email)
         => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post);
 
-    internal async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true, HttpContent? content = null)
+    internal Task<HttpResponseMessage> PostFormAsync(string path, string html, Dictionary<string, string> fields)
+    {
+        const string name = "__RequestVerificationToken";
+        var token = Assert.Single(html.Split($"name=\"{name}\" value=\"").Skip(1)).Split('"')[0];
+        var form = new FormUrlEncodedContent(fields.Append(new KeyValuePair<string, string>(name, WebUtility.HtmlDecode(token))));
+        return SendAsync(path, HttpMethod.Post, csrf: false, form);
+    }
+
+    internal Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true)
+        => SendAsync(path, method, csrf, null);
+
+    private async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method, bool csrf, HttpContent? content)
     {
         var token = TestContext.Current.CancellationToken;
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path) { Content = content };
@@ -79,7 +117,7 @@ internal sealed class BrowserAuthHost(string? loginPath = "/login") : IAsyncDisp
         {
             request.Headers.Add("Cookie", header);
         }
-        var result = await _client!.SendAsync(request, token);
+        var result = await _client.SendAsync(request, token);
         if (result.Headers.TryGetValues("Set-Cookie", out var cookies))
         {
             foreach (var cookie in cookies)
@@ -92,12 +130,9 @@ internal sealed class BrowserAuthHost(string? loginPath = "/login") : IAsyncDisp
 
     public async ValueTask DisposeAsync()
     {
-        _client?.Dispose();
-        if (_app is not null)
-        {
-            await _app.DisposeAsync();
-        }
-        await _connection.DisposeAsync();
+        await using var connection = _connection;
+        await using var app = _app;
+        _client.Dispose();
     }
 
     internal sealed class Accounts(DbContextOptions<Accounts> options) : DbContext(options)

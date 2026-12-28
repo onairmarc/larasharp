@@ -82,6 +82,27 @@ public sealed class UserStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UpdateAsync_DuplicateAfterValidation_AllowsCorrectedRetryOnSameUser()
+    {
+        var token = TestContext.Current.CancellationToken;
+        Assert.True((await _manager.CreateAsync(_user)).Succeeded);
+        var other = new User { Email = "grace@example.com" };
+        Assert.True((await _manager.CreateAsync(other)).Succeeded);
+        var store = _services.GetRequiredService<IUserStore<User>>();
+        _user.Email = other.Email;
+        _user.NormalizedEmail = other.NormalizedEmail;
+
+        var result = await store.UpdateAsync(_user, token);
+
+        Assert.Equal(nameof(IdentityErrorDescriber.DuplicateEmail), Assert.Single(result.Errors).Code);
+        _user.Email = "corrected@example.com";
+        _user.NormalizedEmail = _manager.NormalizeEmail(_user.Email)!;
+        Assert.True((await store.UpdateAsync(_user, token)).Succeeded);
+        _db.ChangeTracker.Clear();
+        Assert.Equal(_user.Id, (await _manager.FindByEmailAsync(_user.Email))?.Id);
+    }
+
+    [Fact]
     public async Task SetEmailAsync_VerifiedUser_ClearsVerificationAndRotatesSecurityStamp()
     {
         var store = Assert.IsAssignableFrom<IUserEmailStore<User>>(_services.GetRequiredService<IUserStore<User>>());

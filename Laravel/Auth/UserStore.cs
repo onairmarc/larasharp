@@ -248,7 +248,12 @@ where TUser : Authenticatable
                                               error.InnerException is SqliteException { SqliteExtendedErrorCode: SqliteConstraintUnique }
                                                   or MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry })
         {
-            db.Entry(user).State = EntityState.Detached;
+            var entry = db.Entry(user);
+            if (entry.State == EntityState.Modified)
+            {
+                user.ConcurrencyStamp = entry.Property(account => account.ConcurrencyStamp).OriginalValue;
+            }
+            entry.State = EntityState.Detached;
 
             if (!await db.Set<TUser>().AnyAsync(other => other.NormalizedEmail == user.NormalizedEmail && other.Id != user.Id, cancellationToken))
             {

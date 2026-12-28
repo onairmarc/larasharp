@@ -24,12 +24,19 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
-    private bool _authRegistered;
+    private AuthRegistration _authRegistration;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
     private int _registeringProviders;
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
+
+    private enum AuthRegistration
+    {
+        Unregistered,
+        Registering,
+        Registered
+    }
 
     public ApplicationBuilder WithMigrations(MigrationRegistry registrations)
     {
@@ -110,14 +117,23 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
     {
         ThrowIfUnavailable();
-        if (_authRegistered)
+        if (_authRegistration != AuthRegistration.Unregistered)
         {
             throw new InvalidOperationException("Browser authentication has already been registered.");
         }
 
         var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
-        BrowserAuthentication.Register<TUser>(NativeBuilder, database, configure);
-        _authRegistered = true;
+        _authRegistration = AuthRegistration.Registering;
+        try
+        {
+            BrowserAuthentication.Register<TUser>(NativeBuilder, database, configure);
+            _authRegistration = AuthRegistration.Registered;
+        }
+        catch
+        {
+            _authRegistration = AuthRegistration.Unregistered;
+            throw;
+        }
 
         return this;
     }
@@ -309,6 +325,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     {
         ThrowIfUnavailable();
 
+        if (_authRegistration == AuthRegistration.Registering)
+        {
+            throw new InvalidOperationException("Cannot build while browser authentication is registering.");
+        }
+
         if (_registeringProviders > 0)
         {
             throw new InvalidOperationException("Cannot build while a provider is registering.");
@@ -363,7 +384,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 await scope.DisposeAsync();
             }
 
-            if (_authRegistered)
+            if (_authRegistration == AuthRegistration.Registered)
             {
                 BrowserAuthentication.Use(app);
             }
