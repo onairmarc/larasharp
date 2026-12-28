@@ -11,9 +11,13 @@ The library provides Laravel-inspired application setup while retaining native A
 | Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
+| Route groups | `Routing/PendingRouteGroup.cs` | Collects prefixes and middleware for callback groups |
+| Service registry | `Foundation/GeneratedServiceRegistryAttribute.cs` | Connects [generated registrations](../Laravel.Generators/README.md) to host setup |
+| Controller marker | `Http/ControllerAttribute.cs` | Selects controllers for scoped registration |
+| Database | `Database/Migrations/` and `Database/Schemas/` | Run registered migrations and build schema operations |
 | Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference  |
 
-## Running and testing
+## Key components
 
 ### Schema expressions
 
@@ -266,6 +270,9 @@ This does not provide typed controller-expression routes, domain-label capture, 
 explicitly registered services, host constraints, endpoint filters, and host middleware. Host constraints do not authorize tenants. Mapping failures dispose the
 host; if disposal also fails, both errors remain visible.
 
-Use the build and test commands in the [root README](../README.md). The library is not a standalone application.
+## Running and testing
+
+Run the [example app](../Laravel.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../README.md#contributing)
+with Docker or a disposable MySQL server. The migration tests create and drop databases.
 
 See [agent guidance](AGENTS.md) for the host boundary and implementation invariants.

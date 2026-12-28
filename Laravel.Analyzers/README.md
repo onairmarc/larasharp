@@ -1,9 +1,17 @@
-# Analyzers
+# Laravel.Analyzers
+
+## Structure
 
 The Laravel package ships this assembly under `analyzers/dotnet/cs`. The repository applies it through `Directory.Build.props` without running registry
 generators in every project.
 
-`LARAVEL003` reports C# LINQ query expressions as errors and asks for method syntax. Generated code is not analyzed. Consumers can opt out by setting
+## LINQ diagnostic
+
+[LinqQuerySyntaxAnalyzer](LinqQuerySyntaxAnalyzer.cs) reports `LARAVEL003` at the first `from` keyword in a LINQ query expression. Use method syntax,
+such as `orders.Where(order => order.IsOpen)`. The analyzer skips generated code. Package consumers can opt out by setting
 `dotnet_diagnostic.LARAVEL003.severity = none` in their own `.editorconfig`.
 
-Tests live in `Laravel.Tests/`. See [agent guidance](AGENTS.md) for maintenance constraints.
+## Running and testing
+
+Run the [root build and tests](../README.md#contributing). See [diagnostic tests](../Laravel.Tests/LinqQuerySyntaxAnalyzerTests.cs) for expected behavior
+and [agent guidance](AGENTS.md) for maintenance constraints.

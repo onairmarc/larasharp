@@ -8,6 +8,7 @@ operation.
 **Rules:**
 
 - Use typed request, response, message, and integration contracts when data crosses a serialization boundary.
+- Preserve the required wire format and validation rules when changing an external contract's C# representation.
 - Use native C# types for in-process work, including module calls; published values must respect [module isolation](./module-isolation.md).
 - Express transfer shapes with typed records or properties rather than loosely keyed maps or constructors that only copy parameters.
 - Keep a constructor when it performs real work such as validation or normalization.

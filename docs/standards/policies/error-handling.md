@@ -10,7 +10,7 @@ An unreported failure can look like success while leaving data or work incomplet
 - Do not return an empty value from an exception handler as false success. Log a safely ignored failure with its reason and return an explicit fallback.
 - Report a failure once at the first useful boundary; avoid duplicate reports in later handlers.
 - Return an explicit result for expected misses or validation outcomes rather than raising and catching exceptions for control flow.
-- Validate external input at its boundary. Background work must propagate failures for retry.
+- Follow [input validation](./input-validation.md) at external boundaries. [Background jobs](./background-jobs.md) must propagate failures for retry.
 - Translate domain failures into appropriate messages or responses at user-facing boundaries without reporting them twice.
 
 **Example:** Return a not-found result for a missing optional route; let an unexpected host failure propagate instead of catching `Exception` and returning

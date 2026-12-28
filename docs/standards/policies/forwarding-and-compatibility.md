@@ -7,7 +7,8 @@ Pass-through aliases add indirection, but removing a published entry point can b
 **Rules:**
 
 - Do not add aliases that forward unchanged inputs and results when the caller can use the existing operation.
-- Migrate controlled callers and tests together when changing internal call shapes; check bindings and argument evaluation before removing the old shape.
+- When changing an internal signature, migrate callers you control and their tests together. Preserve the tests' behavioral assertions.
+- Check registrations, bindings, and argument evaluation before removing an entry point or ignored parameter. An ignored argument can still have side effects.
 - Keep entry points that translate inputs, set meaningful defaults, enforce rules, or protect an owner's boundary.
 - Honor published compatibility promises and independently deployed clients. Confirm support before removing an old signature.
 

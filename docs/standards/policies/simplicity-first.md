@@ -7,7 +7,8 @@ Unneeded interfaces, factories, and flags add indirection and maintenance costs 
 **Rules:**
 
 - Do not add an interface for one implementation unless mocking is an explicit goal.
-- Do not add a configuration flag for a single production behavior or a fallback for an impossible case.
+- Do not add a configuration flag for a single production behavior.
+- Do not add fallbacks, compatibility shims, or default branches for cases that cannot occur.
 - Do not extract an abstraction for one caller. A service method protecting an owned domain boundary is an exception; see
   [module isolation](./module-isolation.md).
 - Delete dead code instead of commenting it out.

@@ -1,6 +1,8 @@
 # Policies
 
-Read the mandatory policies for every change, then open the task-specific policies that apply. See the [glossary](./glossary.md) for project terms.
+Read the mandatory policies for every task, then open the policies that apply to your change. See the [glossary](./glossary.md) for LaraSharp terms.
+
+**BLOCK** stops a plan until the conflict is resolved or explicitly overridden. A policy can forbid overrides. **WARN** requires human review of the conflict.
 
 ## Mandatory policies (always read)
 
@@ -13,12 +15,11 @@ Read the mandatory policies for every change, then open the task-specific polici
 | [Version control](./policies/version-control.md)           | Keep changes reviewable.                              |
 | [Documentation](./policies/documentation.md)               | Keep guidance accurate.                               |
 | [Thread safety](./policies/shared-state-thread-safety.md)  | Every C# change can introduce shared mutable state.   |
-| [Static analysis](./policies/static-analysis.md)           | Run and fix compiler and analyzer checks.             |
-| [Formatter authority](./policies/formatter-authority.md)   | Keep formatting tools under CI authority.             |
-| [Naming and casing](./policies/naming-and-casing.md)       | Keep identifiers consistent.                          |
-| [Strong typing](./policies/strong-typing.md)               | Keep contracts explicit.                              |
-| [Testing](./policies/testing.md)                           | Cover and verify behavior.                            |
-| [Dependency licensing](./policies/dependency-licensing.md) | Protect the project from forbidden licenses.          |
+
+## Task-specific references
+
+Use the [logging contract and diagnostic playbook](./policies/structured-logging.md) for events and the
+[module reach model and published contracts](./policies/module-isolation.md) for calls across domains.
 
 ## Code style and structure
 

@@ -1,4 +1,11 @@
-# Registry generators
+# Laravel.Generators
+
+## Structure
+
+`ServiceRegistryGenerator.cs` and `ModelRegistryGenerator.cs` generate separate registries. Both use `GeneratedTypeEligibility.cs` to check whether emitted
+code can reference a type. `DatabaseTypeNames.cs` names the database contracts. `DuplicateMiddlewareAnalyzer.cs` checks middleware declarations.
+
+## Service registry generator
 
 This incremental generator emits an assembly-level registry for eligible middleware and marked controllers in the consuming compilation. The Laravel package
 ships the generator under `analyzers/dotnet/cs`; it is not a runtime dependency. The example project references it as an analyzer during local builds.
@@ -36,7 +43,12 @@ automatically.
 The registry is a standalone compile-time list of model types. It does not configure Entity Framework, discover models from referenced assemblies, or register
 models with an application.
 
-Run the build and tests from the [root README](../README.md). Generator-driver and host-backed tests live in `Laravel.Tests/`. To check compiler rejection, run
+## Running and testing
+
+Run the [root build and tests](../README.md#contributing). In `Laravel.Tests/`, `ServiceRegistryGeneratorTests.cs` and `ModelRegistryGeneratorTests.cs`
+exercise generated output. `ModelRegistryIntegrationTests.cs` covers runtime use, and `DuplicateMiddlewareAnalyzerTests.cs` checks diagnostics.
+
+To check compiler rejection, run
 `dotnet build Laravel.ExampleApp/Laravel.ExampleApp.csproj -p:GeneratorRejectionFixture=true`. The build must fail with `LARAVEL001` for the generic and
 inaccessible fixtures in `Laravel.Tests/TestSupport/UnsupportedServiceBuildFixture.cs`. Run the build again without the property to verify the normal example
 application.

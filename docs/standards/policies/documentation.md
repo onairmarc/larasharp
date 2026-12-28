@@ -6,8 +6,9 @@ Accurate human and agent guidance makes changes safer and keeps architectural de
 
 **Rules:**
 
-- Update affected documentation in the same change; keep architecture and rationale in documentation rather than code comments.
-- Use module `AGENTS.md` files as routing indexes and module `README.md` files as documentation indexes.
+- Update affected documentation in the same change. Keep architecture and rationale in documentation; see [code comments](./code-comments.md).
+- Use module `AGENTS.md` files as routing indexes and module `README.md` files as documentation indexes. Whenever you change a module, review its documentation
+  index and correct any guidance the change makes inaccurate.
 - Do not create or reorganize module technical-reference layouts without explicit permission; offer concrete layout choices before making that change.
 - Update technical references when public signatures, events, contracts, or workflows change.
 - Give each new module an `AGENTS.md` and `README.md` and link them from the root.

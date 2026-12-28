@@ -4,6 +4,7 @@ Independently owned domain modules expose their data and invariants through thei
 
 Direct access to another module's persistence couples consumers to its schema and bypasses the owner's rules. A service boundary protects both reads and writes.
 Shared framework primitives are not domain data and can be shared without a service wrapper.
+See [the reach model](#the-reach-model) for permitted calls and [when the boundary moves](#when-the-boundary-moves) for contract changes.
 
 **Rules:**
 
@@ -37,12 +38,29 @@ not the owner's persistence implementation. The boundary applies to reads as wel
 | Reimplement another module's invariants                   | No      | The owner must make its own decisions.         |
 | Use shared framework primitives                           | Yes     | They do not expose domain-owned data.          |
 
+### Published contracts
+
+A published contract identifies the operations, events, and values that other modules can rely on. C# `public` visibility alone does not make a helper or
+persistence type part of that contract.
+
+Use native C# values for in-process calls. Return the data the caller needs without exposing a tracked entity or a query that runs against the owner's tables.
+Use [typed transfer objects](./data-transfer-objects.md) at serialization boundaries.
+
+### Writing the service method
+
+Name the operation for the behavior the consumer needs. Resolve the owner's published service through dependency injection. Keep validation, persistence,
+events, and internal job dispatch with the owner. A service method that protects domain data earns its place even with one caller.
+
+For example, billing can call `accounts.GetStatus(accountId)` to read a status and `accounts.Suspend(accountId)` to request a change. The account service
+checks whether suspension is allowed, saves the change, and publishes the event. Billing owns its reaction to that event.
+
 ### Published surface per module
 
-The current shipping library is a single framework project. Record each independently owned domain module's services, events, and contract types when such
-modules are introduced.
+The framework has no independently owned domain modules yet. Separate projects for tooling, analyzers, generators, and examples do not establish domain
+ownership. As domain modules appear, list each owner, published services, events, and contract types here.
 
 ### When the boundary moves
 
-Coordinate with the owner, update the published-surface record and module guidance, and cover the contract with tests. Remove consumers before removing a
-published touchpoint.
+- Coordinate changes with the owner. Update the [published surface](#published-surface-per-module), the owning module's `AGENTS.md`, and contract tests in
+  the same change as the public contract.
+- Migrate all consumers before removing a contract. Check [compatibility commitments](./forwarding-and-compatibility.md) for independently deployed clients.

@@ -8,7 +8,8 @@ A dedicated lock keeps long-running coordination separate from the database tran
 
 - Set an explicit lock time-to-live and wait timeout. Reserve row locks for atomic multi-row writes in a single transaction.
 - Scope keys to the protected entity and follow [cache key naming](./cache-key-naming.md).
-- Do not hold a lock over an unbounded operation. Bound external calls, set the lock lifetime accordingly, and make the operation idempotent.
+- Do not hold a lock over an unbounded operation. Set a timeout for each external call. The lock lifetime must exceed the call timeout and cover the entire
+  bounded critical section, including retries. Keep the operation idempotent.
 - Use a transaction when multiple database writes must succeed or roll back together.
 - Do not stack a row lock and distributed lock on the same critical section.
 - For shared state within a process, follow [thread safety](./shared-state-thread-safety.md) instead.

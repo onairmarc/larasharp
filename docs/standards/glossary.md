@@ -2,7 +2,9 @@
 
 ## Product and components
 
-- **Laravel for C#** — a C# framework that brings familiar Laravel concepts to idiomatic .NET and ASP.NET Core.
+- **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `Laravel`.
+- **[Laravel.Generators](../../Laravel.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
+- **[Laravel.Analyzers](../../Laravel.Analyzers/README.md)** — checks C# style independently of registry generation.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
@@ -35,6 +37,7 @@
 
 - **Contribution gate** — the GitHub PR policy that checks the target branch and, except for exempt changes and trusted authors, an approved linked issue.
 - **Claim marker** — a bot-authored comment prefix that records a PR's issue claim on the PR or issue so GitHub tooling can track and release it.
-- **ADR** — architecture decision record, a durable record of a significant decision and its tradeoffs. See the [decision guide](./decisions/README.md).
-- **xUnit** — the test framework used by `Laravel.Tests`.
+- **ADR** — architecture decision record. LaraSharp keeps decisions in [maintained documentation](./decisions/README.md) and prohibits new ADR files.
+- **Roslyn** — the .NET compiler platform used by the analyzers and source generators.
+- **xUnit** — the test framework used by `Laravel.Tests` and `LaraSharp.Tools.Tests`.
 - **ASP.NET Core** — the .NET framework that owns hosting, routing, and request processing for the library's native application.

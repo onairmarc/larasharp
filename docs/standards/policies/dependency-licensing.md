@@ -9,9 +9,10 @@ License obligations apply to the resolved dependency tree, including development
 - Packages published by Encore Digital Group are exempt; their third-party transitive dependencies are not.
 - Never add third-party GPL, AGPL, SSPL, or unlicensed dependencies, including build, tooling, and test-only dependencies. This ban has no override.
 - LGPL, MPL-2.0, EPL, and CDDL require explicit approval recorded in the pull request.
-- Verify licenses before adding dependencies and record them in the pull request. Recheck major upgrades and license changes.
-- If a forbidden license is discovered, stop work that depends on it until it is replaced with a permissive dependency or independently reimplemented. Do not copy
-  the forbidden code or leave a forbidden dependency in place because it already shipped.
+- Verify licenses before adding dependencies and record them in the pull request. Recheck major upgrades. Treat a license change as a new decision and obtain
+  any required approval before upgrading.
+- Report a forbidden license immediately, even if the dependency already shipped. Stop implementation and commits until you replace the dependency with a
+  permissively licensed alternative or independently reimplement the functionality in this repository. Do not copy the forbidden code.
 - If approval or license information is unavailable, do not add the dependency until it can be resolved.
 - Review NuGet package license metadata and the resolved dependency tree manually; no license-checking CI configuration was found.
 

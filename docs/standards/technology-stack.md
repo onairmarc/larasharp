@@ -1,15 +1,26 @@
 # Technology stack
 
-The project files and `Directory.Packages.props` are authoritative for framework targets and package versions. `Directory.Build.props` defines shared build
-settings; `NuGet.Config` defines package sources.
+Use this page for LaraSharp versions. Update it when the project files or [central package versions](../../Directory.Packages.props) change.
+[Shared build settings](../../Directory.Build.props) apply unless a project overrides them. [NuGet.Config](../../NuGet.Config) defines package sources.
 
 ## Runtime and framework
 
 | Technology   | Constraint                                                     | Role                                       |
 |--------------|----------------------------------------------------------------|--------------------------------------------|
-| .NET         | `net11.0`                                                      | Target framework for the library and tests |
+| .NET SDK     | `11.0.x` in [CI](../../.github/workflows/ci.yml)             | Build the solution |
+| .NET         | `net11.0`                                                      | Library, examples, tooling, and tests |
+| .NET Standard | `netstandard2.0` | Analyzer and generator assemblies |
 | C#           | `latest` for the library; `preview` in shared build properties | Implementation language                    |
 | ASP.NET Core | `Microsoft.AspNetCore.App` framework reference                 | Native hosting and routing                 |
+| Roslyn | `Microsoft.CodeAnalysis.CSharp` `5.9.0` | Compile-time diagnostics and registry generation |
+| EF Core SQLite | `9.0.21` | SQLite operations outside the LaraSharp migration runner |
+| Pomelo.EntityFrameworkCore.MySql | `9.0.0` | Built-in MySQL migration support |
+
+## Integrations and diagnostics
+
+- The [MySQL test fixture](../../Laravel.Tests/TestSupport/MySqlTestServer.cs) uses Docker with `mysql:8.0` unless `LARAVEL_TEST_MYSQL` selects a disposable server.
+- [GitHub tooling](../../tools/LaraSharp.Tools/LaraSharp.Tools.csproj) uses Octokit `14.0.0`, Octokit.GraphQL `0.4.0-beta`, and JsonSchema.Net `8.0.5`.
+- The ASP.NET Core host configures providers and destinations for [structured logging](./policies/structured-logging.md) through `Microsoft.Extensions.Logging`.
 
 ## Quality tooling
 

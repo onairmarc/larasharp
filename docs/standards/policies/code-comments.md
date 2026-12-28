@@ -8,7 +8,7 @@ Names, types, and control flow describe what code does. Architecture and subsyst
 
 - Keep a comment when removing it would cause a reader to make the wrong change, such as a framework quirk or race constraint.
 - Explain why, not what; remove comments that repeat a name or the next statement.
-- Move unique architectural or procedural knowledge to documentation before removing a comment that contains it.
+- Move unique architectural or procedural knowledge to [documentation](./documentation.md) before removing a comment that contains it.
 - Do not add section banners, ticket references, plan references, or captions for test assertions.
 - XML documentation may state a public contract without narrating implementation details.
 

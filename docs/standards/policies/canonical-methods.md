@@ -10,6 +10,7 @@ When entry points duplicate a decision, they can disagree after a change. A sing
 - Let entry points translate inputs and results; keep shared decisions and effects in the owning operation.
 - Keep similar code separate when it answers a different domain question.
 - Preserve necessary replicas and independent fallback mechanisms. The owner defines when fallbacks apply and what outcome callers can rely on.
+- Keep failover independent of the failed component. For example, a standby worker must be able to retry without asking the failed worker for its state.
 
 **Example:** An endpoint and a retry worker both call billing's refund operation with the same request identifier; billing decides the amount and prevents a
 duplicate credit.

@@ -13,8 +13,12 @@ This project provides Laravel-inspired application setup and route definitions o
 - `Foundation/ServiceProvider.cs` — explicit provider registration and boot contract.
 - `Foundation/GeneratedServiceRegistryAttribute.cs` — generated service registry contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
+- `Routing/Router.cs` — native endpoint mapping and group creation.
 - `Routing/PendingRouteGroup.cs` — prefix and middleware configuration for route groups.
 - `Database/Migrations/Migration.cs` and `Database/Schemas/` — EF migration adapter and schema operations.
+
+For [provider ordering](README.md#service-providers), [host disposal](README.md#application-lifecycle), and [migration recovery](README.md#migrations),
+review the corresponding library contract. Run the [root checks](../README.md#contributing) with a disposable MySQL server.
 
 ## Invariants
 

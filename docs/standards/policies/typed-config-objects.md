@@ -2,7 +2,8 @@
 
 Read configuration once when constructing a typed configuration object, and let consumers read its properties.
 
-A property list exposes the configuration contract as data; one-line getter methods that repeatedly query a settings bag obscure it.
+As with [data transfer objects](./data-transfer-objects.md), typed properties show the contract. Configuration objects also read settings during construction
+or binding, so consumers can use the values without repeating lookups.
 
 **Rules:**
 

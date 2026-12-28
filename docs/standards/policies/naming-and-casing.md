@@ -10,7 +10,8 @@ Consistent, descriptive names make code easier to navigate without comments that
 - Use camelCase for parameters and local variables, such as `routeCount`.
 - Use `_camelCase` for private fields, such as `_routeDefinitions`.
 - Name directories for their purpose and match their established C# namespace casing.
-- Avoid unexplained abbreviations and names that describe incidental mechanics rather than intent.
+- Use an abbreviation that a newcomer would need to look up only if the [glossary](../glossary.md) defines it.
+- Name values for their purpose. If a name needs a comment to explain what it holds, rename it.
 
 **Example:** Prefer `retryBudget` to `counter2`.
 

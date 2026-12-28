@@ -7,7 +7,8 @@ Typed configuration makes settings discoverable, testable, and consistent across
 **Rules:**
 
 - Restrict direct environment reads to configuration setup; application logic and tests use typed configuration.
-- Give optional settings sensible defaults. Never default secrets to real values or log them.
+- Give optional settings sensible defaults. When a required setting is missing, fail with an error that names the setting.
+- Never default secrets to real values or log them. See [structured logging](./structured-logging.md).
 - Expose settings as typed properties rather than repeated string-keyed lookups; see [typed config objects](./typed-config-objects.md).
 - Use the ASP.NET Core host's configuration and dependency injection boundaries rather than inventing a global settings bag.
 

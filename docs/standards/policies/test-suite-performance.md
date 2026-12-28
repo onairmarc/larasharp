@@ -6,7 +6,9 @@ Unnecessary host startup and duplicate fixtures multiply test time across every 
 
 **Rules:**
 
-- Use plain xUnit tests for pure logic; start an ASP.NET Core test host only when the behavior needs it.
+- Keep pure logic tests in plain xUnit classes outside expensive fixtures. Start an ASP.NET Core test host only when the behavior needs it.
+- For MySQL integration tests, reuse `IClassFixture<MySqlTestServer>` for server setup. Call `MySqlTestDatabase.RunAsync(server, ...)` to create an isolated
+  database for the callback and drop it afterward. See [test helper classes](./test-helper-classes.md).
 - Reuse existing shared setup and fakes rather than adding duplicate ones.
 - Keep each test discoverable by the `Laravel.Tests` project.
 - Consolidate near-identical host-backed cases into a theory when every assertion and scenario remains visible; see [xUnit theories](./xunit-theories.md).

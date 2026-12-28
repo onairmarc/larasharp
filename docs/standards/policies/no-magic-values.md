@@ -11,6 +11,6 @@ Names explain intent and keep a change to a value from requiring scattered edits
 - Name meaningful numeric values such as timeouts and retry limits unless a named policy property already states their purpose and unit.
 - Search existing types and constants before adding another definition. Place shared definitions with their owning component and use PascalCase for C# constants.
 
-**Example:** Compare a value with `RouteStatus.Active`, not an unexplained string literal.
+**Example:** For an HTTP status code, use `response.StatusCode == HttpStatusCode.NotFound` so readers know what the numeric code `404` means.
 
 > Severity for plan review: **WARN**.

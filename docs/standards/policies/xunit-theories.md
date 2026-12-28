@@ -6,14 +6,17 @@ A theory keeps shared setup and assertions together while showing each scenario 
 
 **Rules:**
 
-- Prefer `[Theory]` when cases share setup, invocation, cleanup, and assertion shape. A one-row theory is valid for a naturally data-driven contract.
-- Use `[InlineData]` for attribute-supported values and `MemberData` for complex values.
+- Prefer `[Theory]` when cases share setup, invocation, cleanup, and assertion shape. A one-row theory is valid for a naturally data-driven contract when you can
+  add another row without changing the test body.
+- Use `[InlineData]` for attribute-supported values and `[MemberData]` for complex values or generated rows.
 - Preserve each converted fact as a separately visible data row.
-- Keep `[Fact]` when fixture state, asynchronous sequencing, cancellation, lifetime, platform, or asserted behavior differs.
+- Keep `[Fact]` or the existing specialized test attribute when fixture state, asynchronous sequencing, cancellation, test collection, timeout, resource lifetime,
+  platform requirements, or asserted behavior differs.
 - Keep existing shared builders and fixtures; do not add a helper solely to package theory data.
 - Tests live in `Laravel.Tests/` and run with `dotnet test Laravel.Tests/Laravel.Tests.csproj`. See [technology stack](../technology-stack.md) for the xUnit
   version.
 
-**Example:** Use `[InlineData("/", true)]` and `[InlineData("", false)]` on the same theory when each row exercises the same path-validation contract.
+**Example:** In `Laravel.Tests/Routing/MvcRouteTests.cs`, `Router_ReplacementToken_UsesNativePatternValidation` uses `[InlineData("/[controller]")]` and
+`[InlineData("/[action]")]`. Each row runs the same `Assert.NotNull` checks for route registration and naming.
 
 > Severity for plan review: **BLOCK**.

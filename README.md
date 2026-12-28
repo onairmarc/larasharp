@@ -22,7 +22,8 @@ This is an independent, early-stage project, not officially endorsed by Laravel.
 
 ## Getting started
 
-Install the .NET 11 SDK, including the ASP.NET Core shared framework. The pinned packages must be available from the configured NuGet sources. Application and
+Install the [.NET SDK listed in the technology stack](docs/standards/technology-stack.md), including the ASP.NET Core shared framework.
+The pinned packages must be available from the configured NuGet sources. Application and
 package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic provider discovery is not
 implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
 
@@ -91,27 +92,39 @@ ASP.NET Core owns route matching, binding, authorization, and request processing
 `await using var app = await builder.BuildAsync();`. The native run loop disposes the host once entered, including on startup failure. If URL setup throws
 synchronously before the run loop starts, the caller must dispose the wrapper with `await app.DisposeAsync()`.
 
-## Documentation
+## Architecture
+
+The `Laravel` package combines a runtime library with two Roslyn extensions. The host chooses logging providers through `Microsoft.Extensions.Logging`.
 
 - [Framework library](Laravel/README.md): application setup, routes, middleware, model registries, and migrations.
 - [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
 - [Example package](Laravel.ExamplePackage/README.md): a provider that registers package services and routes.
-- [Source generator](Laravel.Generators/README.md): generated service registrations.
+- [Source generators](Laravel.Generators/README.md): service and model registries and duplicate middleware diagnostics.
 - [Analyzers](Laravel.Analyzers/README.md): compile-time style diagnostics.
 - [GitHub tooling](tools/LaraSharp.Tools/README.md): isolated CI issue triage.
+
+## Further documentation
+
+- [Agent guidance](AGENTS.md) and [coding standards](docs/standards/policies.md): commands and policies for contributors.
+- [Structured logging](docs/standards/policies/structured-logging.md): writing and investigating events.
+- [Module isolation](docs/standards/policies/module-isolation.md): service ownership and published contracts.
+- [Planning lifecycle](docs/_planning/README.md) and [decision guide](docs/standards/decisions/README.md): where to document design choices.
 - [Technology stack](docs/standards/technology-stack.md): framework targets and tooling.
 - [Glossary](docs/standards/glossary.md): project terminology.
 
 ## Contributing
 
-Thank you for considering a contribution. Read the [agent guidance](AGENTS.md) and [coding policies](docs/standards/policies.md) for project conventions. The
-MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
+Branch from `main` and submit a pull request. The build runs the compiler and [static analysis](docs/standards/policies/static-analysis.md).
+CI owns [formatting](docs/standards/policies/formatter-authority.md). Never run `dotnet format Laravel.sln` locally, even in check mode.
+
+The MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
 build and test:
 
 ```sh
 dotnet restore Laravel.sln
 dotnet build Laravel.sln --no-restore
 dotnet test Laravel.Tests/Laravel.Tests.csproj
+dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
 ```
 
 The container remains available for later runs. To use another server instead, set `LARAVEL_TEST_MYSQL` to its connection string before running the tests. Tests
