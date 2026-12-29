@@ -7,6 +7,18 @@ namespace Laravel.Tests;
 
 public sealed class ExampleAppAuthTests
 {
+    [Fact]
+    public async Task ExampleLogin_NonFormPostWithValidCsrfToken_RejectsRequestAndLeavesGuestSignedOut()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+
+        using var login = await host.SendAsync("/login", HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
+
+        using var account = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.Unauthorized, account.StatusCode);
+    }
+
     [Theory]
     [InlineData("/private?tab=1", "/private?tab=1")]
     [InlineData("//external.example", "/profile")]

@@ -11,7 +11,7 @@ public sealed class AccountRoutes : IRouteDefinition
     public void Map(Router routes)
     {
         routes.Get("/login", ShowLoginForm).Guest();
-        routes.Post("/login", LoginAsync).Guest();
+        routes.Post("/login", LoginAsync).Guest().AddEndpointFilter(RequireForm);
         routes.Get("/profile", ProfileAsync).RequireAuthorization();
         routes.Post("/logout", LogoutAsync).RequireAuthorization();
     }
@@ -23,13 +23,13 @@ public sealed class AccountRoutes : IRouteDefinition
         return Results.Content(html, "text/html", statusCode: StatusCodes.Status200OK);
     }
 
+    private static ValueTask<object?> RequireForm(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+        => context.HttpContext.Request.HasFormContentType
+            ? next(context)
+            : ValueTask.FromResult<object?>(Results.BadRequest());
+
     private static async Task<IResult> LoginAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
     {
-        if (!context.Request.HasFormContentType)
-        {
-            return Results.BadRequest();
-        }
-
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var email = form["email"].ToString().Trim();
         var password = form["password"].ToString();
