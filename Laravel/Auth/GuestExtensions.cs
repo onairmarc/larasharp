@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Laravel.Auth;
 
-internal sealed record GuestRedirect(string Path);
+internal sealed record GuestRedirect(string Path, Func<bool> IsGuest);
 
 public static class GuestExtensions
 {
@@ -16,13 +16,10 @@ public static class GuestExtensions
             var next = endpoint.RequestDelegate!;
             endpoint.RequestDelegate = context =>
             {
-                if (context.User.Identity?.IsAuthenticated != true)
-                {
-                    return next(context);
-                }
-
                 var redirect = context.RequestServices.GetRequiredService<GuestRedirect>();
-                return Results.LocalRedirect(redirect.Path).ExecuteAsync(context);
+                return redirect.IsGuest()
+                    ? next(context)
+                    : Results.LocalRedirect(redirect.Path).ExecuteAsync(context);
             };
         });
         return builder;

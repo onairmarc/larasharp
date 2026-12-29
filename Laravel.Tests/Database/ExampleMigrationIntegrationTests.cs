@@ -4,7 +4,6 @@ using Laravel.Database.Schemas;
 using Laravel.Database.Migrations;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
-using Laravel.ExampleApp.Generated;
 using Laravel.ExampleApp.Models;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
@@ -119,11 +118,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
-                    models =>
-                    {
-                        models.AddRegistry<Models>();
-                        models.AddRegistry<ExamplePackage.Generated.Models>();
-                    })
+                    ExampleDbContext.ConfigureModels)
                 .WithAuth()
                 .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
                 .WithProvider<ExamplePackageServiceProvider>()
@@ -269,6 +264,25 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
 
 public class ExampleSqliteMigrationIntegrationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_DesignTimeScopeFails_DisposesHostLastAndOnlyOnce(bool asynchronous)
+    {
+        var calls = new List<string>();
+        var error = new InvalidOperationException("Scope disposal failed.");
+        var scope = new TrackingAsyncDisposable(error, () => calls.Add("scope"));
+        var host = new TrackingAsyncDisposable(onDispose: () => calls.Add("host"));
+        var context = new ExampleDbContext(new DbContextOptionsBuilder<ExampleDbContext>().UseSqlite("Data Source=:memory:").Options, scope, host);
+
+        var failure = asynchronous
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.DisposeAsync().AsTask())
+            : Assert.Throws<InvalidOperationException>(context.Dispose);
+        Assert.Same(error, failure);
+        await context.DisposeAsync();
+        Assert.Equal(["scope", "host"], calls);
+    }
+
     [Fact]
     public async Task MissingTargetTable_ThrowsAndDoesNotRecordMigration()
     {
@@ -311,25 +325,15 @@ public class ExampleSqliteMigrationIntegrationTests
     {
         await using var app = await Application.Configure([])
             .WithDatabase<ExampleDbContext>(
-                models: models =>
-                {
-                    models.AddRegistry<Models>();
-                    models.AddRegistry<ExamplePackage.Generated.Models>();
-                },
+                models: ExampleDbContext.ConfigureModels,
                 defaultConnectionString: "Data Source=example.db")
             .WithAuth()
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);
-        await using var configuredApp = await Application.Configure([])
-            .WithDatabase<ExampleDbContext>(models: ExampleDbContext.ConfigureModels, defaultConnectionString: "Data Source=example.db")
-            .WithAuth()
-            .BuildAsync();
-        await using var configuredScope = configuredApp.NativeApp.Services.CreateAsyncScope();
-        var configured = configuredScope.ServiceProvider.GetRequiredService<ExampleDbContext>();
 
-        foreach (var context in new[] { runtime, designTime, configured })
+        foreach (var context in new[] { runtime, designTime })
         {
             Assert.NotNull(context.Model.FindEntityType(typeof(Widget)));
             Assert.NotNull(context.Model.FindEntityType(typeof(User)));
@@ -342,8 +346,6 @@ public class ExampleSqliteMigrationIntegrationTests
 
         Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
             designTime.Model.GetEntityTypes().Select(type => type.Name).Order());
-        Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
-            configured.Model.GetEntityTypes().Select(type => type.Name).Order());
     }
 
     [Fact]

@@ -1,9 +1,12 @@
 using Laravel.Auth;
 using Laravel.Auth.Database.Migrations;
 using Laravel.Database.Migrations;
+using Laravel.Database.Models;
 using Laravel.Tests.TestSupport;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -11,6 +14,22 @@ namespace Laravel.Tests.Auth;
 
 public sealed class AuthRegistrationTests
 {
+    [Fact]
+    public async Task WithAuth_UserAlreadyInRegistry_PreservesBothModelsAtRuntimeAndDesignTime()
+    {
+        await using var app = await Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"),
+                models => models.AddRegistry<MemberRegistry>())
+            .WithAuth<Member>()
+            .BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        foreach (var model in new[] { db.Model, db.GetService<IDesignTimeModel>().Model })
+        {
+            Assert.Equivalent(new[] { typeof(Member), typeof(Team) }, model.GetEntityTypes().Select(entity => entity.ClrType), strict: true);
+        }
+    }
+
     [Fact]
     public async Task WithAuth_SharedContextType_IsolatesDefaultCustomAndUnauthenticatedModels()
     {
@@ -59,6 +78,16 @@ public sealed class AuthRegistrationTests
         Assert.Same(existing, Assert.Single(scope.ServiceProvider.GetRequiredService<MigrationRegistry>()));
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Model.FindEntityType(typeof(User)));
         Assert.Single(scope.ServiceProvider.GetServices<Auth<User>>());
+    }
+
+    private sealed class MemberRegistry : IGeneratedModelRegistry
+    {
+        public static IReadOnlyList<Type> Models => [typeof(Member), typeof(Team)];
+    }
+
+    private sealed class Team : Model
+    {
+        public long Id { get; set; }
     }
 
     private sealed class Member : Authenticatable

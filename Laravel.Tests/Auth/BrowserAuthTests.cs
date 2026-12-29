@@ -1,6 +1,8 @@
 using System.Net;
+using System.Security.Claims;
 using Laravel.Auth;
 using Laravel.Tests.TestSupport;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -9,6 +11,38 @@ namespace Laravel.Tests.Auth;
 
 public sealed class BrowserAuthTests
 {
+    [Theory]
+    [InlineData(false, HttpStatusCode.OK)]
+    [InlineData(true, HttpStatusCode.Redirect)]
+    public async Task Guest_MultipleIdentities_FollowsApplicationSignIn(bool signedIn, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithProvider<ExtraIdentityProvider>());
+        if (signedIn)
+        {
+            using var login = await host.LoginAsync();
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            using var profile = await host.SendAsync("/private");
+            Assert.Equal($"1:{BrowserAuthHost.Email}", await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        }
+
+        using var guest = await host.SendAsync("/guest");
+        Assert.Equal(expected, guest.StatusCode);
+    }
+
+    public sealed class ExtraIdentityProvider : Laravel.Foundation.ServiceProvider
+    {
+        public override void Boot(Application app)
+        {
+            app.NativeApp.UseWhen(context => context.Request.Path.Value is "/guest" or "/private", branch => branch.Use((context, next) =>
+            {
+                var extra = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "42")],
+                    context.User.Identity?.IsAuthenticated == true ? null : "Other");
+                context.User = new ClaimsPrincipal([extra, .. context.User.Identities]);
+                return next(context);
+            }));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

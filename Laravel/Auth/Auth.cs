@@ -17,22 +17,38 @@ public sealed class Auth<TUser> where TUser : Authenticatable
 
     private UserManager<TUser> Users
         => _signIn.UserManager;
-    private ClaimsPrincipal Principal
-        => _signIn.Context.User;
+    private ClaimsPrincipal? ApplicationPrincipal
+    {
+        get
+        {
+            if (!Check())
+            {
+                return null;
+            }
+
+            var principal = _signIn.Context.User;
+            if (!principal.Identities.Skip(1).Any())
+            {
+                return principal;
+            }
+
+            return new ClaimsPrincipal(principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme));
+        }
+    }
 
     public bool Check()
-        => _signIn.IsSignedIn(Principal);
+        => _signIn.IsSignedIn(_signIn.Context.User);
     public bool Guest()
         => !Check();
 
     public long? Id()
-        => Check() && long.TryParse(Users.GetUserId(Principal), CultureInfo.InvariantCulture, out var id)
+        => ApplicationPrincipal is { } principal && long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id)
             ? id
             : null;
 
     public Task<TUser?> UserAsync()
-        => Check()
-            ? Users.GetUserAsync(Principal)
+        => ApplicationPrincipal is { } principal
+            ? Users.GetUserAsync(principal)
             : Task.FromResult<TUser?>(null);
 
     public async Task<SignInResult> AttemptAsync(string email, string password, bool remember = false)

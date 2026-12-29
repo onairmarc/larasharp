@@ -13,9 +13,8 @@ internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IRe
 {
     public IReadOnlyList<Type> Registries { get; } = registries;
     public Type? AdditionalModel { get; } = additionalModel;
-    public IReadOnlyList<Type> Models { get; } = additionalModel is null || models.Contains(additionalModel)
-        ? models
-        : [.. models, additionalModel];
+    public IEnumerable<Type> Models
+        => AdditionalModel is null || models.Contains(AdditionalModel) ? models : models.Append(AdditionalModel);
     private Type FactoryType { get; } = factoryType;
 
     public DbContextOptionsExtensionInfo Info

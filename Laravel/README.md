@@ -41,7 +41,8 @@ Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../
 With no `LoginPath`, a challenge returns 401. A configured login path receives
 the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect` after login. Add `.RequireAuthorization()`
 to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access denied returns 403.
-Use `.Guest()` from `Laravel.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`).
+Use `.Guest()` from `Laravel.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups
+use the application identity even when another authentication scheme adds an identity to the request.
 
 Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
 returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts

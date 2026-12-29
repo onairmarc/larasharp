@@ -25,7 +25,7 @@ public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<Exampl
             {
                 var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<ExampleDbContext>>();
 
-                return new ExampleDbContext(options) { DesignTimeHost = app, DesignTimeScope = scope };
+                return new ExampleDbContext(options, scope, app);
             }
             catch
             {

@@ -40,7 +40,7 @@ internal sealed class AuthServiceProvider<TUser>(
 
         var services = builder.NativeBuilder.Services;
 
-        services.AddSingleton(new GuestRedirect(destination));
+        services.AddScoped(provider => new GuestRedirect(destination, provider.GetRequiredService<Auth<TUser>>().Guest));
         services.AddSingleton<LoginThrottle>();
         services.AddScoped(provider => new Auth<TUser>(provider.GetRequiredService<SignInManager<TUser>>(),
             provider.GetRequiredService<LoginThrottle>()));
