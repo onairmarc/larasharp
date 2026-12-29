@@ -1,7 +1,8 @@
+using Laravel.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Database.Seeders;
 
 internal sealed class DevelopmentUserOptions
 {

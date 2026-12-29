@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Laravel.Auth;
+using Laravel.Auth.Providers;
 using Laravel.Database.Internal;
 using Laravel.Database.Migrations;
 using Laravel.Database.Models;
@@ -24,19 +25,13 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
-    private AuthRegistration _authRegistration;
+    private (ServiceProvider Provider, Type UserType)? _auth;
+    private bool _configuringAuth;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
     private int _registeringProviders;
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
-
-    private enum AuthRegistration
-    {
-        Unregistered,
-        Registering,
-        Registered
-    }
 
     public ApplicationBuilder WithMigrations(MigrationRegistry registrations)
     {
@@ -104,7 +99,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             }
 
             options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new ModelRegistryExtension(registries, modelList, factoryType));
+            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(
+                new ModelRegistryExtension(registries, modelList, factoryType, _auth?.UserType));
         });
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
@@ -114,25 +110,28 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         return this;
     }
 
+    public ApplicationBuilder WithAuth(Action<BrowserAuthOptions>? configure = null)
+        => WithAuth<User>(configure);
+
     public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
     {
         ThrowIfUnavailable();
-        if (_authRegistration != AuthRegistration.Unregistered)
+        if (_configuringAuth || _auth is not null)
         {
             throw new InvalidOperationException("Browser authentication has already been registered.");
         }
 
         var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
-        _authRegistration = AuthRegistration.Registering;
+        var provider = new AuthServiceProvider<TUser>(database, configure);
+        _configuringAuth = true;
         try
         {
-            BrowserAuthentication.Register<TUser>(NativeBuilder, database, configure);
-            _authRegistration = AuthRegistration.Registered;
+            provider.Register(this);
+            _auth = (provider, typeof(TUser));
         }
-        catch
+        finally
         {
-            _authRegistration = AuthRegistration.Unregistered;
-            throw;
+            _configuringAuth = false;
         }
 
         return this;
@@ -325,7 +324,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     {
         ThrowIfUnavailable();
 
-        if (_authRegistration == AuthRegistration.Registering)
+        if (_configuringAuth)
         {
             throw new InvalidOperationException("Cannot build while browser authentication is registering.");
         }
@@ -384,10 +383,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 await scope.DisposeAsync();
             }
 
-            if (_authRegistration == AuthRegistration.Registered)
-            {
-                BrowserAuthentication.Use(app);
-            }
+            _auth?.Provider.Boot(application);
 
             foreach (var provider in _providers.OfType<ServiceProvider>())
             {

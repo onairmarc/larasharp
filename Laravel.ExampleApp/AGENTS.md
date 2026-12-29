@@ -2,5 +2,8 @@
 
 Read the [root agent guidance](../AGENTS.md) first.
 
-Keep this runnable application aligned with the framework's current public APIs. Use it to show how an application is written, not to simulate features the
-framework doesn't provide. See [README.md](README.md) for how to run it.
+Use this runnable app to verify how application developers build and configure an app with the framework's public APIs. Never define framework types here or
+simulate missing features. See [README.md](README.md) for how to run it.
+
+Place app code under `Models/`, `Database/Migrations/`, `Database/Seeders/`, `Routes/`, `Providers/`, `Http/Controllers/`, or `Http/Middleware/` as appropriate.
+Mirror the path under `Laravel.ExampleApp`, such as `Laravel.ExampleApp.Database.Seeders`.

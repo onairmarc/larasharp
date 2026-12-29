@@ -4,6 +4,8 @@ Read the [root agent guidance](../AGENTS.md) before changing this module.
 
 ## Role and key files
 
+Implement source generators and their compile-time diagnostics here.
+
 - `ServiceRegistryGenerator.cs` emits scoped defaults for middleware and marked controllers.
 - `ModelRegistryGenerator.cs` emits model lists. `DatabaseTypeNames.cs` names the model and registry contracts.
 - `GeneratedTypeEligibility.cs` checks candidates and their containing types for generic parameters and accessibility.

@@ -1,21 +1,20 @@
 using Laravel.Database.Migrations;
-using Laravel.ExampleApp;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
+using Laravel.ExampleApp.Database.Seeders;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
-using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Providers;
 
 var builder = Laravel.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         models: ExampleDbContext.ConfigureModels,
         defaultConnectionString: "Data Source=example.db")
-    .WithAuth<User>(options => options.LoginPath = "/login")
+    .WithAuth(options => options.LoginPath = "/login")
     .WithMigrations(new MigrationRegistry([
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration,
-        CreateUsers.Registration
+        LinkPackageNotes.Registration
     ]))
     .MigrateOnStartup()
     .WithProvider<ExamplePackageServiceProvider>()

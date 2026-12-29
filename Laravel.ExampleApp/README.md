@@ -40,7 +40,10 @@ migrations, which require MySQL configuration.
 
 ### Sign in locally
 
-`WithAuth<User>` uses the example database. The `CreateUsers` migration creates the `users` table and a unique index on `normalized_email`.
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuth()` to include `Laravel.Auth.User` in the EF model. The framework adds
+`202612280001_create_users` to the migration registry. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs.
+See [browser authentication](../Laravel/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
+
 The app has no default account. To create one, add this top-level section to `appsettings.Development.json` and replace both placeholders:
 
 ```json
@@ -70,18 +73,18 @@ migrations during startup. Alternatively, use a separate explicit operation with
 using Laravel.Database.Migrations;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
-using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Providers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 var builder = Laravel.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
+    .WithAuth()
     .WithMigrations(new MigrationRegistry([
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration,
-        CreateUsers.Registration
+        LinkPackageNotes.Registration
     ]))
     .WithProvider<ExamplePackageServiceProvider>();
 await using var app = await builder.BuildAsync();
@@ -92,7 +95,7 @@ var applied = await runner.MigrateAsync(cancellationToken);
 var reversed = await runner.RollbackAsync(cancellationToken);
 ```
 
-The app and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
+The app, auth, and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
 reverses the latest batch in recorded order. MySQL DDL can commit partially. After a failure, inspect the schema and LaraSharp history before recovery or retry.
 Native EF migrations and SQLite behavior remain separate; see the [library guide](../Laravel/README.md#migrations).
 The example app and its EF design-time factory use the same framework database configuration and model selections. An explicit database callback overrides

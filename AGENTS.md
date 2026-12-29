@@ -1,7 +1,16 @@
 # Agent guidance
 
-LaraSharp brings Laravel concepts to idiomatic C#. Preserve native ASP.NET Core hosting and routing. The `Laravel` package ships the runtime library and
-two compiler extensions.
+LaraSharp brings Laravel concepts to idiomatic C#. Preserve native ASP.NET Core hosting and routing.
+
+Keep nearly all implementation in the three projects shipped in the `Laravel` package: `Laravel` (framework), `Laravel.Analyzers` (style diagnostics), and
+`Laravel.Generators` (source generation and related diagnostics). Use `Laravel.ExampleApp` to verify the application developer experience and
+`Laravel.ExamplePackage` to verify the package author experience. Never define framework types in either example.
+
+Follow Laravel's directory conventions for each file's role. Use PascalCase for C# filenames and directories. Match each namespace to the project's root
+namespace plus the directory path, as in `Http/Controllers/UsersController.cs` → `Laravel.ExampleApp.Http.Controllers`.
+
+Name APIs by intent: `With*` configures a framework capability on `ApplicationBuilder`, `Add*` registers an individual service or resource, and `Use*`
+configures middleware or request pipeline behavior. Follow native conventions when calling ASP.NET Core or EF Core APIs.
 
 Before working with a plan, read the [planning lifecycle](docs/_planning/README.md). For every task, read the mandatory policies in the
 [policy index](docs/standards/policies.md), then the policies relevant to the change.

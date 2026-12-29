@@ -9,10 +9,13 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Laravel.Database.Internal;
 
-internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType) : IDbContextOptionsExtension
+internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType, Type? additionalModel) : IDbContextOptionsExtension
 {
     public IReadOnlyList<Type> Registries { get; } = registries;
-    public IReadOnlyList<Type> Models { get; } = models;
+    public Type? AdditionalModel { get; } = additionalModel;
+    public IReadOnlyList<Type> Models { get; } = additionalModel is null || models.Contains(additionalModel)
+        ? models
+        : [.. models, additionalModel];
     private Type FactoryType { get; } = factoryType;
 
     public DbContextOptionsExtensionInfo Info
@@ -107,7 +110,7 @@ internal sealed class ModelRegistryCacheKeyFactory(RegistryInnerCacheKeyFactory 
         var extension = context.GetService<IDbContextOptions>().FindExtension<ModelRegistryExtension>();
         var identity = string.Join("|", (extension?.Registries ?? []).Select(type => type.AssemblyQualifiedName));
 
-        return (inner.Factory.Create(context, designTime), identity);
+        return (inner.Factory.Create(context, designTime), identity, extension?.AdditionalModel);
     }
 
     public object Create(DbContext context)

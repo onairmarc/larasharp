@@ -22,18 +22,23 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ### Browser authentication
 
-Define an application user that extends `Laravel.Auth.Authenticatable`. Include it in the EF model through a `DbSet<User>` or a generated model registry.
-The default mapping uses `users`, a generated `long` ID, and a unique normalized email as the login name. Register a migration explicitly. See the
-[example migration](../Laravel.ExampleApp/Database/Migrations/04_CreateUsers.cs) and [example routes](../Laravel.ExampleApp/Routes/AccountRoutes.cs).
+Use `WithAuth()` for `Laravel.Auth.User`. For a custom account, derive your user type from `Laravel.Auth.Authenticatable` and call `WithAuth<TUser>()`.
+Both overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry.
+Use the same user type at design time, at runtime, and in `Auth<TUser>`.
+
+The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
+application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
+`options.RegisterMigrations = false` in `WithAuth` to skip only auth migration registration. The EF model and other migrations stay registered.
 
 ```csharp
 var builder = Laravel.Application.Configure(args)
     .WithDatabase<AppDbContext>()
-    .WithAuth<User>(options => options.LoginPath = "/login")
+    .WithAuth(options => options.LoginPath = "/login")
     .WithRoutes<WebRoutes>();
 ```
 
-Call `WithAuth` once after `WithDatabase`. The application owns the routes. With no `LoginPath`, a challenge returns 401. A configured login path receives
+Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../Laravel.ExampleApp/Routes/AccountRoutes.cs).
+With no `LoginPath`, a challenge returns 401. A configured login path receives
 the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect` after login. Add `.RequireAuthorization()`
 to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access denied returns 403.
 Use `.Guest()` from `Laravel.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`).
@@ -49,7 +54,7 @@ to revoke all existing cookies for a user. Every authenticated request checks th
 Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime` and
 `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
-`WithAuth` installs authentication, authorization, and antiforgery middleware before providers boot. Include a token from `IAntiforgery.GetAndStoreTokens`
+`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from `IAntiforgery.GetAndStoreTokens`
 in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require antiforgery validation for methods
 other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely on browser credentials.
 The `/api` prefix doesn't change these rules.
@@ -65,7 +70,7 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications and selected packages contribute their own `MigrationRegistry` with `WithMigrations`. The host merges them into one validated registry.
+Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one validated registry.
 Keep each migration's name and factory in its migration class.
 Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
 Use `Schema.NativeBuilder` for native EF operations.
@@ -89,6 +94,7 @@ failure stops the build and disposes the host. Without this option, host build d
 using Laravel.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
+builder.WithAuth();
 builder.WithMigrations(new MigrationRegistry([CreateWidgets.Registration]));
 builder.WithProvider<MyPackageProvider>();
 
@@ -212,7 +218,8 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections and design-time models. Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback;
+caching distinguishes registry selections, the user type selected by `WithAuth`, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
+in the `WithDatabase` options callback;
 their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
 in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets and snapshots remain separate from the runner.
 

@@ -4,13 +4,18 @@ Read the [root agent guidance](../AGENTS.md) first.
 
 ## Role
 
-This project provides Laravel-inspired application setup and route definitions on native ASP.NET Core.
+Define framework types and implement runtime behavior here, including the public APIs that applications and packages use.
+Group types by Laravel component, such as `Auth/` (`Laravel.Auth`), `Routing/` (`Laravel.Routing`), and `Database/Migrations/` (`Laravel.Database.Migrations`).
+
+Use `With*` for builder capabilities (`WithDatabase`, `WithAuth`), `Add*` for individual registrations (`AddScoped`, `AddRegistry`), and `Use*` for
+pipeline behavior (`UseAuthentication`). When a capability has a default type, let the non-generic overload call the generic implementation.
 
 ## Key files
 
 - `Laravel.csproj` — framework target and ASP.NET Core framework reference.
 - `Application.cs` and `Foundation/ApplicationBuilder.cs` — native host wrapper, route registration, and host construction.
 - `Foundation/ServiceProvider.cs` — explicit provider registration and boot contract.
+- `Auth/Providers/AuthServiceProvider.cs` — browser authentication services, migration registration, and middleware.
 - `Foundation/GeneratedServiceRegistryAttribute.cs` — generated service registry contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
 - `Routing/Router.cs` — native endpoint mapping and group creation.
@@ -24,6 +29,8 @@ review the corresponding library contract. Run the [root checks](../README.md#co
 
 - Route definitions are registered as singletons and mapped in registration order during `BuildAsync()`.
 - Explicit providers register immediately and boot in selection order before route mapping; automatic discovery is not implemented.
+- `WithAuth()` and `WithAuth<TUser>()` select the EF user model and boot authentication before application providers. Keep shipped migrations in
+  `Auth/Database/Migrations/` immutable. Add a new migration for each schema change and register it in the auth provider.
 - Registering the same route-definition type twice fails.
 - `BuildAsync()` returns a `Laravel.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
 - A boot or mapping failure awaits host disposal; disposal failure is preserved with the operation failure.

@@ -1,3 +1,5 @@
+using Laravel.Auth.Database.Migrations;
+using Laravel.Database.Migrations;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -8,14 +10,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
-namespace Laravel.Auth;
+namespace Laravel.Auth.Providers;
 
-internal static class BrowserAuthentication
+internal sealed class AuthServiceProvider<TUser>(
+    Func<IServiceProvider, DbContext> database,
+    Action<BrowserAuthOptions>? configure) : Foundation.ServiceProvider where TUser : Authenticatable
 {
-    internal static void Register<TUser>(
-        WebApplicationBuilder builder,
-        Func<IServiceProvider, DbContext> database,
-        Action<BrowserAuthOptions>? configure) where TUser : Authenticatable
+    public override void Register(Foundation.ApplicationBuilder builder)
     {
         var options = new BrowserAuthOptions();
         configure?.Invoke(options);
@@ -32,7 +33,12 @@ internal static class BrowserAuthentication
             throw new ArgumentOutOfRangeException(nameof(configure), "Use positive lifetimes and at most 400 days for remember me.");
         }
 
-        var services = builder.Services;
+        if (options.RegisterMigrations)
+        {
+            builder.WithMigrations(new MigrationRegistry([CreateUsers.Registration]));
+        }
+
+        var services = builder.NativeBuilder.Services;
 
         services.AddSingleton(new GuestRedirect(destination));
         services.AddSingleton<LoginThrottle>();
@@ -42,7 +48,7 @@ internal static class BrowserAuthentication
         services.AddIdentityCore<TUser>(identity => identity.User.RequireUniqueEmail = true).AddSignInManager();
         services.AddAuthorization();
 
-        var secure = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+        var secure = builder.NativeBuilder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 
         services.AddAntiforgery(csrf => csrf.Cookie.SecurePolicy = secure);
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddApplicationCookie().Configure(cookie =>
@@ -95,8 +101,9 @@ internal static class BrowserAuthentication
         });
     }
 
-    internal static void Use(WebApplication app)
+    public override void Boot(Application application)
     {
+        var app = application.NativeApp;
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseAntiforgery();

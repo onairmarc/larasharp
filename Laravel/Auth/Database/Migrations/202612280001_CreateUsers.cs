@@ -2,9 +2,9 @@ using Laravel.Database.Migrations;
 using Laravel.Database.Schemas;
 using Migration = Laravel.Database.Migrations.Migration;
 
-namespace Laravel.ExampleApp.Database.Migrations;
+namespace Laravel.Auth.Database.Migrations;
 
-public sealed class CreateUsers : Migration
+internal sealed class CreateUsers : Migration
 {
     public static MigrationRegistration Registration
         => new("202612280001_create_users", () => new CreateUsers());

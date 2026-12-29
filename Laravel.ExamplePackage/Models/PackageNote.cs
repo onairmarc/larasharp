@@ -1,6 +1,6 @@
 using Laravel.Database.Models;
 
-namespace Laravel.ExamplePackage;
+namespace Laravel.ExamplePackage.Models;
 
 public sealed class PackageNote : Model
 {

@@ -2,7 +2,7 @@ using Laravel.Database.Migrations;
 using Laravel.Database.Schemas;
 using Migration = Laravel.Database.Migrations.Migration;
 
-namespace Laravel.ExamplePackage;
+namespace Laravel.ExamplePackage.Database.Migrations;
 
 public sealed class CreatePackageNotes : Migration
 {

@@ -1,5 +1,5 @@
 using System.Net;
-using Laravel.ExampleApp;
+using Laravel.Auth;
 using Laravel.Tests.TestSupport;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -73,9 +73,9 @@ public sealed class BrowserAuthTests
         Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
         using var profile = await host.SendAsync("/private");
         Assert.Equal($"1:{BrowserAuthHost.Email}", await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var guest = await host.SendAsync("/login");
+        using var guest = await host.SendAsync("/guest");
         Assert.Equal("/", guest.Headers.Location?.OriginalString);
-        using var invalid = await host.SendAsync("/logout", HttpMethod.Post, csrf: false);
+        using var invalid = await host.SendAsync("/end", HttpMethod.Post, csrf: false);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         using var logout = await host.SendAsync("/end", HttpMethod.Post);
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
@@ -126,29 +126,5 @@ public sealed class BrowserAuthTests
         }
         using var limited = await host.LoginAsync(email: "ADA@example.com");
         Assert.Equal(HttpStatusCode.Unauthorized, limited.StatusCode);
-    }
-
-    [Theory]
-    [InlineData("/private?tab=1", "/private?tab=1")]
-    [InlineData("//external.example", "/profile")]
-    public async Task ExampleLogin_ValidForm_RedirectsLocallyAndShowsProfile(string intended, string expected)
-    {
-        await using var host = await BrowserAuthHost.StartAsync();
-        using var page = await host.SendAsync("/login");
-        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var login = await host.PostFormAsync("/login", html, new Dictionary<string, string>
-        {
-            ["email"] = BrowserAuthHost.Email,
-            ["password"] = BrowserAuthHost.Password,
-            ["ReturnUrl"] = intended
-        });
-        Assert.Equal(expected, login.Headers.Location?.OriginalString);
-        using var profile = await host.SendAsync("/profile");
-        var profileHtml = await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains(BrowserAuthHost.Email, profileHtml);
-        using var logout = await host.PostFormAsync("/logout", profileHtml, []);
-        Assert.Equal("/", logout.Headers.Location?.OriginalString);
-        using var after = await host.SendAsync("/api");
-        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
 }

@@ -1,0 +1,68 @@
+using Laravel.Auth;
+using Laravel.Auth.Database.Migrations;
+using Laravel.Database.Migrations;
+using Laravel.Tests.TestSupport;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Laravel.Tests.Auth;
+
+public sealed class AuthRegistrationTests
+{
+    [Fact]
+    public async Task WithAuth_SharedContextType_IsolatesDefaultCustomAndUnauthenticatedModels()
+    {
+        await using var guest = await Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .BuildAsync();
+        await using var standard = await Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .WithAuth()
+            .BuildAsync();
+        await using var custom = await Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .WithAuth<Member>()
+            .BuildAsync();
+
+        await using var guestScope = guest.NativeApp.Services.CreateAsyncScope();
+        await using var standardScope = standard.NativeApp.Services.CreateAsyncScope();
+        await using var customScope = custom.NativeApp.Services.CreateAsyncScope();
+        Assert.Empty(guestScope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Model.GetEntityTypes());
+        var standardModel = standardScope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Model;
+        Assert.Equal(typeof(User), Assert.Single(standardModel.GetEntityTypes()).ClrType);
+        var db = customScope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        Assert.Equal(typeof(Member), Assert.Single(db.Model.GetEntityTypes()).ClrType);
+        Assert.Equal("202612280001_create_users", Assert.Single(customScope.ServiceProvider.GetRequiredService<MigrationRegistry>()).Name);
+
+        var token = TestContext.Current.CancellationToken;
+        await db.Database.OpenConnectionAsync(token);
+        Assert.True(await db.Database.EnsureCreatedAsync(token));
+        var users = customScope.ServiceProvider.GetRequiredService<UserManager<Member>>();
+        Assert.True((await users.CreateAsync(new Member { Email = "ada@example.com", DisplayName = "Ada" })).Succeeded);
+        db.ChangeTracker.Clear();
+        Assert.Equal("Ada", (await users.FindByEmailAsync("ada@example.com"))?.DisplayName);
+    }
+
+    [Fact]
+    public async Task WithAuth_DuplicateMigration_AllowsRetryWithApplicationOwnedSchema()
+    {
+        var existing = new MigrationRegistration("202612280001_create_users", () => new CreateUsers());
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .WithMigrations(new MigrationRegistry([existing]));
+
+        Assert.Throws<ArgumentException>(() => builder.WithAuth());
+        await using var app = await builder.WithAuth(options => options.RegisterMigrations = false).BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+        Assert.Same(existing, Assert.Single(scope.ServiceProvider.GetRequiredService<MigrationRegistry>()));
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Model.FindEntityType(typeof(User)));
+        Assert.Single(scope.ServiceProvider.GetServices<Auth<User>>());
+    }
+
+    private sealed class Member : Authenticatable
+    {
+        public string DisplayName { get; set; } = "";
+    }
+}

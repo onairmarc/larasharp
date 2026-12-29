@@ -1,6 +1,6 @@
-using Laravel.ExamplePackage;
 using Laravel.Database.Models;
-using Laravel.ExampleApp.Generated;
+using Laravel.ExampleApp.Models;
+using Laravel.ExamplePackage.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Laravel.ExampleApp.Database;
@@ -9,7 +9,7 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
 {
     internal static void ConfigureModels(ModelOptions models)
     {
-        models.AddRegistry<Models>();
+        models.AddRegistry<Generated.Models>();
         models.AddRegistry<ExamplePackage.Generated.Models>();
     }
 

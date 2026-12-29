@@ -1,7 +1,6 @@
 using System.Net;
 using Laravel.Auth;
-using Laravel.ExampleApp.Routes;
-using Account = Laravel.ExampleApp.User;
+using Account = Laravel.Auth.User;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -33,7 +32,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         _client.BaseAddress = Origin;
     }
 
-    internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login")
+    internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<Laravel.Foundation.ApplicationBuilder>? configureRoutes = null)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         Application? app = null;
@@ -41,8 +40,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         {
             var builder = Application.Configure([])
                 .WithDatabase<Accounts>(options => options.UseSqlite(connection))
-                .WithAuth<Account>(options => options.LoginPath = loginPath)
-                .WithRoutes<AccountRoutes>();
+                .WithAuth(options => options.LoginPath = loginPath);
+            configureRoutes?.Invoke(builder);
             builder.NativeBuilder.WebHost.UseTestServer();
             app = await builder.BuildAsync();
             await connection.OpenAsync(TestContext.Current.CancellationToken);
@@ -71,6 +70,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     private static void MapRoutes(Application app)
     {
         app.Routes.Get("/csrf", (HttpContext context, IAntiforgery csrf) => csrf.GetAndStoreTokens(context).RequestToken!);
+        app.Routes.Get("/guest", () => "guest").Guest();
         app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
         {
             var result = await auth.AttemptAsync(email, wrong ? "wrong" : Password, remember);
@@ -135,8 +135,5 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         _client.Dispose();
     }
 
-    internal sealed class Accounts(DbContextOptions<Accounts> options) : DbContext(options)
-    {
-        public DbSet<Account> Users => Set<Account>();
-    }
+    internal sealed class Accounts(DbContextOptions<Accounts> options) : DbContext(options);
 }
