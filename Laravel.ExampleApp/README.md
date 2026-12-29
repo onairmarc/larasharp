@@ -50,7 +50,7 @@ The app has no default account. To create one, add this top-level section to `ap
   "DevelopmentUser": {
     "Enabled": true,
     "Email": "<your email address>",
-    "Password": "<a unique local password>"
+    "Password": "<at least six characters, including an uppercase letter, a lowercase letter, a digit, and a non-alphanumeric character>"
   }
 }
 ```

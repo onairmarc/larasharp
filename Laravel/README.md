@@ -96,7 +96,6 @@ failure stops the build and disposes the host. Without this option, host build d
 using Laravel.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
-builder.WithAuth();
 builder.WithMigrations(CreateWidgets.Registration);
 builder.WithProvider<MyPackageProvider>();
 
