@@ -1,4 +1,3 @@
-using Laravel.Database.Migrations;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
 using Laravel.ExampleApp.Database.Seeders;
@@ -11,11 +10,10 @@ var builder = Laravel.Application.Configure(args)
         models: ExampleDbContext.ConfigureModels,
         defaultConnectionString: "Data Source=example.db")
     .WithAuth(options => options.LoginPath = "/login")
-    .WithMigrations(new MigrationRegistry([
+    .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration
-    ]))
+        LinkPackageNotes.Registration)
     .MigrateOnStartup()
     .WithProvider<ExamplePackageServiceProvider>()
     .WithProvider<ExampleServiceProvider>()

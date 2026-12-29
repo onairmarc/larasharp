@@ -104,7 +104,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, CreatePackageNotes.Registration]));
+                .WithMigrations(CreateWidgets.Registration, CreatePackageNotes.Registration);
 
             await using (var initial = await builder.BuildAsync())
                 await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
@@ -120,7 +120,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
                     ExampleDbContext.ConfigureModels)
                 .WithAuth()
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration)
                 .WithProvider<ExamplePackageServiceProvider>()
                 .WithProvider<ExampleServiceProvider>()
                 .WithRoutes<WebRoutes>()
@@ -217,7 +217,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration]));
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration);
             await using var app = await builder.BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
             Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync(token));
@@ -250,7 +250,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
         {
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration)
                 .WithProvider<ExamplePackageServiceProvider>()
                 .BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();

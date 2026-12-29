@@ -20,13 +20,28 @@ internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IRe
     public DbContextOptionsExtensionInfo Info
         => new ExtensionInfo(this);
 
+    internal static void Configure(DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type? additionalModel)
+    {
+        var replacements = GetCoreOptions(builder.Options)?.ReplacedServices;
+        var specific = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)));
+        var factory = specific ?? replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null)) ?? typeof(ModelCacheKeyFactory);
+
+        if (specific is not null)
+        {
+            builder.ReplaceService<IModelCacheKeyFactory, ModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
+        }
+
+        builder.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, additionalModel));
+    }
+
     public void ApplyServices(IServiceCollection services)
     {
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IConventionSetPlugin, ModelRegistryConvention>());
         services.AddSingleton(provider => new RegistryInnerCacheKeyFactory((IModelCacheKeyFactory)ActivatorUtilities.CreateInstance(provider, FactoryType)));
     }
 
-    public void Validate(IDbContextOptions options)
+    private static CoreOptionsExtension? GetCoreOptions(IDbContextOptions options)
     {
         var core = options.FindExtension<CoreOptionsExtension>();
 
@@ -35,7 +50,12 @@ internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IRe
             throw new InvalidOperationException("WithDatabase does not support UseInternalServiceProvider; let EF Core manage its internal services.");
         }
 
-        var replacements = core?.ReplacedServices;
+        return core;
+    }
+
+    public void Validate(IDbContextOptions options)
+    {
+        var replacements = GetCoreOptions(options)?.ReplacedServices;
         var specific = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)));
 
         if (replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null)) != typeof(ModelRegistryCacheKeyFactory)

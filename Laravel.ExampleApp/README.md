@@ -34,9 +34,8 @@ executable also needs those settings supplied externally. These settings are sep
 The `Laravel.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the
 command above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `http://localhost:5180/api/users/42` for the service response. For database
 setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime.
-`Program.cs` registers an application `MigrationRegistry` that includes the app-owned `LinkPackageNotes` integration migration, then selects the package
-provider, which registers its own registry. Each migration owns its stable name and factory through its `Registration` property. The example opts in to startup
-migrations, which require MySQL configuration.
+`Program.cs` calls `WithMigrations` for the app's migrations, including `LinkPackageNotes`, then selects the package provider, which registers its own migration.
+Each migration defines its stable name and factory in its `Registration` property. The example opts in to startup migrations, which require MySQL configuration.
 
 ### Sign in locally
 
@@ -81,11 +80,10 @@ var builder = Laravel.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
     .WithAuth()
-    .WithMigrations(new MigrationRegistry([
+    .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration
-    ]))
+        LinkPackageNotes.Registration)
     .WithProvider<ExamplePackageServiceProvider>();
 await using var app = await builder.BuildAsync();
 await using var scope = app.NativeApp.Services.CreateAsyncScope();

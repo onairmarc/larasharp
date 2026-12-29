@@ -9,7 +9,6 @@ using Laravel.Database.Models;
 using Laravel.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,9 +18,9 @@ namespace Laravel.Foundation;
 public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 {
     private readonly HashSet<Type> _providerTypes = [];
-    private readonly List<ServiceProvider?> _providers = [];
+    private readonly List<ServiceProvider> _providers = [];
     private readonly List<Assembly> _routeAssemblies = [];
-    private readonly List<MigrationRegistration> _migrations = [];
+    private MigrationRegistry _migrations = new([]);
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
@@ -33,14 +32,12 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     public WebApplicationBuilder NativeBuilder { get; } = builder;
 
-    public ApplicationBuilder WithMigrations(MigrationRegistry registrations)
+    public ApplicationBuilder WithMigrations(params IEnumerable<MigrationRegistration> registrations)
     {
         ThrowIfUnavailable();
         ArgumentNullException.ThrowIfNull(registrations);
 
-        var registry = new MigrationRegistry(_migrations.Concat(registrations));
-        _migrations.Clear();
-        _migrations.AddRange(registry.Registrations);
+        _migrations = new MigrationRegistry(_migrations.Concat(registrations));
 
         return this;
     }
@@ -81,26 +78,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
             configure(options);
-            var core = options.Options.FindExtension<CoreOptionsExtension>();
-
-            if (core?.InternalServiceProvider is not null)
-            {
-                throw new InvalidOperationException("WithDatabase does not support UseInternalServiceProvider; let EF Core manage its internal services.");
-            }
-
-            var replacements = core?.ReplacedServices;
-            var factoryType = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)))
-                              ?? replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), null))
-                              ?? typeof(ModelCacheKeyFactory);
-
-            if (replacements?.ContainsKey((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory))) == true)
-            {
-                options.ReplaceService<IModelCacheKeyFactory, ModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-            }
-
-            options.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-            ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(
-                new ModelRegistryExtension(registries, modelList, factoryType, _auth?.UserType));
+            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.UserType);
         });
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
@@ -122,10 +100,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         }
 
         var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
-        var provider = new AuthServiceProvider<TUser>(database, configure);
         _configuringAuth = true;
         try
         {
+            var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
             provider.Register(this);
             _auth = (provider, typeof(TUser));
         }
@@ -188,7 +166,6 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         var index = _providers.Count;
 
-        _providers.Add(null);
         _registeringProviders++;
 
         try
@@ -221,7 +198,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 throw new InvalidOperationException($"Provider {type.FullName} registration failed.", _providerFailure);
             }
 
-            _providers[index] = provider;
+            // A provider can register other providers. Boot the parent first.
+            _providers.Insert(index, provider);
 
             return this;
         }
@@ -346,7 +324,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     private async Task<Application> BuildCoreAsync()
     {
-        NativeBuilder.Services.AddSingleton(new MigrationRegistry(_migrations));
+        NativeBuilder.Services.AddSingleton(_migrations);
 
         foreach (var assembly in _routeAssemblies)
         foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
@@ -361,58 +339,62 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             if (_migrateOnStartup)
             {
-                var scope = app.Services.CreateAsyncScope();
-                try
-                {
-                    await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync();
-                }
-                catch (Exception migrationError)
-                {
-                    try
-                    {
-                        await scope.DisposeAsync();
-                    }
-                    catch (Exception disposalError)
-                    {
-                        throw new AggregateException(migrationError, disposalError);
-                    }
-
-                    throw;
-                }
-
-                await scope.DisposeAsync();
+                await RunMigrationsAsync(app.Services);
             }
 
-            _auth?.Provider.Boot(application);
-
-            foreach (var provider in _providers.OfType<ServiceProvider>())
-            {
-                try
-                {
-                    provider.Boot(application);
-                }
-                catch (Exception error)
-                {
-                    throw new InvalidOperationException($"Provider {provider!.GetType().FullName} boot failed.", error);
-                }
-            }
-
+            BootProviders(application);
             app.MapRouteDefinitions(application.Routes, NativeBuilder.Services, _routePrefixes);
+            return application;
         }
         catch (Exception buildError)
         {
-            try
-            {
-                await app.DisposeAsync();
-            }
-            catch (Exception disposalError)
-            {
-                throw new AggregateException(buildError, disposalError);
-            }
+            await DisposeAfterFailureAsync(app, buildError);
+            throw;
+        }
+    }
 
+    private static async Task RunMigrationsAsync(IServiceProvider services)
+    {
+        var scope = services.CreateAsyncScope();
+        try
+        {
+            await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync();
+        }
+        catch (Exception migrationError)
+        {
+            await DisposeAfterFailureAsync(scope, migrationError);
             throw;
         }
 
-        return application;
+        await scope.DisposeAsync();
+    }
+
+    private void BootProviders(Application application)
+    {
+        _auth?.Provider.Boot(application);
+
+        foreach (var provider in _providers)
+        {
+            try
+            {
+                provider.Boot(application);
+            }
+            catch (Exception error)
+            {
+                throw new InvalidOperationException($"Provider {provider.GetType().FullName} boot failed.", error);
+            }
+        }
+    }
+
+    private static async Task DisposeAfterFailureAsync(IAsyncDisposable resource, Exception failure)
+    {
+        try
+        {
+            await resource.DisposeAsync();
+        }
+        catch (Exception disposalError)
+        {
+            throw new AggregateException(failure, disposalError);
+        }
     }
 }

@@ -72,7 +72,8 @@ This type only builds and validates expression trees; the migration API does not
 ### Migrations
 
 Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one validated registry.
-Keep each migration's name and factory in its migration class.
+Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's name and factory
+in its migration class.
 Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
 Use `Schema.NativeBuilder` for native EF operations.
 LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
@@ -96,7 +97,7 @@ using Laravel.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 builder.WithAuth();
-builder.WithMigrations(new MigrationRegistry([CreateWidgets.Registration]));
+builder.WithMigrations(CreateWidgets.Registration);
 builder.WithProvider<MyPackageProvider>();
 
 await using var app = await builder.BuildAsync();

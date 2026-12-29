@@ -70,7 +70,7 @@ public sealed class AuthRegistrationTests
         var existing = new MigrationRegistration("202612280001_create_users", () => new CreateUsers());
         var builder = Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
-            .WithMigrations(new MigrationRegistry([existing]));
+            .WithMigrations(existing);
 
         Assert.Throws<ArgumentException>(() => builder.WithAuth());
         await using var app = await builder.WithAuth(options => options.RegisterMigrations = false).BuildAsync();
