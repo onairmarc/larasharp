@@ -16,7 +16,7 @@ An amended migration gives fresh databases a different history from existing one
 - Restate every attribute that a modified column must retain.
 - Separate data movement from schema changes so each can be run and rolled back independently.
 
-**Example:** The [example package migration](../../../Laravel.ExamplePackage/ExamplePackageMigrations.cs) creates `package_notes` in `Up` and drops it in
-`Down`. To rename a column later, add a migration that reverses the rename in its own `Down`.
+**Example:** The [example package migration](../../../Laravel.ExamplePackage/Database/Migrations/01_CreatePackageNotes.cs) creates `package_notes` in `Up`
+and drops it in `Down`. To rename a column later, add a migration that reverses the rename in its own `Down`.
 
 > Severity for plan review: **WARN**.

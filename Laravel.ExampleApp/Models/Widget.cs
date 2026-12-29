@@ -1,6 +1,6 @@
 using Laravel.Database.Models;
 
-namespace Laravel.ExampleApp;
+namespace Laravel.ExampleApp.Models;
 
 public sealed class Widget : Model
 {

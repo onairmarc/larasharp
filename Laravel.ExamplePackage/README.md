@@ -1,8 +1,8 @@
 # Example package
 
-This project demonstrates a separate package that contributes a service and routes to an application. Select `ExamplePackageServiceProvider` with
+This project demonstrates a separate package that contributes a service and routes to an application. Import `Laravel.ExamplePackage.Providers` and select the provider with
 `WithProvider<ExamplePackageServiceProvider>()`. Its `Register` method adds `PackageGreeting` to native dependency injection, registers `PackageRoutes` under
-`/example-package`, and contributes its own `MigrationRegistry` to the host's merged registry. Each package migration defines its stable name and factory in its
+`/example-package`, and calls `WithMigrations(CreatePackageNotes.Registration)`. Each package migration defines its stable name and factory in its
 `Registration` property. The `/example-package/hello` route resolves that service.
 
 Referencing the package alone does not register the provider, its route, or migrations. See the [example app](../Laravel.ExampleApp/README.md) for a runnable host. Package

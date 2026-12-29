@@ -1,6 +1,6 @@
-using Laravel.ExamplePackage;
 using Laravel.Database.Models;
-using Laravel.ExampleApp.Generated;
+using Laravel.ExampleApp.Models;
+using Laravel.ExamplePackage.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace Laravel.ExampleApp.Database;
@@ -9,12 +9,16 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
 {
     internal static void ConfigureModels(ModelOptions models)
     {
-        models.AddRegistry<Models>();
+        models.AddRegistry<Generated.Models>();
         models.AddRegistry<ExamplePackage.Generated.Models>();
     }
 
-    internal IAsyncDisposable? DesignTimeHost;
-    internal IAsyncDisposable? DesignTimeScope;
+    private sealed record DesignTimeResources(IAsyncDisposable Scope, IAsyncDisposable Host);
+    private DesignTimeResources? _designTime;
+
+    internal ExampleDbContext(DbContextOptions<ExampleDbContext> options, IAsyncDisposable scope, IAsyncDisposable host)
+        : this(options)
+        => _designTime = new(scope, host);
 
     public override void Dispose()
     {
@@ -24,14 +28,7 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
         }
         finally
         {
-            try
-            {
-                Interlocked.Exchange(ref DesignTimeScope, null)?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
-            finally
-            {
-                Interlocked.Exchange(ref DesignTimeHost, null)?.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            }
+            DisposeDesignTimeAsync().AsTask().GetAwaiter().GetResult();
         }
     }
 
@@ -43,24 +40,24 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
         }
         finally
         {
-            try
-            {
-                var scope = Interlocked.Exchange(ref DesignTimeScope, null);
+            await DisposeDesignTimeAsync();
+        }
+    }
 
-                if (scope is not null)
-                {
-                    await scope.DisposeAsync();
-                }
-            }
-            finally
-            {
-                var host = Interlocked.Exchange(ref DesignTimeHost, null);
+    private async ValueTask DisposeDesignTimeAsync()
+    {
+        if (Interlocked.Exchange(ref _designTime, null) is not { } resources)
+        {
+            return;
+        }
 
-                if (host is not null)
-                {
-                    await host.DisposeAsync();
-                }
-            }
+        try
+        {
+            await resources.Scope.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await resources.Host.DisposeAsync().ConfigureAwait(false);
         }
     }
 

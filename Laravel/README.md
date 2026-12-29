@@ -8,6 +8,7 @@ The library provides Laravel-inspired application setup while retaining native A
 |---------------------|-------------------------------|-----------------------------------------------------------|
 | Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
 | Application         | `Application.cs`              | Wraps the native host                                     |
+| Browser authentication | `Auth/` | Signs users in with Identity Core and stores accounts through EF Core |
 | Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
@@ -18,6 +19,46 @@ The library provides Laravel-inspired application setup while retaining native A
 | Project             | `Laravel.csproj`              | Declares the target framework and ASP.NET Core reference  |
 
 ## Key components
+
+### Browser authentication
+
+Use `WithAuth()` for `Laravel.Auth.User`. For a custom account, derive your user type from `Laravel.Auth.Authenticatable` and call `WithAuth<TUser>()`.
+Both overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry.
+Use the same user type at design time, at runtime, and in `Auth<TUser>`.
+
+The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
+application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
+`options.RegisterMigrations = false` in `WithAuth` to skip only auth migration registration. The EF model and other migrations stay registered.
+
+```csharp
+var builder = Laravel.Application.Configure(args)
+    .WithDatabase<AppDbContext>()
+    .WithAuth(options => options.LoginPath = "/login")
+    .WithRoutes<WebRoutes>();
+```
+
+Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../Laravel.ExampleApp/Routes/AccountRoutes.cs).
+With no `LoginPath`, a challenge returns 401. A configured login path receives
+the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect` after login. Add `.RequireAuthorization()`
+to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access denied returns 403.
+Use `.Guest()` from `Laravel.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups
+use the application identity even when another authentication scheme adds an identity to the request.
+
+Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
+returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts
+per minute per normalized email and client address (IPv6 /64) on each host. Identity also tracks failed attempts and lockout in the database. Return the
+same public error for failed attempts. Use `UserManager<User>.CreateAsync(user, password)` to create users and Identity methods to change passwords.
+`LoginAsync` and `LoginUsingIdAsync` bypass credential and lockout checks. Only use them with an independently verified identity.
+
+`LogoutAsync()` clears the current browser cookie and request identity. It doesn't revoke copies of the cookie. Use `UserManager<User>.UpdateSecurityStampAsync`
+to revoke all existing cookies for a user. Every authenticated request checks the stored stamp and account existence. EF reuses the tracked user for `UserAsync()`.
+Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime` and
+`RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
+
+`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from `IAntiforgery.GetAndStoreTokens`
+in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require antiforgery validation for methods
+other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely on browser credentials.
+The `/api` prefix doesn't change these rules.
 
 ### Schema expressions
 
@@ -30,8 +71,9 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications and selected packages contribute their own `MigrationRegistry` with `WithMigrations`. The host merges them into one validated registry.
-Keep each migration's name and factory in its migration class.
+Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one validated registry.
+Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's name and factory
+in its migration class.
 Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `Laravel.Database.Migrations.Migration`; the default `Down` does nothing.
 Use `Schema.NativeBuilder` for native EF operations.
 LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
@@ -54,7 +96,7 @@ failure stops the build and disposes the host. Without this option, host build d
 using Laravel.Database.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
-builder.WithMigrations(new MigrationRegistry([CreateWidgets.Registration]));
+builder.WithMigrations(CreateWidgets.Registration);
 builder.WithProvider<MyPackageProvider>();
 
 await using var app = await builder.BuildAsync();
@@ -177,7 +219,8 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections and design-time models. Configure custom `IModelCacheKeyFactory` replacements in the `WithDatabase` options callback;
+caching distinguishes registry selections, the user type selected by `WithAuth`, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
+in the `WithDatabase` options callback;
 their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
 in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets and snapshots remain separate from the runner.
 

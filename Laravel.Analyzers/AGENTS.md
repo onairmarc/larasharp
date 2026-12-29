@@ -4,7 +4,7 @@ Read the [root agent guidance](../AGENTS.md) before changing this module.
 
 ## Role and key files
 
-`Laravel.Analyzers` enforces C# conventions during compilation.
+Implement Roslyn analyzers for C# style conventions here.
 
 - `LinqQuerySyntaxAnalyzer.cs` reports `LARAVEL003` at the first `from` keyword and excludes generated code.
 - `Laravel.Analyzers.csproj` declares the Roslyn dependency.

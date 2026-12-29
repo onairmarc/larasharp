@@ -1,7 +1,7 @@
 using System.Net;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
-using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Providers;
 using Microsoft.AspNetCore.TestHost;
 using Xunit;
 

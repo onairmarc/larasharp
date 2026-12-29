@@ -34,9 +34,33 @@ executable also needs those settings supplied externally. These settings are sep
 The `Laravel.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the
 command above. Open the home page, visit `http://localhost:5180/api/hello`, or visit `http://localhost:5180/api/users/42` for the service response. For database
 setup, select the application and package model registries explicitly with `WithDatabase`; use the same selections for EF design-time tooling and runtime.
-`Program.cs` registers an application `MigrationRegistry` that includes the app-owned `LinkPackageNotes` integration migration, then selects the package
-provider, which registers its own registry. Each migration owns its stable name and factory through its `Registration` property. The example opts in to startup
-migrations, which require MySQL configuration.
+`Program.cs` calls `WithMigrations` for the app's migrations, including `LinkPackageNotes`, then selects the package provider, which registers its own migration.
+Each migration defines its stable name and factory in its `Registration` property. The example opts in to startup migrations, which require MySQL configuration.
+
+### Sign in locally
+
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuth()` to include `Laravel.Auth.User` in the EF model. The framework adds
+`202612280001_create_users` to the migration registry. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs.
+See [browser authentication](../Laravel/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
+
+The app has no default account. To create one, add this top-level section to `appsettings.Development.json` and replace both placeholders:
+
+```json
+{
+  "DevelopmentUser": {
+    "Enabled": true,
+    "Email": "<your email address>",
+    "Password": "<at least six characters, including an uppercase letter, a lowercase letter, a digit, and a non-alphanumeric character>"
+  }
+}
+```
+
+Only the Development environment registers the startup service. After migrations run, it creates the account through `UserManager<User>` if the email is new.
+It leaves existing accounts unchanged. Remove the section after the first successful startup to clear the plaintext password from the file. The account stays
+in the database.
+
+Open [your profile](http://localhost:5180/profile). The app redirects guests to `/login` and returns them to a local `ReturnUrl` after sign-in.
+Select **Remember me** for a persistent cookie. Use **Sign out** on the profile page to end the session. Both forms include an antiforgery token.
 
 ### Explicit migrations
 
@@ -48,18 +72,18 @@ migrations during startup. Alternatively, use a separate explicit operation with
 using Laravel.Database.Migrations;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
-using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Providers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 var builder = Laravel.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-    .WithMigrations(new MigrationRegistry([
+    .WithAuth()
+    .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
-        LinkPackageNotes.Registration
-    ]))
+        LinkPackageNotes.Registration)
     .WithProvider<ExamplePackageServiceProvider>();
 await using var app = await builder.BuildAsync();
 await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -69,7 +93,7 @@ var applied = await runner.MigrateAsync(cancellationToken);
 var reversed = await runner.RollbackAsync(cancellationToken);
 ```
 
-The app and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
+The app, auth, and selected package share the `migrations` table. Entries have stable names and batch numbers; pending entries run in ordinal name order and rollback
 reverses the latest batch in recorded order. MySQL DDL can commit partially. After a failure, inspect the schema and LaraSharp history before recovery or retry.
 Native EF migrations and SQLite behavior remain separate; see the [library guide](../Laravel/README.md#migrations).
 The example app and its EF design-time factory use the same framework database configuration and model selections. An explicit database callback overrides

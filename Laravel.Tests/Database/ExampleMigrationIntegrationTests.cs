@@ -1,13 +1,17 @@
+using Laravel.Auth;
+using Laravel.Auth.Database.Migrations;
 using Laravel.Database.Schemas;
 using Laravel.Database.Migrations;
-using Laravel.ExampleApp;
 using Laravel.ExampleApp.Database;
 using Laravel.ExampleApp.Database.Migrations;
-using Laravel.ExampleApp.Generated;
+using Laravel.ExampleApp.Models;
 using Laravel.ExampleApp.Providers;
 using Laravel.ExampleApp.Routes;
-using Laravel.ExamplePackage;
+using Laravel.ExamplePackage.Database.Migrations;
+using Laravel.ExamplePackage.Models;
+using Laravel.ExamplePackage.Providers;
 using Laravel.Tests.TestSupport;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -33,6 +37,8 @@ public class ExampleMigrationIntegrationTests
         Assert.IsType<CreatePackageNotes>(CreatePackageNotes.Registration.CreateMigration());
         Assert.Equal("202612190004_link_package_notes", LinkPackageNotes.Registration.Name);
         Assert.IsType<LinkPackageNotes>(LinkPackageNotes.Registration.CreateMigration());
+        Assert.Equal("202612280001_create_users", CreateUsers.Registration.Name);
+        Assert.IsType<CreateUsers>(CreateUsers.Registration.CreateMigration());
     }
 
 }
@@ -40,13 +46,65 @@ public class ExampleMigrationIntegrationTests
 public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
     [Fact]
+    public Task CreateUsers_MigratedDatabase_SupportsIdentityAndRollback()
+        => MySqlTestDatabase.RunAsync(server, async connectionString =>
+        {
+            var token = TestContext.Current.CancellationToken;
+            var builder = Application.Configure([])
+                .WithDatabase<ExampleDbContext>(
+                    options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
+                    ExampleDbContext.ConfigureModels)
+                .WithAuth()
+                .MigrateOnStartup()
+                .WithRoutes<AccountRoutes>();
+
+            var password = $"Test-{Guid.NewGuid()}!1";
+            await using (var initial = await builder.BuildAsync())
+            await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
+            {
+                var database = scope.ServiceProvider.GetRequiredService<ExampleDbContext>().Database;
+                Assert.Equal("202612280001_create_users", await database.SqlQueryRaw<string>("SELECT migration AS Value FROM migrations").SingleAsync(token));
+                var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+                var result = await users.CreateAsync(new User { Email = "Ada@example.com" }, password);
+                Assert.True(result.Succeeded, string.Join(", ", result.Errors.Select(error => error.Code)));
+                Assert.True((await users.CreateAsync(new User { Email = "grace@example.com" })).Succeeded);
+            }
+
+            await using var app = await Application.Configure([])
+                .WithDatabase<ExampleDbContext>(
+                    options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
+                    ExampleDbContext.ConfigureModels)
+                .WithAuth()
+                .BuildAsync();
+            await using var verification = app.NativeApp.Services.CreateAsyncScope();
+            var runner = verification.ServiceProvider.GetRequiredService<MigrationRunner>();
+            Assert.Equal(0, await runner.MigrateAsync(token));
+            var manager = verification.ServiceProvider.GetRequiredService<UserManager<User>>();
+            var saved = await manager.FindByEmailAsync("ada@example.com");
+            Assert.NotNull(saved);
+            Assert.True(saved.Id > 0);
+            Assert.True(await manager.CheckPasswordAsync(saved, password));
+            var context = verification.ServiceProvider.GetRequiredService<ExampleDbContext>();
+            Assert.Null((await context.Set<User>().SingleAsync(user => user.Email == "grace@example.com", token)).PasswordHash);
+            Assert.Equal(1, await context.Database.SqlQueryRaw<int>(
+                """
+                SELECT COUNT(*) AS Value FROM information_schema.statistics
+                WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'normalized_email' AND non_unique = 0
+                """).SingleAsync(token));
+
+            Assert.Equal(1, await runner.RollbackAsync(token));
+            Assert.Equal(0, await context.Database.SqlQueryRaw<int>(
+                "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'users'").SingleAsync(token));
+        });
+
+    [Fact]
     public Task MixedMigrations_ApplyAndReverse_PreserveRowsAndShareHistory()
         => MySqlTestDatabase.RunAsync(server, async connectionString =>
         {
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, CreatePackageNotes.Registration]));
+                .WithMigrations(CreateWidgets.Registration, CreatePackageNotes.Registration);
 
             await using (var initial = await builder.BuildAsync())
                 await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
@@ -60,12 +118,9 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
-                    models =>
-                    {
-                        models.AddRegistry<Models>();
-                        models.AddRegistry<ExamplePackage.Generated.Models>();
-                    })
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
+                    ExampleDbContext.ConfigureModels)
+                .WithAuth()
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration)
                 .WithProvider<ExamplePackageServiceProvider>()
                 .WithProvider<ExampleServiceProvider>()
                 .WithRoutes<WebRoutes>()
@@ -78,7 +133,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             await using var command = connection.CreateCommand();
             command.CommandText = "SELECT COUNT(*) FROM migrations";
             Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-            Assert.Equal(2, await fullRunner.MigrateAsync(token));
+            Assert.Equal(3, await fullRunner.MigrateAsync(token));
             Assert.Equal(0, await fullRunner.MigrateAsync(token));
             var fullContext = fullScope.ServiceProvider.GetRequiredService<ExampleDbContext>();
             var note = new PackageNote { Text = "package note" };
@@ -101,8 +156,14 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                     names.Add(reader.GetString(0));
                 }
 
-                Assert.Equal(new[] { CreateWidgets.Registration, CreatePackageNotes.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration }
-                    .Select(entry => entry.Name).Order(StringComparer.Ordinal), names);
+                Assert.Equal(new[]
+                {
+                    CreateWidgets.Registration.Name,
+                    CreatePackageNotes.Registration.Name,
+                    AddWidgetDescription.Registration.Name,
+                    LinkPackageNotes.Registration.Name,
+                    CreateUsers.Registration.Name
+                }, names);
             }
 
             for (var pass = 0; pass < 2; pass++)
@@ -122,8 +183,8 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                                       """;
                 Assert.Equal(3L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
                 command.CommandText = "SELECT COUNT(*) FROM migrations WHERE batch = 2";
-                Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-                Assert.Equal(2, await fullRunner.RollbackAsync(token));
+                Assert.Equal(3L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
+                Assert.Equal(3, await fullRunner.RollbackAsync(token));
                 Assert.Equal(42, await fullContext.Set<Widget>().AsNoTracking()
                     .Where(widget => widget.Name == "kept").Select(widget => widget.Quantity).SingleAsync(token));
                 command.CommandText = "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema = DATABASE() AND constraint_type = 'FOREIGN KEY'";
@@ -141,7 +202,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
 
                 if (pass == 0)
                 {
-                    Assert.Equal(2, await fullRunner.MigrateAsync(token));
+                    Assert.Equal(3, await fullRunner.MigrateAsync(token));
                 }
             }
 
@@ -156,7 +217,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration]));
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration);
             await using var app = await builder.BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
             Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync(token));
@@ -189,7 +250,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
         {
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithMigrations(new MigrationRegistry([CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration]))
+                .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration)
                 .WithProvider<ExamplePackageServiceProvider>()
                 .BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -203,6 +264,25 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
 
 public class ExampleSqliteMigrationIntegrationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Dispose_DesignTimeScopeFails_DisposesHostLastAndOnlyOnce(bool asynchronous)
+    {
+        var calls = new List<string>();
+        var error = new InvalidOperationException("Scope disposal failed.");
+        var scope = new TrackingAsyncDisposable(error, () => calls.Add("scope"));
+        var host = new TrackingAsyncDisposable(onDispose: () => calls.Add("host"));
+        var context = new ExampleDbContext(new DbContextOptionsBuilder<ExampleDbContext>().UseSqlite("Data Source=:memory:").Options, scope, host);
+
+        var failure = asynchronous
+            ? await Assert.ThrowsAsync<InvalidOperationException>(() => context.DisposeAsync().AsTask())
+            : Assert.Throws<InvalidOperationException>(context.Dispose);
+        Assert.Same(error, failure);
+        await context.DisposeAsync();
+        Assert.Equal(["scope", "host"], calls);
+    }
+
     [Fact]
     public async Task MissingTargetTable_ThrowsAndDoesNotRecordMigration()
     {
@@ -245,35 +325,27 @@ public class ExampleSqliteMigrationIntegrationTests
     {
         await using var app = await Application.Configure([])
             .WithDatabase<ExampleDbContext>(
-                models: models =>
-                {
-                    models.AddRegistry<Models>();
-                    models.AddRegistry<ExamplePackage.Generated.Models>();
-                },
+                models: ExampleDbContext.ConfigureModels,
                 defaultConnectionString: "Data Source=example.db")
+            .WithAuth()
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);
-        await using var configuredApp = await Application.Configure([])
-            .WithDatabase<ExampleDbContext>(models: ExampleDbContext.ConfigureModels, defaultConnectionString: "Data Source=example.db")
-            .BuildAsync();
-        await using var configuredScope = configuredApp.NativeApp.Services.CreateAsyncScope();
-        var configured = configuredScope.ServiceProvider.GetRequiredService<ExampleDbContext>();
 
-        foreach (var context in new[] { runtime, designTime, configured })
+        foreach (var context in new[] { runtime, designTime })
         {
             Assert.NotNull(context.Model.FindEntityType(typeof(Widget)));
+            Assert.NotNull(context.Model.FindEntityType(typeof(User)));
             Assert.NotNull(context.Model.FindEntityType(typeof(PackageNote)));
             var designModel = context.GetService<IDesignTimeModel>().Model;
             Assert.NotNull(designModel.FindEntityType(typeof(Widget)));
+            Assert.NotNull(designModel.FindEntityType(typeof(User)));
             Assert.NotNull(designModel.FindEntityType(typeof(PackageNote)));
         }
 
         Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
             designTime.Model.GetEntityTypes().Select(type => type.Name).Order());
-        Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),
-            configured.Model.GetEntityTypes().Select(type => type.Name).Order());
     }
 
     [Fact]
