@@ -7,6 +7,8 @@ Link here for LaraSharp versions. Update this page when the following sources ch
 - [Directory.Packages.props](../../Directory.Packages.props) sets package versions. [NuGet.Config](../../NuGet.Config) defines sources. No NuGet lockfile is
   checked in. Use the [dependency inventory command](./policies/dependency-licensing.md) to see the versions resolved for each project.
 - [CI](../../.github/workflows/ci-framework.yml) selects the .NET SDK and MySQL image. The [local tool manifest](../../.config/dotnet-tools.json) pins the EF CLI.
+- [Qlty CI](../../.github/workflows/ci-qlty.yml) runs JetBrains CleanupCode in an isolated .NET 10 SDK because the tool targets .NET 10 and can select newer
+  runtimes from a shared installation. Keep its version in sync with [the CleanupCode plugin](../../.qlty/qlty.toml).
 
 The [marketing site](../../site/README.md) has no build manifest yet. The solution commands below cover the .NET projects only.
 
