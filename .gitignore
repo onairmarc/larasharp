@@ -9,7 +9,7 @@
 
 .idea/
 .DS_Store
-Laravel.sln.DotSettings.user
+LaraSharp.sln.DotSettings.user
 
 # Build results
 [Dd]ebug/
@@ -42,7 +42,7 @@ ScaffoldingReadMe.txt
 
 # dotenv environment variables file
 .env
-Laravel.ExampleApp/appsettings.Development.json
+LaraSharp.ExampleApp/appsettings.Development.json
 
 # Others
 ~$*

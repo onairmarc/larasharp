@@ -6,7 +6,7 @@ Named types make ownership and callers visible. Test data construction remains t
 
 **Rules:**
 
-- Keep shared helpers in cohesive types under `Laravel.Tests/TestSupport/`. Import them with `using Laravel.Tests.TestSupport;`.
+- Keep shared helpers in cohesive types under `LaraSharp.Tests/TestSupport/`. Import them with `using LaraSharp.Tests.TestSupport;`.
 - Call helpers by their qualified type name and avoid catch-all helper types.
 - Do not declare new file-level or nested helper functions in test files.
 - Move existing file-level helpers to a helper type when changing their file.

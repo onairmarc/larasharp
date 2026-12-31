@@ -41,10 +41,10 @@ jobs:
                     restore-keys: |
                         ${{ runner.os }}-nuget-
             -   name: Restore
-                run: dotnet restore Laravel.sln
+                run: dotnet restore LaraSharp.sln
             -   name: Build
-                run: dotnet build Laravel.sln --no-restore
+                run: dotnet build LaraSharp.sln --no-restore
             -   name: Test
-                run: dotnet test Laravel.Tests/Laravel.Tests.csproj --no-build
+                run: dotnet test LaraSharp.Tests/LaraSharp.Tests.csproj --no-build
             -   name: Test GitHub tooling
                 run: dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj --no-build

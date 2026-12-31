@@ -51,7 +51,7 @@ Run `release-sync <pr-number> <milestone-number>` with positive numbers to assig
 notes must contain a same-repository comparison link and full commit SHA links. The comparison base must be an ancestor of the release PR's base commit. The command reads
 all pages before writing; a read failure leaves milestones unchanged.
 
-Runtime paths begin with `Laravel/`, `Laravel.Generators/`, or `Laravel.Analyzers/`, excluding documentation directories, Markdown files, test directories, and files ending in `Tests.cs`. Both current and previous paths count for a
+Runtime paths begin with `LaraSharp/`, `LaraSharp.Generators/`, or `LaraSharp.Analyzers/`, excluding documentation directories, Markdown files, test directories, and files ending in `Tests.cs`. Both current and previous paths count for a
 rename. Changes limited to documentation, examples, tests, tools, or CI are excluded. The command sets the release PR first, then distinct matching runtime PRs in numeric
 order. It replaces a different milestone on selected PRs and leaves other issues and PRs unchanged.
 
@@ -64,7 +64,7 @@ REST and GraphQL redirects are limited to three hops. Logs omit tokens and event
 Failure logs include the exception type and, when available, the HTTP status; they omit exception messages and API response bodies.
 Release synchronization needs repository metadata and pull request read access, plus issues write permission for milestone updates.
 
-The tool is a separate non-packable executable in `Laravel.sln`. The framework project does not reference it, and it is not included in framework binaries or packages. It
+The tool is a separate non-packable executable in `LaraSharp.sln`. The framework project does not reference it, and it is not included in framework binaries or packages. It
 uses Octokit's REST and GraphQL clients with an origin guard. JsonSchema.Net validates the safety-critical GraphQL page shape before Octokit consumes it, because Octokit's
 Boolean deserialization accepts numeric values.
 

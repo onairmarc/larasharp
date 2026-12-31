@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <IsTestProject>true</IsTestProject>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.AspNetCore.TestHost"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp"/>
+        <PackageReference Include="Microsoft.NET.Test.Sdk"/>
+        <PackageReference Include="Pomelo.EntityFrameworkCore.MySql"/>
+        <PackageReference Include="xunit.v3"/>
+        <PackageReference Include="xunit.runner.visualstudio"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="../LaraSharp/LaraSharp.csproj"/>
+        <ProjectReference Include="../LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj"/>
+        <ProjectReference Include="../LaraSharp.Generators/LaraSharp.Generators.csproj"/>
+        <ProjectReference Include="../LaraSharp.Analyzers/LaraSharp.Analyzers.csproj"/>
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Remove="DomainRouteTests.cs"/>
+        <Compile Remove="DomainSelectorFrameworkTests.cs"/>
+    </ItemGroup>
+</Project>

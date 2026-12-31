@@ -7,7 +7,7 @@ One formatting authority avoids unrelated changes and inconsistent formatting ac
 **Rules:**
 
 - Use the root [`.editorconfig`](../../../.editorconfig). Do not add per-module or per-directory style overrides.
-- Only CI runs `dotnet format Laravel.sln`. Developers and agents must never run formatters or style linters locally in any mode.
+- Only CI runs `dotnet format LaraSharp.sln`. Developers and agents must never run formatters or style linters locally in any mode.
   See [formatter authority](./formatter-authority.md).
 - Run the separate required analyzer command described in [static analysis](./static-analysis.md).
 - Match nearby naming, structure, comment density, and idiom. Favor clear control flow and descriptive names.

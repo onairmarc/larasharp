@@ -8,7 +8,7 @@ destinations. Use [the write-side contract](#the-write-side-contract) to add eve
 **Rules:**
 
 - Use the host's `Microsoft.Extensions.Logging` abstractions and obtain loggers through dependency injection.
-- Use static message templates with named properties; prefix messages with the originating component in brackets, such as `[Laravel]`.
+- Use static message templates with named properties; prefix messages with the originating component in brackets, such as `[LaraSharp]`.
 - Include useful context and choose the level deliberately. At `Information` and above, include all [applicable correlation fields](#required-context-fields).
 - Never log credentials, tokens, or personal data. On unauthenticated routes, also exclude full request and response bodies.
 - Do not select a sink at the call site or use console output or debug dumps for logging.
@@ -19,7 +19,7 @@ destinations. Use [the write-side contract](#the-write-side-contract) to add eve
 **Example:**
 
 ```csharp
-logger.LogInformation("[Laravel] Route definition mapped: {DefinitionType}", definitionType);
+logger.LogInformation("[LaraSharp] Route definition mapped: {DefinitionType}", definitionType);
 ```
 
 > Severity for plan review: **BLOCK**.
@@ -48,11 +48,11 @@ and dispose it before the next one. Do not invent identifiers.
 
 ## The read-side playbook
 
-1. Use the consuming host's configured log destination and filter by the relevant `[Laravel]` component prefix.
+1. Use the consuming host's configured log destination and filter by the relevant `[LaraSharp]` component prefix.
 2. Narrow by the most specific available [correlation field](#required-context-fields), then inspect surrounding warnings and errors.
 3. Compare related events for the same identifier before tracing the relevant code path.
 
-For example, if you see `[Laravel] The migration history table already exists.`, filter by the same operation or trace ID to check whether a later migration
+For example, if you see `[LaraSharp] The migration history table already exists.`, filter by the same operation or trace ID to check whether a later migration
 failed. The warning alone does not establish the outcome.
 
 Logs describe discrete events; use the host's metrics or tracing tools for throughput, latency, and detailed request traces. Sensitive payloads do not belong in

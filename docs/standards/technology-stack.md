@@ -18,7 +18,7 @@ Use this page for LaraSharp versions. Update it when the project files or [centr
 
 ## Integrations and diagnostics
 
-- The [MySQL test fixture](../../Laravel.Tests/TestSupport/MySqlTestServer.cs) uses Docker with `mysql:8.0` unless `LARAVEL_TEST_MYSQL` selects a disposable server.
+- The [MySQL test fixture](../../LaraSharp.Tests/TestSupport/MySqlTestServer.cs) uses Docker with `mysql:8.0` unless `LARAVEL_TEST_MYSQL` selects a disposable server.
 - [GitHub tooling](../../tools/LaraSharp.Tools/LaraSharp.Tools.csproj) uses Octokit `14.0.0`, Octokit.GraphQL `0.4.0-beta`, and JsonSchema.Net `8.0.5`.
 - The ASP.NET Core host configures providers and destinations for [structured logging](./policies/structured-logging.md) through `Microsoft.Extensions.Logging`.
 
@@ -29,7 +29,7 @@ Use this page for LaraSharp versions. Update it when the project files or [centr
 | xUnit v3                       | `3.2.2`                                 | Test framework                                                 |
 | Microsoft.NET.Test.Sdk         | `18.11.0`                               | Test tooling                                                   |
 | ASP.NET Core TestHost          | `10.0.15`                               | Host-backed tests                                              |
-| C# compiler and .NET analyzers | `dotnet build Laravel.sln --no-restore` | Required [static analysis](./policies/static-analysis.md)      |
-| dotnet format                  | `dotnet format Laravel.sln`             | [CI-only formatting policy](./policies/formatter-authority.md) |
+| C# compiler and .NET analyzers | `dotnet build LaraSharp.sln --no-restore` | Required [static analysis](./policies/static-analysis.md)      |
+| dotnet format                  | `dotnet format LaraSharp.sln`             | [CI-only formatting policy](./policies/formatter-authority.md) |
 
 `Directory.Packages.props` lists centrally managed versions, but a version entry alone does not mean a project references that package.

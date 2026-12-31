@@ -10,7 +10,7 @@ Unnecessary host startup and duplicate fixtures multiply test time across every 
 - For MySQL integration tests, reuse `IClassFixture<MySqlTestServer>` for server setup. Call `MySqlTestDatabase.RunAsync(server, ...)` to create an isolated
   database for the callback and drop it afterward. See [test helper classes](./test-helper-classes.md).
 - Reuse existing shared setup and fakes rather than adding duplicate ones.
-- Keep each test discoverable by the `Laravel.Tests` project.
+- Keep each test discoverable by the `LaraSharp.Tests` project.
 - Consolidate near-identical host-backed cases into a theory when every assertion and scenario remains visible; see [xUnit theories](./xunit-theories.md).
 - Preserve test isolation and do not clear resources shared by parallel workers.
 

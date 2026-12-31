@@ -14,7 +14,7 @@ Today, the framework includes:
 
 - Application bootstrapping around the native ASP.NET Core host.
 - Explicit route definitions with route groups and endpoint middleware.
-- [Browser authentication](Laravel/README.md#browser-authentication) with ASP.NET Core Identity and a LaraSharp EF user store.
+- [Browser authentication](LaraSharp/README.md#browser-authentication) with ASP.NET Core Identity and a LaraSharp EF user store.
 - Generated scoped registrations for eligible middleware and marked controllers.
 - Explicit application and package migrations with Laravel-inspired schema operations and EF provider execution.
 - Access to native dependency injection, routing, authorization, and middleware.
@@ -26,29 +26,29 @@ This is an independent, early-stage project, not officially endorsed by Laravel.
 Install the [.NET SDK listed in the technology stack](docs/standards/technology-stack.md), including the ASP.NET Core shared framework.
 The pinned packages must be available from the configured NuGet sources. Application and
 package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic provider discovery is not
-implemented. See the [library guide](Laravel/README.md) for ordering, ownership, and failure recovery.
+implemented. See the [library guide](LaraSharp/README.md) for ordering, ownership, and failure recovery.
 
 Run the example application from the repository root:
 
 ```sh
-dotnet run --project Laravel.ExampleApp
+dotnet run --project LaraSharp.ExampleApp
 ```
 
-Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](Laravel.ExampleApp/README.md)
+Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](LaraSharp.ExampleApp/README.md)
 for more details.
 
 Applications and explicitly selected packages register named migrations. The scoped runner applies them when called or when the host opts in to startup migrations,
 using one shared `migrations` history. The built-in database provider supports Pomelo MySQL and can be replaced by a consumer implementation. A provider mismatch
 fails before database work. Rollback reverses the latest batch. MySQL DDL can commit partially; inspect the schema and history before retrying. SQLite remains
-supported outside this runner. See the [library guide](Laravel/README.md#migrations) for usage and provider limits.
+supported outside this runner. See the [library guide](LaraSharp/README.md#migrations) for usage and provider limits.
 
 ## Register and map routes
 
 In an application's `Program.cs`, configure route classes, build the application, and run it:
 
 ```csharp
-using Laravel;
-using Laravel.Routing;
+using LaraSharp;
+using LaraSharp.Routing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -95,13 +95,14 @@ synchronously before the run loop starts, the caller must dispose the wrapper wi
 
 ## Architecture
 
-The `Laravel` package combines a runtime library with two Roslyn extensions. The host chooses logging providers through `Microsoft.Extensions.Logging`.
+The `LaraSharp` package includes `LaraSharp.dll`, two Roslyn extensions (`LaraSharp.Generators.dll` and `LaraSharp.Analyzers.dll`), and
+`buildTransitive/LaraSharp.props`. The host chooses logging providers through `Microsoft.Extensions.Logging`.
 
-- [Framework library](Laravel/README.md): application setup, routes, middleware, model registries, and migrations.
-- [Example app](Laravel.ExampleApp/README.md): a runnable application and its endpoints.
-- [Example package](Laravel.ExamplePackage/README.md): a provider that registers package services and routes.
-- [Source generators](Laravel.Generators/README.md): service and model registries and duplicate middleware diagnostics.
-- [Analyzers](Laravel.Analyzers/README.md): compile-time style diagnostics.
+- [Framework library](LaraSharp/README.md): application setup, routes, middleware, model registries, and migrations.
+- [Example app](LaraSharp.ExampleApp/README.md): a runnable application and its endpoints.
+- [Example package](LaraSharp.ExamplePackage/README.md): a provider that registers package services and routes.
+- [Source generators](LaraSharp.Generators/README.md): service and model registries and duplicate middleware diagnostics.
+- [Analyzers](LaraSharp.Analyzers/README.md): compile-time style diagnostics.
 - [GitHub tooling](tools/LaraSharp.Tools/README.md): isolated CI issue triage.
 
 ## Further documentation
@@ -116,15 +117,15 @@ The `Laravel` package combines a runtime library with two Roslyn extensions. The
 ## Contributing
 
 Branch from `main` and submit a pull request. The build runs the compiler and [static analysis](docs/standards/policies/static-analysis.md).
-CI owns [formatting](docs/standards/policies/formatter-authority.md). Never run `dotnet format Laravel.sln` locally, even in check mode.
+CI owns [formatting](docs/standards/policies/formatter-authority.md). Never run `dotnet format LaraSharp.sln` locally, even in check mode.
 
 The MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
 build and test:
 
 ```sh
-dotnet restore Laravel.sln
-dotnet build Laravel.sln --no-restore
-dotnet test Laravel.Tests/Laravel.Tests.csproj
+dotnet restore LaraSharp.sln
+dotnet build LaraSharp.sln --no-restore
+dotnet test LaraSharp.Tests/LaraSharp.Tests.csproj
 dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
 ```
 

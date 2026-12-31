@@ -2,36 +2,36 @@
 
 ## Product and components
 
-- **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `Laravel`.
-- **[Laravel.Generators](../../Laravel.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
-- **[Laravel.Analyzers](../../Laravel.Analyzers/README.md)** — checks C# style independently of registry generation.
+- **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `LaraSharp`.
+- **[LaraSharp.Generators](../../LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
+- **[LaraSharp.Analyzers](../../LaraSharp.Analyzers/README.md)** — checks C# style independently of registry generation.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
 - **Framework database provider** — a scoped `IDatabaseProvider` implementation that performs provider-specific LaraSharp migration operations.
 - **EF Core provider** — the EF implementation configured on a context that supplies database services and generates migration SQL; it must match the framework
   database provider when running LaraSharp migrations.
-- **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a Laravel router during host build.
+- **Route definition** — an application-owned implementation of `IRouteDefinition` that registers routes with a LaraSharp router during host build.
 - **Definition prefix** — the explicit startup-only native route pattern passed to `WithRoutes<T>(prefix: "/api")`; it defaults to `""`, is not hot-reloaded, and
   implies no API middleware, statelessness, or authentication.
-- **Controller marker** — `Laravel.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC
+- **Controller marker** — `LaraSharp.Http.ControllerAttribute`, which opts a class into scoped concrete registration for minimal-API service injection, not MVC
   mapping.
 - **Generated assembly registry** — an assembly attribute emitted by the generator that adds scoped service defaults when a route definition selects that
   assembly.
 - **Model registry** — a generated collection of an assembly's model types, explicitly selected through `WithDatabase` for an EF context.
-- **Migration** — an application- or package-owned named schema change registered explicitly; the Laravel base adapts schema operations to EF operations.
+- **Migration** — an application- or package-owned named schema change registered explicitly; the LaraSharp base adapts schema operations to EF operations.
 - **Migration registry** — an ordinally sorted snapshot of migration registrations; the host merges application and package registries.
 - **Migration batch** — the pending migrations applied together by one explicit runner call, recorded in the shared LaraSharp history for reverse-order rollback.
 - **Native EF migration set** — a separate group of EF migrations and its snapshot, not discovered by the LaraSharp runner.
 - **Migration bundle** — an EF-generated executable for native EF migrations, separate from the LaraSharp runner.
 - **Schema blueprint** — the table definition used by `Schema.Create` to collect columns and indexes as native EF operations.
 - **Router** — a per-host wrapper that forwards route mapping to an ASP.NET Core endpoint builder.
-- **Route group** — a native ASP.NET Core group sharing a path prefix and endpoint conventions with its member endpoints and nested groups. Laravel callback
+- **Route group** — a native ASP.NET Core group sharing a path prefix and endpoint conventions with its member endpoints and nested groups. LaraSharp callback
   groups use that membership for inherited endpoint middleware.
 - **Host constraint** — native endpoint metadata that restricts matching by host; it does not capture host labels or authorize tenants.
 - **Endpoint filter** — a native ASP.NET Core handler filter that can inspect, wrap, or short-circuit endpoint execution.
 - **Native builder** — the underlying `WebApplicationBuilder` exposed for host and service configuration.
-- **Native host** — the `WebApplication` exposed by `Application.NativeApp`, where consumers can map native minimal endpoints outside Laravel route definitions.
+- **Native host** — the `WebApplication` exposed by `Application.NativeApp`, where consumers can map native minimal endpoints outside LaraSharp route definitions.
 
 ## Process and tooling
 
@@ -39,5 +39,5 @@
 - **Claim marker** — a bot-authored comment prefix that records a PR's issue claim on the PR or issue so GitHub tooling can track and release it.
 - **ADR** — architecture decision record. LaraSharp keeps decisions in [maintained documentation](./decisions/README.md) and prohibits new ADR files.
 - **Roslyn** — the .NET compiler platform used by the analyzers and source generators.
-- **xUnit** — the test framework used by `Laravel.Tests` and `LaraSharp.Tools.Tests`.
+- **xUnit** — the test framework used by `LaraSharp.Tests` and `LaraSharp.Tools.Tests`.
 - **ASP.NET Core** — the .NET framework that owns hosting, routing, and request processing for the library's native application.

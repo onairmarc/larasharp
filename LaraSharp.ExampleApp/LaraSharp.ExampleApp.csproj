@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="LaraSharp.Tests"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+        </PackageReference>
+        <ProjectReference Include="../LaraSharp/LaraSharp.csproj"/>
+        <ProjectReference Include="../LaraSharp.ExamplePackage/LaraSharp.ExamplePackage.csproj"/>
+        <ProjectReference Include="../LaraSharp.Generators/LaraSharp.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false"/>
+    </ItemGroup>
+    <PropertyGroup Condition="'$(GeneratorRejectionFixture)' == 'true'">
+        <DefineConstants>$(DefineConstants);GENERATOR_REJECTION_FIXTURE</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(GeneratorRejectionFixture)' == 'true'">
+        <Compile Include="../LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs"/>
+    </ItemGroup>
+</Project>

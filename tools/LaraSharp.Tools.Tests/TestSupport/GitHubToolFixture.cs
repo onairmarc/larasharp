@@ -14,7 +14,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Laravel.sln")))
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "LaraSharp.sln")))
         {
             root = root.Parent;
         }

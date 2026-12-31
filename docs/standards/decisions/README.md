@@ -14,5 +14,5 @@ architecture decision records (ADRs). Preserve existing decision documents.
 Describe the context and alternatives, the decision and its scope, and the consequences for callers or maintainers. When a decision changes, update the
 same section and explain any migration or compatibility costs.
 
-For example, the [application lifecycle](../../../Laravel/README.md#application-lifecycle) explains why the wrapper supports asynchronous disposal, who
+For example, the [application lifecycle](../../../LaraSharp/README.md#application-lifecycle) explains why the wrapper supports asynchronous disposal, who
 owns the host once the run loop starts, and what callers must do if URL setup fails.

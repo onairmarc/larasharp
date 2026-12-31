@@ -6,7 +6,7 @@ Compiler and analyzer findings expose defects that a formatter cannot fix, inclu
 
 **Rules:**
 
-- Developers and agents must run `dotnet build Laravel.sln --no-restore` before completing a change. Restore dependencies first when needed.
+- Developers and agents must run `dotnet build LaraSharp.sln --no-restore` before completing a change. Restore dependencies first when needed.
 - `Directory.Build.props` treats build and code-analysis warnings as errors. Fix encountered findings, including ones outside the current change.
 - Do not suppress findings, exclude files, weaken rules, or add baselines to pass the check.
 - For a false positive, clarify the code or type information, or fix the analyzer defect. The ban on suppressions still applies.

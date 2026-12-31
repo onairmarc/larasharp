@@ -1,0 +1,321 @@
+# LaraSharp library
+
+The library provides Laravel-inspired application setup while retaining native ASP.NET Core hosting and routing.
+
+## Structure
+
+| Component           | Source                        | Role                                                      |
+|---------------------|-------------------------------|-----------------------------------------------------------|
+| Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
+| Application         | `Application.cs`              | Wraps the native host                                     |
+| Browser authentication | `Auth/` | Signs users in with Identity Core and stores accounts through EF Core |
+| Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
+| Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
+| Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
+| Route groups | `Routing/PendingRouteGroup.cs` | Collects prefixes and middleware for callback groups |
+| Service registry | `Foundation/GeneratedServiceRegistryAttribute.cs` | Connects [generated registrations](../LaraSharp.Generators/README.md) to host setup |
+| Controller marker | `Http/ControllerAttribute.cs` | Selects controllers for scoped registration |
+| Database | `Database/Migrations/` and `Database/Schemas/` | Run registered migrations and build schema operations |
+| Project             | `LaraSharp.csproj`              | Declares the target framework and ASP.NET Core reference  |
+
+## Key components
+
+### Browser authentication
+
+Use `WithAuth()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from `LaraSharp.Auth.Authenticatable` and call `WithAuth<TUser>()`.
+Both overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry.
+Use the same user type at design time, at runtime, and in `Auth<TUser>`.
+
+The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
+application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
+`options.RegisterMigrations = false` in `WithAuth` to skip only auth migration registration. The EF model and other migrations stay registered.
+
+```csharp
+var builder = LaraSharp.Application.Configure(args)
+    .WithDatabase<AppDbContext>()
+    .WithAuth(options => options.LoginPath = "/login")
+    .WithRoutes<WebRoutes>();
+```
+
+Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs).
+With no `LoginPath`, a challenge returns 401. A configured login path receives
+the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect` after login. Add `.RequireAuthorization()`
+to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access denied returns 403.
+Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups
+use the application identity even when another authentication scheme adds an identity to the request.
+
+Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
+returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts
+per minute per normalized email and client address (IPv6 /64) on each host. Identity also tracks failed attempts and lockout in the database. Return the
+same public error for failed attempts. Use `UserManager<User>.CreateAsync(user, password)` to create users and Identity methods to change passwords.
+`LoginAsync` and `LoginUsingIdAsync` bypass credential and lockout checks. Only use them with an independently verified identity.
+
+`LogoutAsync()` clears the current browser cookie and request identity. It doesn't revoke copies of the cookie. Use `UserManager<User>.UpdateSecurityStampAsync`
+to revoke all existing cookies for a user. Every authenticated request checks the stored stamp and account existence. EF reuses the tracked user for `UserAsync()`.
+Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime` and
+`RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
+
+`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from `IAntiforgery.GetAndStoreTokens`
+in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require antiforgery validation for methods
+other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely on browser credentials.
+The `/api` prefix doesn't change these rules.
+
+### Schema expressions
+
+`LaraSharp.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,
+`NumberColumn(string)` and `TextColumn(string)` for column references, and `Add`, `Subtract`, `Multiply`, `Divide`, or `Concat` to combine expressions.
+Arithmetic operators accept numeric operands; `Concat` accepts text operands. Column names must not be null, blank, or contain NUL characters. Text literals
+must not be null or contain NUL characters, but may be empty. Binary operands must not be null.
+
+This type only builds and validates expression trees; the migration API does not execute them.
+
+### Migrations
+
+Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one validated registry.
+Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's name and factory
+in its migration class.
+Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the default `Down` does nothing.
+Use `Schema.NativeBuilder` for native EF operations.
+LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
+are separate and are not discovered by this runner.
+
+Configure a context with Pomelo MySQL and explicitly select each package provider. The application supplies its own list, and each selected package provider
+calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Migrations run only when explicitly requested; provider registration never runs them.
+
+To run pending migrations during application startup, opt in before building the host:
+
+```csharp
+builder.MigrateOnStartup();
+await using var app = await builder.BuildAsync();
+```
+
+`MigrateOnStartup()` requires `WithDatabase` and runs migrations in a disposable scope during `BuildAsync`, before providers boot and routes are mapped. A
+failure stops the build and disposes the host. Without this option, host build does not run migrations.
+
+```csharp
+using LaraSharp.Database.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+
+builder.WithMigrations(CreateWidgets.Registration);
+builder.WithProvider<MyPackageProvider>();
+
+await using var app = await builder.BuildAsync();
+await using var scope = app.NativeApp.Services.CreateAsyncScope();
+var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+var applied = await runner.MigrateAsync(cancellationToken);
+// In a separate explicit operation: await runner.RollbackAsync(cancellationToken);
+```
+
+For example, `CreateWidgets` declares its stable registration alongside its migration operations:
+
+```csharp
+using LaraSharp.Database.Migrations;
+using LaraSharp.Database.Schemas;
+
+public sealed class CreateWidgets : Migration
+{
+    public static MigrationRegistration Registration => new("202612190001_create_widgets", () => new CreateWidgets());
+
+    protected override void Up(Schema schema)
+        => schema.Create("widgets", table => table.Id());
+
+    public override void Down(Schema schema)
+        => schema.Drop("widgets");
+}
+```
+
+The runner uses the configured context and one scoped `IDatabaseProvider`. The built-in provider supports Pomelo MySQL; consumers can replace it. Both operations
+reject a provider whose `EfProviderName` does not match the context's EF provider before opening a connection or constructing migrations. It creates one `migrations`
+table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
+Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
+Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
+its changes intact, but rollback removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies stable.
+Do not run migrations concurrently against the same database.
+
+MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
+Inspect the schema and LaraSharp history before choosing a recovery action or retrying. `Down` cannot recover deleted data. Cancellation and provider failures
+propagate. Failures wrapped during an individual migration identify the migration and direction.
+
+Primary-key changes use short-lived Pomelo-named database procedures. If a needed procedure name already exists, the runner stops before changing the schema or
+history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so
+the runner can preserve its `AUTO_INCREMENT` property.
+
+The MySQL database provider owns the framework-authored SQL for history-table discovery, procedure collision checks, and setup and cleanup of those temporary
+procedures. EF generates migration commands; application SQL supplied through `Schema.NativeBuilder` remains an explicit escape hatch. The framework owns history
+rows and migration ordering, not the database provider. Duplicate history-table creation is handled as an existing table and logged once at warning level.
+
+Test-only SQL is separate from those production provider exceptions. Tests query the database independently rather than through `IDatabaseProvider`:
+
+- Isolated database creation and cleanup: `LaraSharp.Tests/TestSupport/MySqlTestDatabase.cs`.
+- Live schema, constraint, index, procedure, and process-list observations: `LaraSharp.Tests/Database/DatabaseConfigurationTests.cs`,
+  `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `LaraSharp.Tests/Database/MigrationRunnerTests.cs`,
+  `LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+- Procedure collision setup and invocation, triggers, sleeping commands, killed connections, and invalid SQL used to inject failures:
+  `LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`,
+  `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
+  `LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+- Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks,
+  and case-sensitive collation assertions: `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`,
+  `LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
+  `LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+
+`WithDatabase` registers `MySqlDatabaseProvider` as the scoped `IDatabaseProvider` default. Register a scoped implementation before `WithDatabase`, or replace
+the default afterward:
+
+```csharp
+using LaraSharp.Database.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+builder.NativeBuilder.Services.AddScoped<IDatabaseProvider, MyDatabaseProvider>();
+builder.WithDatabase<AppDbContext>(configure);
+// Alternatively, after WithDatabase:
+builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<IDatabaseProvider, MyDatabaseProvider>());
+```
+
+A consumer provider implements history-table discovery and creation, migration preflight, and operation execution, including its provider's cleanup and
+cancellation behavior. Its `EfProviderName` must match the configured EF provider. The host has one configured database and one bound framework database provider;
+there is no automatic provider discovery. The two-argument `MigrationRunner` constructor selects the built-in MySQL provider; the three-argument constructor
+accepts an explicit provider. Native EF migrations do not require an `IDatabaseProvider`.
+
+`Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default. `String`
+defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed 64-bit primary
+key named `id`, marked with `SchemaAnnotations.GeneratedIdentity` (`LaraSharp:GeneratedIdentity`, Boolean `true`). A framework database provider translates this
+intent for history and user tables without overwriting native annotations. `Schema.Create` also applies native SQLite or MySQL identity annotations for native EF
+migrations; other providers receive the marker unchanged. `Timestamps()` adds
+nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot preserve a
+`DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration. MySQL `DATETIME` supports up to
+six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision. The MySQL integration tests
+verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated application, rollback, and partial-DDL failure. Use the native builder or
+operation access for provider-specific details. Unique indexes default to `IX_<table>_<column>`, and primary keys to `PK_<table>`.
+
+`Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and
+foreign keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations. Pass
+`actions: (ReferentialAction.Cascade, ReferentialAction.SetNull)` to `ForeignKey` to set its update and delete actions; both default to `NoAction`. Native EF
+SQLite migrations remain available outside the runner. SQLite rebuilds some tables for constraint changes and needs the appropriate generated target models in
+both directions. Provider-specific operations may fail; failures are not silently skipped.
+
+The former migration-only metadata attributes, their enums, and `IGeneratedMigration` have been removed; use EF's native metadata instead.
+`LaraSharp.Database.Models.ModelKeyType` declares `Integer` and `Guid` key kinds.
+
+### Entity Framework models
+
+When `WithDatabase` has no explicit options callback, the framework reads `ConnectionStrings:DefaultConnection` and `Database:Provider` from the native
+ASP.NET Core configuration. The provider defaults to `sqlite`; set it to `mysql` for Pomelo MySQL. MySQL uses `Database:MySqlServerVersion`, defaulting to
+`8.0.0`. For environment variables, use `ConnectionStrings__DefaultConnection`, `Database__Provider`, and `Database__MySqlServerVersion`. A caller may supply
+`defaultConnectionString` as a SQLite fallback when no connection string is configured. An explicit options callback overrides these settings.
+
+Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly. Installing a
+package doesn't select its models; add its registry explicitly.
+
+```csharp
+using Microsoft.EntityFrameworkCore;
+using MyApplication.Generated;
+
+builder.WithDatabase<AppDbContext>(
+    options => options.UseSqlite(connectionString),
+    models: models => models.AddRegistry<Models>());
+```
+
+Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
+`WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
+caching distinguishes registry selections, the user type selected by `WithAuth`, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
+in the `WithDatabase` options callback;
+their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
+in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets and snapshots remain separate from the runner.
+
+### Service providers
+
+Explicitly select application and package providers with `builder.WithProvider<TProvider>()`. Installing a package alone does not register it; automatic
+discovery is not implemented. A provider derives from `LaraSharp.Foundation.ServiceProvider` and overrides `Register(ApplicationBuilder builder)` and optionally
+`Boot(Application app)`. Registration runs immediately, sees configuration at that point, and may use `NativeBuilder.Services` without building another
+container. Register packages first and application overrides afterward. Native DI selects the last single registration and preserves registration order for
+enumeration. Package providers can call `builder.WithRoutes<T>()` during `Register` to contribute route definitions and their generated service registry.
+
+Use `builder.AddSingleton<TService, TImplementation>()`, `AddScoped<TService, TImplementation>()`, and `AddTransient<TService, TImplementation>()` for fluent
+service bindings. Use the single-type forms, such as `builder.AddSingleton<TService>()`, to register a concrete service as itself with any of the three
+lifetimes. These methods retain native DI lifetime, validation, ordering, and disposal behavior. Use `NativeBuilder.Services` for other registrations, including
+factories, instances, and keyed services.
+
+After generated registries and native host build succeed, providers boot synchronously in selection order before route mapping. Nested selection retains
+call-entry order. Boot may resolve singletons; create and dispose a scope for scoped services. Providers must not start the host during boot and own their
+external effects. The builder owns provider instances but rejects disposable providers; native DI owns disposable services. Each builder is independent and must
+be used sequentially. Duplicate provider selection and disposable provider types are rejected before construction. A constructor or registration failure poisons
+the builder; discard it and retry with a fresh builder. Earlier side effects are not rolled back. Boot or route mapping failure disposes the host, preserving
+both failures if disposal fails. Once build starts, the builder cannot build or select another provider.
+
+### Application lifecycle
+
+Await `builder.BuildAsync()` to build the LaraSharp wrapper. This replaces `Build()` and is a source and binary breaking change. The wrapper implements only
+`IAsyncDisposable`: replace `using` and `Dispose()` with `await using` and `DisposeAsync()`. This lets DI asynchronously dispose services, including when
+provider boot or route mapping fails.
+
+```csharp
+var builder = Application.Configure(args);
+await using var app = await builder.BuildAsync();
+var nativeApp = app.NativeApp;
+```
+
+Pass `ApplicationOptions` to set native host settings before creating the builder:
+
+```csharp
+using LaraSharp.Foundation;
+
+var options = new ApplicationOptions(args)
+{
+    ApplicationName = "MyApplication",
+    EnvironmentName = "Development",
+    ContentRootPath = "/path/to/app",
+    WebRootPath = "/path/to/app/wwwroot"
+};
+var builder = Application.Configure(options);
+```
+
+Options snapshot their arguments. `Args` contains the raw command line, and unset host settings use native defaults. `ApplicationName` controls native MVC
+application-part discovery when the entry assembly differs from the application assembly; set it before registering MVC services. Explicit settings determine
+the native host environment when they conflict with host arguments. Native application configuration can still contain conflicting command-line values.
+
+Use `app.NativeApp` for native ASP.NET Core APIs. When calling `app.RunAsync()`, the native run loop owns disposal after it starts, including when startup
+fails. If synchronous URL setup fails before the run loop starts, the caller owns disposal and must await `app.DisposeAsync()`. When not running the
+application, the caller owns the wrapper as shown above. Build failures after host creation await host disposal; if disposal also fails, an `AggregateException`
+contains the operation error first and disposal error second.
+
+Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods return
+`RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters
+on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
+
+ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route
+definitions share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an
+inherited stack. Use `WithRoutes<ApiRoutes>(prefix: "/api")` to mount one definition under a native group. The prefix defaults to `""`; direct DI registrations
+remain unprefixed. It is explicit startup configuration, not hot-reloaded, and does not imply API middleware, statelessness, or authentication. The callback
+executes synchronously. Group middleware runs only on selected member endpoints, not same-prefix nonmembers, 404s, or 405s. Migrate prefix-wide groups by moving
+their endpoints inside the callback; configure native host middleware on `app.NativeApp` when it must run for other requests.
+
+Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order. Group
+and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
+type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on
+endpoint middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive
+calls on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls. Configure and map MVC
+independently; the library does not alter its application model. Native endpoints, host constraints, fallbacks, and `LinkGenerator` remain available without a
+LaraSharp-specific layer.
+
+The framework package delivers a C# source generator as an analyzer. It emits an assembly registry for accessible concrete `IMiddleware` implementations and
+classes marked `[LaraSharp.Http.Controller]`; both receive scoped concrete registrations. `BuildAsync()` invokes the registry once for each distinct assembly
+containing a `WithRoutes<T>()` definition, before building the native host. This explicit assembly boundary avoids assembly graph scanning and process-wide
+state. An assembly without a registry contributes nothing. An assembly without a selected route definition needs explicit registrations, as do conventional
+middleware and arbitrary services. The marker supports minimal-API service binding; it does not configure MVC or prevent native MVC controller discovery.
+
+Existing unkeyed concrete DI registrations win, including factories, instances, and other lifetimes. An interface-only or keyed registration does not replace
+the unkeyed concrete default. Register constructor dependencies normally. Registry failures propagate before host creation; discard the builder after a failure,
+because earlier registries may have changed its service collection. Native DI owns activation and reports missing dependencies.
+
+This does not provide typed controller-expression routes, domain-label capture, or name prefixes. Use native handlers with request-scoped controller injection,
+explicitly registered services, host constraints, endpoint filters, and host middleware. Host constraints do not authorize tenants. Mapping failures dispose the
+host; if disposal also fails, both errors remain visible.
+
+## Running and testing
+
+Run the [example app](../LaraSharp.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../README.md#contributing)
+with Docker or a disposable MySQL server. The migration tests create and drop databases.
+
+See [agent guidance](AGENTS.md) for the host boundary and implementation invariants.

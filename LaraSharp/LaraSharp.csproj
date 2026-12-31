@@ -1,0 +1,23 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+        <InternalsVisibleTo Include="LaraSharp.Tests"/>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
+        <PackageReference Include="Pomelo.EntityFrameworkCore.MySql"/>
+        <ProjectReference Include="../LaraSharp.Generators/LaraSharp.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"/>
+        <None Include="../LaraSharp.Generators/bin/$(Configuration)/netstandard2.0/LaraSharp.Generators.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
+        <None Include="../LaraSharp.Analyzers/bin/$(Configuration)/netstandard2.0/LaraSharp.Analyzers.dll"
+              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false"/>
+        <None Update="Properties/LaraSharp.props" Pack="true" PackagePath="buildTransitive/LaraSharp.props"/>
+    </ItemGroup>
+
+</Project>
