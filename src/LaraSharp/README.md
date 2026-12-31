@@ -43,6 +43,28 @@ after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiA
 403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks
 and user lookups use the application identity even when another authentication scheme adds an identity to the request.
 
+Group routes by who can use them. In [AccountRoutes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs), anyone can request a CSRF token, guests can sign in,
+and signed-in users can view their profile or sign out:
+
+```csharp
+routes.Get("/csrf-token", IssueCsrfToken);
+
+routes.Group(guest =>
+{
+    guest.Get("/login", ShowLoginForm);
+    guest.Post("/login", LoginAsync);
+}).Guest();
+
+routes.Group(account =>
+{
+    account.Get("/profile", ProfileAsync);
+    account.Post("/logout", LogoutAsync);
+}).RequireAuthorization();
+```
+
+Nested groups inherit authorization. Keep public routes outside the protected group, even when they share a URL prefix. If a route needs the group's other
+middleware, `.AllowAnonymous()` lets it bypass all authorization policies, including the fallback policy. Antiforgery checks still apply.
+
 Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
 returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts per
 minute per normalized email and client address (IPv6 /64) on each host. Identity also tracks failed attempts and lockout in the database. Return the same public

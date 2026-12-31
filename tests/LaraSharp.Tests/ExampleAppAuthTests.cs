@@ -43,7 +43,7 @@ public sealed class ExampleAppAuthTests
     [InlineData(true, HttpStatusCode.OK)]
     public async Task ApiWrite_SignedInWithCookie_RequiresCsrfHeader(bool includeToken, HttpStatusCode expected)
     {
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        await using var host = await BrowserAuthHost.StartWithAccountRoutesAsync();
         using var login = await host.LoginAsync();
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/messages")
@@ -64,7 +64,7 @@ public sealed class ExampleAppAuthTests
     [Fact]
     public async Task ExampleLogin_WrongPassword_RedisplaysOnlySafeFormValues()
     {
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        await using var host = await BrowserAuthHost.StartWithAccountRoutesAsync();
         const string password = "incorrect-password";
 
         using var login = await host.LoginViaFormAsync(remember: true, returnUrl: "/private", password: password);
@@ -82,9 +82,21 @@ public sealed class ExampleAppAuthTests
     }
 
     [Fact]
+    public async Task ExampleLogin_SignedInPost_RedirectsBeforeReadingForm()
+    {
+        await using var host = await BrowserAuthHost.StartWithAccountRoutesAsync();
+        using var login = await host.LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        using var response = await host.SendAsync("/login", HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/", response.Headers.Location?.OriginalString);
+    }
+
+    [Fact]
     public async Task ExampleLogin_NonFormPostWithValidCsrfToken_RejectsRequestAndLeavesGuestSignedOut()
     {
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        await using var host = await BrowserAuthHost.StartWithAccountRoutesAsync();
 
         using var login = await host.SendAsync("/login", HttpMethod.Post);
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
@@ -98,7 +110,7 @@ public sealed class ExampleAppAuthTests
     [InlineData("//external.example", "/profile")]
     public async Task ExampleLogin_ValidForm_RedirectsLocallyAndShowsProfile(string intended, string expected)
     {
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        await using var host = await BrowserAuthHost.StartWithAccountRoutesAsync();
         using var login = await host.LoginViaFormAsync(returnUrl: intended);
         Assert.Equal(expected, login.Headers.Location?.OriginalString);
         using var guest = await host.SendAsync("/login");

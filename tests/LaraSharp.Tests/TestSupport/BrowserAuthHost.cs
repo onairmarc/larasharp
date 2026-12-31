@@ -1,5 +1,6 @@
 using System.Net;
 using LaraSharp.Auth;
+using LaraSharp.ExampleApp.Routes;
 using Account = LaraSharp.Auth.User;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +17,7 @@ namespace LaraSharp.Tests.TestSupport;
 internal sealed class BrowserAuthHost : IAsyncDisposable
 {
     internal const string Email = "ada@example.com";
-    internal const string Password = "Sample-password-47!";
+    private const string Password = "Sample-password-47!";
     private readonly SqliteConnection _connection;
     private readonly CookieContainer _cookies = new();
     private readonly Application _app;
@@ -31,6 +32,9 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         _client = app.NativeApp.GetTestClient();
         _client.BaseAddress = Origin;
     }
+
+    internal static Task<BrowserAuthHost> StartWithAccountRoutesAsync()
+        => StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
 
     internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<LaraSharp.Foundation.ApplicationBuilder>? configureRoutes = null)
     {
@@ -82,6 +86,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         app.Routes.Prefix("/api").Group(api =>
         {
             api.Get("/", () => "private");
+            api.Get("/anonymous", () => "anonymous").AllowAnonymous();
             api.Post("/messages", (Message message) => Results.Ok(message));
             api.Prefix("/settings").Group(settings => settings.Get("/profile", () => "profile"));
         }).RequireApiAuth();
@@ -99,8 +104,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
 
     internal sealed record Message(string Text);
 
-    internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email)
-        => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post);
+    internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email, bool csrf = true)
+        => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post, csrf);
 
     internal async Task<HttpResponseMessage> LoginViaFormAsync(bool? remember = null, string? returnUrl = null, string password = Password)
     {

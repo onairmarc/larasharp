@@ -98,8 +98,9 @@ public sealed class BrowserAuthTests
     [InlineData("/api", "GET", HttpStatusCode.Unauthorized)]
     [InlineData("/api/messages", "POST", HttpStatusCode.Unauthorized)]
     [InlineData("/api/settings/profile", "GET", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/anonymous", "GET", HttpStatusCode.OK)]
     [InlineData("/api/public", "GET", HttpStatusCode.OK)]
-    public async Task RequireApiAuth_Guest_ProtectsOnlyGroupMembers(string path, string method, HttpStatusCode expected)
+    public async Task RequireApiAuth_Guest_ProtectsGroupMembersUnlessAnonymous(string path, string method, HttpStatusCode expected)
     {
         await using var host = await BrowserAuthHost.StartAsync();
         using var response = await host.SendAsync(path, new HttpMethod(method), csrf: false);
@@ -132,7 +133,7 @@ public sealed class BrowserAuthTests
     public async Task Login_MissingToken_RejectsBeforeSignIn()
     {
         await using var host = await BrowserAuthHost.StartAsync();
-        using var login = await host.SendAsync("/attempt?email=ada@example.com&remember=false&wrong=false", HttpMethod.Post, csrf: false);
+        using var login = await host.LoginAsync(csrf: false);
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         using var after = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);

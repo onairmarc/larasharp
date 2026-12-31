@@ -6,7 +6,7 @@ namespace LaraSharp.Routing;
 public sealed class PendingRouteGroup
 {
     private readonly IEndpointRouteBuilder _endpoints;
-    private readonly List<object> _operations = [];
+    private readonly List<MiddlewareOperation> _middleware = [];
     private string _prefix = "";
 
     internal PendingRouteGroup(IEndpointRouteBuilder endpoints)
@@ -22,46 +22,26 @@ public sealed class PendingRouteGroup
     }
 
     public PendingRouteGroup WithMiddleware<TMiddleware>()
-    {
-        _operations.Add(new RouteMiddleware(typeof(TMiddleware)));
-
-        return this;
-    }
+        => Add(new RouteMiddleware(typeof(TMiddleware)));
 
     public PendingRouteGroup WithoutMiddleware<TMiddleware>()
-    {
-        _operations.Add(new ExcludedMiddleware(typeof(TMiddleware)));
-
-        return this;
-    }
+        => Add(new ExcludedMiddleware(typeof(TMiddleware)));
 
     public PendingRouteGroup ReplaceMiddleware<TBefore, TAfter>()
-    {
-        _operations.Add(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter)));
-
-        return this;
-    }
+        => Add(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter)));
 
     public RouteGroupBuilder Group(Action<Router> callback)
     {
-        var group = _endpoints.MapGroup(_prefix);
-
-        IEndpointConventionBuilder convention = group;
-
-        var operations = _operations.ToArray();
-
-        convention.Add(endpoint =>
-        {
-            foreach (var operation in operations)
-            {
-                endpoint.Metadata.Add(operation);
-            }
-        });
-
-        convention.Finally(MiddlewareExtensions.BuildPipeline);
+        var group = _endpoints.MapGroup(_prefix).AddMiddleware(_middleware.ToArray());
 
         callback(new Router(group));
 
         return group;
+    }
+
+    private PendingRouteGroup Add(MiddlewareOperation operation)
+    {
+        _middleware.Add(operation);
+        return this;
     }
 }

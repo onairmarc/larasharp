@@ -12,8 +12,11 @@ public sealed class AccountRoutes : IRouteDefinition
     {
         routes.Get("/csrf-token", IssueCsrfToken);
 
-        routes.Get("/login", ShowLoginForm).Guest();
-        routes.Post("/login", LoginAsync).Guest();
+        routes.Group(guest =>
+        {
+            guest.Get("/login", ShowLoginForm);
+            guest.Post("/login", LoginAsync);
+        }).Guest();
 
         routes.Group(account =>
         {
