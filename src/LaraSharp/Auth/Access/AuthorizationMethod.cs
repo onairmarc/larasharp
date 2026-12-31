@@ -63,8 +63,9 @@ internal sealed class AuthorizationMethod
         }
     }
 
-    internal static GateCheck ClassGate(Type gate, Type user)
+    internal static GateCheck<TUser?> ClassGate<TUser>(Type gate) where TUser : Authenticatable
     {
+        var user = typeof(TUser);
         var method = gate.GetMethod("CheckAsync", BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding, [user]);
         if (method is null || method.ContainsGenericParameters)
         {

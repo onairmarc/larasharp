@@ -1,3 +1,4 @@
+using System.Reflection;
 using LaraSharp.Auth.Access;
 using LaraSharp.Auth.Database;
 using LaraSharp.Auth.Database.Migrations;
@@ -40,7 +41,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
     }
 
     protected abstract void RegisterRBACServices(IServiceCollection services, RBACOptions options);
-    internal abstract void RegisterAuthorization(IServiceCollection services, AuthorizationOptions options);
+    internal abstract void RegisterAuthorization(IServiceCollection services, IEnumerable<Assembly> assemblies);
 
     internal void RegisterTokens(Foundation.ApplicationBuilder builder, Action<ApiTokenOptions>? configure)
     {
@@ -93,6 +94,8 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
 internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Func<IServiceProvider, DbContext> database)
     : AuthServiceProvider(typeof(TUser)) where TUser : Authenticatable
 {
+    internal AuthorizationOptions<TUser> Authorization { get; } = new();
+
     public override void Register(Foundation.ApplicationBuilder builder)
     {
         if (options.RegisterMigrations)
@@ -105,15 +108,19 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     }
 
-    internal override void RegisterAuthorization(IServiceCollection services, AuthorizationOptions options)
+    internal override void RegisterAuthorization(IServiceCollection services, IEnumerable<Assembly> assemblies)
     {
-        options.Register<TUser>(services);
-        services.AddScoped<AuthorizeResource>(provider =>
+        foreach (var assembly in assemblies)
+        foreach (var policy in assembly.GetCustomAttributes<GeneratedPolicyAttribute>())
         {
-            var gate = provider.GetRequiredService<IGate<TUser>>();
-            return (ability, resource) => gate.AuthorizeAsync(ability, resource);
-        });
-        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AccessHandler<TUser>>();
+            Authorization.AddDiscoveredPolicy(policy.ModelType, policy.PolicyType);
+        }
+
+        Authorization.Register(services);
+        services.AddScoped(provider => new RequestAccess(
+            provider.GetRequiredService<Auth<TUser>>().Check,
+            provider.GetRequiredService<IGate<TUser>>,
+            provider.GetRequiredService<IRBAC<TUser>>));
     }
 
     protected override void RegisterRBACServices(IServiceCollection services, RBACOptions options)
@@ -125,7 +132,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
                 new EfRBACStore<TUser>(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
         }
 
-        services.TryAddScoped<IRBAC<TUser>>(provider => new RBAC.RBAC<TUser>(
+        services.TryAddScoped<IRBAC<TUser>>(provider => new RoleBasedAccess<TUser>(
             provider.GetRequiredService<IRBACStore<TUser>>(),
             provider.GetRequiredService<Auth<TUser>>().Id,
             provider.GetService<ITenantProvider>()));

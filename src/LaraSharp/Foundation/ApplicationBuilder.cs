@@ -27,7 +27,6 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
     private AuthServiceProvider? _auth;
-    private readonly AuthorizationOptions _authorization = new();
     private bool _configuringAuth;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
@@ -123,16 +122,19 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             auth.RegisterRBAC(this, configure);
         });
 
-    public ApplicationBuilder WithAuthorization(Action<AuthorizationOptions> configure)
+    public ApplicationBuilder WithAuthorization(Action<AuthorizationOptions<User>> configure)
+        => WithAuthorization<User>(configure);
+
+    public ApplicationBuilder WithAuthorization<TUser>(Action<AuthorizationOptions<TUser>> configure) where TUser : Authenticatable
         => ConfigureAuthentication(() =>
         {
             ArgumentNullException.ThrowIfNull(configure);
-            if (_auth is null)
+            if (_auth is not AuthServiceProvider<TUser> auth)
             {
-                throw new InvalidOperationException("Call WithAuth before WithAuthorization.");
+                throw new InvalidOperationException("Call WithAuth before WithAuthorization and use the same user type for both.");
             }
 
-            configure(_authorization);
+            configure(auth.Authorization);
         });
 
     private ApplicationBuilder ConfigureAuthentication(Action register)
@@ -378,16 +380,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             registry.Register(NativeBuilder.Services);
         }
 
-        if (_auth is not null)
-        {
-            foreach (var assembly in _routeAssemblies)
-            foreach (var policy in assembly.GetCustomAttributes<GeneratedPolicyAttribute>())
-            {
-                _authorization.AddDiscoveredPolicy(policy.ModelType, policy.PolicyType);
-            }
-
-            _auth.RegisterAuthorization(NativeBuilder.Services, _authorization);
-        }
+        _auth?.RegisterAuthorization(NativeBuilder.Services, _routeAssemblies);
 
         var app = NativeBuilder.Build();
         var application = new Application(app);

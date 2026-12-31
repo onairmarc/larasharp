@@ -1,26 +1,35 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LaraSharp.Auth.Access;
 
-public sealed class AuthorizationOptions
+public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where TUser : Authenticatable
 {
     private readonly Dictionary<Type, Type> _policies = [];
     private readonly Dictionary<Type, Type> _discovered = [];
-    private readonly Dictionary<string, GateCheck> _gates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Type> _classGates = new(StringComparer.Ordinal);
-    private readonly List<BeforeGate> _before = [];
-    private readonly List<AfterGate> _after = [];
-    private readonly List<GateObserver> _observers = [];
+
+    public AuthorizationOptions() : base(new(), guests: false)
+        => IncludingGuests = new(Callbacks, guests: true);
+
+    /// <summary>Register callbacks that also accept a null user on guest requests.</summary>
+    public GateDefinitions<TUser?> IncludingGuests { get; }
 
     public void AddPolicy<TModel, TPolicy>() where TPolicy : class
-        => _policies.Add(typeof(TModel), typeof(TPolicy));
+    {
+        _policies.Add(typeof(TModel), typeof(TPolicy));
+        _discovered.Remove(typeof(TModel));
+    }
 
     internal void AddDiscoveredPolicy(Type model, Type policy)
     {
-        if (!_policies.ContainsKey(model) && !_discovered.TryAdd(model, policy) && _discovered[model] != policy)
+        if (_policies.ContainsKey(model))
+        {
+            return;
+        }
+
+        if (!_discovered.TryAdd(model, policy) && _discovered[model] != policy)
         {
             throw new InvalidOperationException($"Multiple policies for {model}. Register one explicitly with AddPolicy.");
         }
@@ -30,113 +39,110 @@ public sealed class AuthorizationOptions
     public void AddGate<TGate>(AbilityName ability) where TGate : class
         => _classGates.Add(ability.Value, typeof(TGate));
 
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, bool> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, user => Task.FromResult<AuthorizationResponse>(check(user)));
-
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, AuthorizationResponse> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, user => Task.FromResult(check(user)));
-
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, Task<bool>> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, async user => await check(user));
-
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, Task<AuthorizationResponse>> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, check);
-
-    [OverloadResolutionPriority(-1)]
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, ValueTask<bool>> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, async user => await check(user));
-
-    [OverloadResolutionPriority(-1)]
-    public void AddGate<TUser>(AbilityName ability, Func<TUser, ValueTask<AuthorizationResponse>> check) where TUser : Authenticatable?
-        => AddGate<TUser>(ability, check, user => check(user).AsTask());
-
-    private void AddGate<TUser>(AbilityName ability, Delegate handler, Func<TUser, Task<AuthorizationResponse>> check)
-        where TUser : Authenticatable?
-    {
-        var accepts = AcceptsUser<TUser>(handler);
-        _gates.Add(ability.Value, (_, user) => accepts(user)
-            ? check((TUser)user!)
-            : Task.FromResult(AuthorizationResponse.Deny()));
-    }
-
-    /// <summary>Return null to continue checking the ability.</summary>
-    public void Before<TUser>(Func<TUser, string, object?, bool?> hook) where TUser : Authenticatable?
-        => Before<TUser>(hook, (user, ability, resource) => ValueTask.FromResult(hook(user, ability, resource)));
-
-    [OverloadResolutionPriority(-1)]
-    public void Before<TUser>(Func<TUser, string, object?, Task<bool?>> hook) where TUser : Authenticatable?
-        => Before<TUser>(hook, (user, ability, resource) => new ValueTask<bool?>(hook(user, ability, resource)));
-
-    [OverloadResolutionPriority(-2)]
-    public void Before<TUser>(Func<TUser, string, object?, ValueTask<bool?>> hook) where TUser : Authenticatable?
-        => Before<TUser>(hook, hook);
-
-    private void Before<TUser>(Delegate handler, Func<TUser, string, object?, ValueTask<bool?>> hook) where TUser : Authenticatable?
-    {
-        var accepts = AcceptsUser<TUser>(handler);
-        _before.Add((user, ability, resource) => accepts(user)
-            ? hook((TUser)user!, ability, resource)
-            : default);
-    }
-
-    /// <summary>Only a missing decision can be filled. Observers receive the final response.</summary>
-    public void After<TUser>(Func<TUser, string, object?, AuthorizationResponse?, bool?> hook) where TUser : Authenticatable?
-    {
-        var accepts = AcceptsUser<TUser>(hook);
-        _after.Add((user, ability, resource, response) => accepts(user)
-            ? hook((TUser)user!, ability, resource, response)
-            : null);
-    }
-
-    public void Evaluated<TUser>(Action<TUser, string, object?, AuthorizationResponse> observer) where TUser : Authenticatable?
-    {
-        var accepts = AcceptsUser<TUser>(observer);
-        _observers.Add((user, ability, resource, response) =>
-        {
-            if (accepts(user))
-            {
-                observer((TUser)user!, ability, resource, response);
-            }
-        });
-    }
-
-    private static Predicate<Authenticatable?> AcceptsUser<TUser>(Delegate handler) where TUser : Authenticatable?
-    {
-        var parameter = handler.Method.GetParameters()[0];
-        var guests = new NullabilityInfoContext().Create(parameter).ReadState == NullabilityState.Nullable;
-        return user => user is null ? guests : user is TUser;
-    }
-
-    internal void Register<TUser>(IServiceCollection services) where TUser : Authenticatable
+    internal void Register(IServiceCollection services)
     {
         var policies = new Dictionary<Type, PolicyActions>();
-        foreach (var (model, policy) in _policies.Concat(_discovered.Where(pair => !_policies.ContainsKey(pair.Key))))
+        foreach (var (model, policy) in _policies.Concat(_discovered))
         {
             policies.Add(model, new PolicyActions(typeof(TUser), model, policy));
             services.TryAddScoped(policy);
         }
 
-        var gates = new Dictionary<string, GateCheck>(_gates, StringComparer.Ordinal);
+        var gates = new Dictionary<string, GateCheck<TUser?>>(Callbacks.Gates, StringComparer.Ordinal);
         foreach (var (ability, gate) in _classGates)
         {
-            gates.Add(ability, AuthorizationMethod.ClassGate(gate, typeof(TUser)));
+            gates.Add(ability, AuthorizationMethod.ClassGate<TUser>(gate));
             services.TryAddScoped(gate);
         }
 
-        var settings = new GateSettings(gates, [.. _before], [.. _after], [.. _observers]);
+        var settings = new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
         services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
         services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
             () => provider.GetRequiredService<Auth<TUser>>().UserAsync()));
     }
 }
 
-internal delegate Task<AuthorizationResponse> GateCheck(IServiceProvider services, Authenticatable? user);
-internal delegate ValueTask<bool?> BeforeGate(Authenticatable? user, string ability, object? resource);
-internal delegate bool? AfterGate(Authenticatable? user, string ability, object? resource, AuthorizationResponse? response);
-internal delegate void GateObserver(Authenticatable? user, string ability, object? resource, AuthorizationResponse response);
+public class GateDefinitions<TUser> where TUser : Authenticatable?
+{
+    internal GateCallbacks<TUser?> Callbacks { get; }
+    private readonly bool _guests;
 
-internal sealed record GateSettings(
-    IReadOnlyDictionary<string, GateCheck> Gates,
-    BeforeGate[] Before,
-    AfterGate[] After,
-    GateObserver[] Observers);
+    internal GateDefinitions(GateCallbacks<TUser?> callbacks, bool guests)
+    {
+        Callbacks = callbacks;
+        _guests = guests;
+    }
+
+    public void AddGate(AbilityName ability, Func<TUser, bool> check)
+        => Define(ability, user => Task.FromResult<AuthorizationResponse>(check(user)));
+
+    public void AddGate(AbilityName ability, Func<TUser, AuthorizationResponse> check)
+        => Define(ability, user => Task.FromResult(check(user)));
+
+    public void AddGate(AbilityName ability, Func<TUser, Task<bool>> check)
+        => Define(ability, async user => await check(user));
+
+    public void AddGate(AbilityName ability, Func<TUser, Task<AuthorizationResponse>> check)
+        => Define(ability, check);
+
+    [OverloadResolutionPriority(-1)]
+    public void AddGate(AbilityName ability, Func<TUser, ValueTask<bool>> check)
+        => Define(ability, async user => await check(user));
+
+    [OverloadResolutionPriority(-1)]
+    public void AddGate(AbilityName ability, Func<TUser, ValueTask<AuthorizationResponse>> check)
+        => Define(ability, user => check(user).AsTask());
+
+    private void Define(AbilityName ability, Func<TUser, Task<AuthorizationResponse>> check)
+        => Callbacks.Gates.Add(ability.Value, (_, user) => user is not null || _guests
+            ? check(user!)
+            : Task.FromResult(AuthorizationResponse.Deny()));
+
+    /// <summary>Return null to continue checking the ability.</summary>
+    public void Before(Func<TUser, string, object?, bool?> hook)
+        => Before((user, ability, resource) => ValueTask.FromResult(hook(user, ability, resource)));
+
+    [OverloadResolutionPriority(-1)]
+    public void Before(Func<TUser, string, object?, Task<bool?>> hook)
+        => Before((user, ability, resource) => new ValueTask<bool?>(hook(user, ability, resource)));
+
+    [OverloadResolutionPriority(-2)]
+    public void Before(Func<TUser, string, object?, ValueTask<bool?>> hook)
+        => Callbacks.Before.Add((user, ability, resource) => user is not null || _guests
+            ? hook(user!, ability, resource)
+            : default);
+
+    /// <summary>Only a missing decision can be filled. Observers receive the final response.</summary>
+    public void After(Func<TUser, string, object?, AuthorizationResponse?, bool?> hook)
+        => Callbacks.After.Add((user, ability, resource, response) => user is not null || _guests
+            ? hook(user!, ability, resource, response)
+            : null);
+
+    public void Evaluated(Action<TUser, string, object?, AuthorizationResponse> observer)
+        => Callbacks.Observers.Add((user, ability, resource, response) =>
+        {
+            if (user is not null || _guests)
+            {
+                observer(user!, ability, resource, response);
+            }
+        });
+}
+
+internal sealed class GateCallbacks<TUser>
+{
+    internal Dictionary<string, GateCheck<TUser>> Gates { get; } = new(StringComparer.Ordinal);
+    internal List<BeforeGate<TUser>> Before { get; } = [];
+    internal List<AfterGate<TUser>> After { get; } = [];
+    internal List<GateObserver<TUser>> Observers { get; } = [];
+}
+
+internal delegate Task<AuthorizationResponse> GateCheck<TUser>(IServiceProvider services, TUser? user);
+internal delegate ValueTask<bool?> BeforeGate<TUser>(TUser? user, string ability, object? resource);
+internal delegate bool? AfterGate<TUser>(TUser? user, string ability, object? resource, AuthorizationResponse? response);
+internal delegate void GateObserver<TUser>(TUser? user, string ability, object? resource, AuthorizationResponse response);
+
+internal sealed record GateSettings<TUser>(
+    IReadOnlyDictionary<string, GateCheck<TUser>> Gates,
+    BeforeGate<TUser>[] Before,
+    AfterGate<TUser>[] After,
+    GateObserver<TUser>[] Observers);

@@ -188,14 +188,19 @@ indicates a different origin. Configure each development origin, including its p
 for stored grants and `WithAuthorization()` to register named gates or select policies explicitly. Import `LaraSharp.Auth` for endpoint extensions.
 
 ```csharp
-builder.WithAuth<User>()
+builder.WithAuth()
     .WithRBAC()
     .WithAuthorization(options =>
     {
-        options.AddGate<User>("verified", user => user.EmailVerifiedAt.HasValue);
+        options.AddGate("verified", user => user.EmailVerifiedAt.HasValue);
+        options.IncludingGuests.AddGate("preview", user => user is null || user.EmailVerifiedAt.HasValue);
         options.AddPolicy<Widget, WidgetPolicy>();
     });
 ```
+
+For a custom account, pair `WithAuth<Member>()` with `WithAuthorization<Member>(...)`. The builder checks that both calls select the same type. All gate and
+hook callbacks in the configuration receive that account type. Use `IncludingGuests` to run a callback for guests too. It receives a nullable account.
+Class gates and policies opt into guest access with a nullable user parameter on the method itself.
 
 #### Roles and permissions
 
@@ -249,12 +254,12 @@ permission with the same name can't bypass the policy. `WithRBAC(options => opti
 check the user's global permissions. The default is off.
 
 For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp
-compiles delegates for class gates and policy methods at host build. A global `options.Before<User>((user, ability, resource) => ...)` can return `true`
+compiles delegates for class gates and policy methods at host build. A global `options.Before((user, ability, resource) => ...)` can return `true`
 or `false` to decide immediately, or `null` to continue. On a matching policy action, `BeforeAsync(User user, string ability)` can do the same. A third
 model parameter restricts the hook to instance actions. Use the model to check ownership before granting an override.
 
-`options.After<User>((user, ability, resource, response) => ...)` can supply a boolean decision only when the response is null. Otherwise the existing
-decision stands. Unresolved checks deny access. Register `options.Evaluated<User>((user, ability, resource, response) => ...)` to observe the final response,
+`options.After((user, ability, resource, response) => ...)` can supply a boolean decision only when the response is null. Otherwise the existing
+decision stands. Unresolved checks deny access. Register `options.Evaluated((user, ability, resource, response) => ...)` to observe the final response,
 including decisions from `Before`.
 
 #### Route checks and overrides

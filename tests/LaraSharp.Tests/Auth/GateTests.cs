@@ -10,14 +10,14 @@ namespace LaraSharp.Tests.Auth;
 public sealed class GateTests
 {
     private readonly ServiceCollection _services = new();
-    private readonly AuthorizationOptions _options = new();
+    private readonly AuthorizationOptions<User> _options = new();
 
     [Fact]
     public async Task ForUser_IndependentScopesAndUsers_ResolvesScopedPoliciesWithoutChangingTheOriginalUser()
     {
         _services.AddScoped<Editor>();
         _options.AddDiscoveredPolicy(typeof(Document), typeof(DocumentPolicy));
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider(validateScopes: true);
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
@@ -43,8 +43,8 @@ public sealed class GateTests
     {
         _services.AddScoped<Editor>();
         _options.AddPolicy<Document, DocumentPolicy>();
-        _options.AddGate<User>(name, _ => true);
-        _options.Register<User>(_services);
+        _options.AddGate(name, _ => true);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -70,7 +70,7 @@ public sealed class GateTests
             _options.AddDiscoveredPolicy(typeof(Document), typeof(DocumentPolicy));
         }
 
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -83,9 +83,9 @@ public sealed class GateTests
     [Fact]
     public async Task AuthorizeAsync_RegistrationSnapshot_UsesConfiguredGateAndDeniesUnknownNames()
     {
-        _options.AddGate<User>("export", _ => AuthorizationResponse.Allow("Approved"));
-        _options.Register<User>(_services);
-        _options.AddGate<User>("late", _ => true);
+        _options.AddGate("export", _ => AuthorizationResponse.Allow("Approved"));
+        _options.Register(_services);
+        _options.AddGate("late", _ => true);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -95,14 +95,14 @@ public sealed class GateTests
     }
 
     [Fact]
-    public async Task AllowsAsync_Guest_OnlyCallsHandlersWithNullableUsers()
+    public async Task AllowsAsync_Guest_OnlyCallsOptedInHandlers()
     {
         _services.AddScoped<Editor>();
         _options.AddPolicy<Document, DocumentPolicy>();
-        _options.AddGate("public", (User? user) => user is null);
+        _options.IncludingGuests.AddGate("public", user => user is null);
         _options.AddGate("private", (User user) => true);
-        _options.Before<User>((_, _, _) => true);
-        _options.Register<User>(_services);
+        _options.Before((_, _, _) => true);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var guest = provider.GetRequiredService<IGate<User>>().ForUser(null);
 
@@ -110,6 +110,35 @@ public sealed class GateTests
         Assert.False(await guest.AllowsAsync("private"));
         Assert.True(await guest.AllowsAsync(Ability.View, new Document(1)));
         Assert.False(await guest.AllowsAsync(Ability.Create, typeof(Document)));
+    }
+
+    [Fact]
+    public async Task IncludingGuests_Hooks_KeepTheirOrderAndObserveFinalDecisions()
+    {
+        var calls = new List<string>();
+        _options.Before((_, _, _) => false);
+        _options.IncludingGuests.Before((user, _, _) =>
+        {
+            calls.Add("before");
+            return user is null ? null : false;
+        });
+        _options.After((_, _, _, _) => false);
+        _options.IncludingGuests.After((user, _, _, response) =>
+        {
+            calls.Add("after");
+            return user is null && response is null;
+        });
+        _options.Evaluated((_, _, _, _) => calls.Add("authenticated"));
+        _options.IncludingGuests.Evaluated((_, _, _, response) => calls.Add(response.Allowed ? "allowed" : "denied"));
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var gate = provider.GetRequiredService<IGate<User>>();
+
+        Assert.True(await gate.ForUser(null).AllowsAsync("preview"));
+        Assert.Equal(["before", "after", "allowed"], calls);
+        calls.Clear();
+        Assert.False(await gate.ForUser(new User()).AllowsAsync("preview"));
+        Assert.Equal(["after", "authenticated", "denied"], calls);
     }
 
     [Theory]
@@ -120,14 +149,14 @@ public sealed class GateTests
     {
         var calls = 0;
         var observed = new List<AuthorizationResponse>();
-        _options.Before<User>((_, _, _) => decision);
-        _options.AddGate<User>("export", _ =>
+        _options.Before((_, _, _) => decision);
+        _options.AddGate("export", _ =>
         {
             calls++;
             return Task.FromResult(false);
         });
-        _options.Evaluated<User>((_, _, _, response) => observed.Add(response));
-        _options.Register<User>(_services);
+        _options.Evaluated((_, _, _, response) => observed.Add(response));
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -145,10 +174,10 @@ public sealed class GateTests
     {
         var store = new PermissionStore();
         _services.AddSingleton(new RBACOptions { PermissionsAsGates = enabled });
-        _services.AddScoped<IRBAC<User>>(_ => new RBAC<User>(store, () => 2));
-        _options.AddGate<User>("export", _ => false);
+        _services.AddScoped<IRBAC<User>>(_ => new RoleBasedAccess<User>(store, () => 2));
+        _options.AddGate("export", _ => false);
         _options.AddPolicy<Document, HiddenPolicy>();
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User { Id = 1 });
 
@@ -166,7 +195,7 @@ public sealed class GateTests
     public async Task Register_CustomGate_DerivesChecksAndEnforcementFromOneDecision()
     {
         _services.AddScoped<IGate<User>, OwnerGate>();
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var guest = provider.GetRequiredService<IGate<User>>();
         var owner = guest.ForUser(new User { Id = 7 });
@@ -183,7 +212,7 @@ public sealed class GateTests
     {
         _services.AddScoped<IPolicyResolver<User>, CustomResolver>();
         _options.AddPolicy<Document, HiddenPolicy>();
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
         var resolver = Assert.IsType<CustomResolver>(scope.ServiceProvider.GetRequiredService<IPolicyResolver<User>>());
@@ -202,7 +231,7 @@ public sealed class GateTests
     public async Task InspectAsync_ResourceHook_CanDenyAnOtherwiseAllowedAction()
     {
         _options.AddPolicy<Document, OwnerPolicy>();
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User { Id = 1 });
 
@@ -215,7 +244,7 @@ public sealed class GateTests
     public async Task InspectAsync_PolicyBefore_OnlyRunsWhenAnActionMatchesAndCanDefer()
     {
         _options.AddPolicy<Document, ModeratedPolicy>();
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
         var policy = provider.GetRequiredService<ModeratedPolicy>();
@@ -237,17 +266,17 @@ public sealed class GateTests
     public async Task InspectAsync_DecisionHooks_OnlyFillMissingResultsAndNotifyObserversLast(string name, bool expected)
     {
         var observed = new List<AuthorizationResponse>();
-        _options.Before<User>(async (_, ability, _) =>
+        _options.Before(async (_, ability, _) =>
         {
             await Task.Yield();
             return ability == "veto" ? false : null;
         });
-        _options.AddGate<User>("blocked", _ => ValueTask.FromResult(false));
-        _options.AddGate<User>("permitted", _ => ValueTask.FromResult(AuthorizationResponse.Allow()));
-        _options.Evaluated<User>((_, _, _, response) => observed.Add(response));
-        _options.After<User>((_, _, _, response) => response?.Allowed != true);
-        _options.After<User>((_, _, _, _) => false);
-        _options.Register<User>(_services);
+        _options.AddGate("blocked", _ => ValueTask.FromResult(false));
+        _options.AddGate("permitted", _ => ValueTask.FromResult(AuthorizationResponse.Allow()));
+        _options.Evaluated((_, _, _, response) => observed.Add(response));
+        _options.After((_, _, _, response) => response?.Allowed != true);
+        _options.After((_, _, _, _) => false);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -261,8 +290,8 @@ public sealed class GateTests
     public async Task InspectAsync_AfterFallback_FillsUnknownActionsAndPreservesPolicyDenial()
     {
         _options.AddPolicy<Document, HiddenPolicy>();
-        _options.After<User>((_, _, _, _) => true);
-        _options.Register<User>(_services);
+        _options.After((_, _, _, _) => true);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
@@ -278,7 +307,7 @@ public sealed class GateTests
     {
         _services.AddScoped<Editor>();
         _options.AddGate<ExportGate>("export");
-        _options.Register<User>(_services);
+        _options.Register(_services);
         using var provider = _services.BuildServiceProvider(validateScopes: true);
         using var scope = provider.CreateScope();
         scope.ServiceProvider.GetRequiredService<Editor>().UserId = 7;

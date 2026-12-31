@@ -1,6 +1,5 @@
 using LaraSharp.Auth.Access;
 using LaraSharp.Auth.RBAC;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,8 +30,8 @@ public static class AuthorizationExtensions
                     return Results.NotFound();
                 }
 
-                var authorize = invocation.HttpContext.RequestServices.GetRequiredService<AuthorizeResource>();
-                await authorize(ability, resource);
+                var access = invocation.HttpContext.RequestServices.GetRequiredService<RequestAccess>();
+                await access.Gate().AuthorizeAsync(ability, resource);
                 return await next(invocation);
             };
         });
@@ -42,7 +41,7 @@ public static class AuthorizationExtensions
     {
         ArgumentNullException.ThrowIfNull(ability);
 
-        return builder.RequireAuthorization(new AccessRequirement.Gate(ability));
+        return builder.RequireAuthorization(EndpointAuthorization.ForUser(access => access.Gate().AllowsAsync(ability)));
     }
 
     public static TBuilder RequireRole<TBuilder>(this TBuilder builder, RoleName role) where TBuilder : IEndpointConventionBuilder
@@ -74,26 +73,6 @@ public static class AuthorizationExtensions
         }
 
         var required = names.ToArray();
-        return builder.RequireAuthorization(new AccessRequirement.Grants(access => check(access, required)));
-    }
-}
-
-internal delegate Task AuthorizeResource(AbilityName ability, object resource);
-
-internal abstract class AccessRequirement : AuthorizeAttribute, IAuthorizationRequirementData, IAuthorizationRequirement
-{
-    public IEnumerable<IAuthorizationRequirement> GetRequirements()
-    {
-        yield return this;
-    }
-
-    internal sealed class Gate(AbilityName ability) : AccessRequirement
-    {
-        internal AbilityName Ability { get; } = ability;
-    }
-
-    internal sealed class Grants(Func<IAccess, Task<bool>> check) : AccessRequirement
-    {
-        internal Func<IAccess, Task<bool>> Check { get; } = check;
+        return builder.RequireAuthorization(EndpointAuthorization.ForUser(access => check(access.Grants(), required)));
     }
 }

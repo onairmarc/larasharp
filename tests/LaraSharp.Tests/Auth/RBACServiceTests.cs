@@ -11,7 +11,7 @@ public sealed class RBACServiceTests
     {
         long? id = null;
         var store = new Store();
-        var service = new RBAC<User>(store, () => id);
+        var service = new RoleBasedAccess<User>(store, () => id);
 
         Assert.False(await service.HasPermissionAsync("write"));
         Assert.Empty(store.Reads);
@@ -31,7 +31,7 @@ public sealed class RBACServiceTests
     public async Task Checks_MultipleNames_MatchAnyOrAll(string firstRole, string secondRole, string firstPermission, string secondPermission, bool any, bool all)
     {
         var store = new Store();
-        var service = new RBAC<User>(store, () => 1);
+        var service = new RoleBasedAccess<User>(store, () => 1);
         var user = new User { Id = 2 };
         RoleName[] roles = [firstRole, secondRole];
         PermissionName[] permissions = [firstPermission, secondPermission];
@@ -47,7 +47,7 @@ public sealed class RBACServiceTests
     [Fact]
     public async Task Checks_EmptyRequirements_DenyAccess()
     {
-        var service = new RBAC<User>(new Store(), () => 1);
+        var service = new RoleBasedAccess<User>(new Store(), () => 1);
 
         Assert.False(await service.HasAllRolesAsync());
         Assert.False(await service.HasAnyRoleAsync());
@@ -59,7 +59,7 @@ public sealed class RBACServiceTests
     public async Task ForCurrentTenant_ResolvedTenant_IsolatesScopedAndExplicitChecks()
     {
         var store = new Store();
-        var service = new RBAC<User>(store, () => 1, new Tenant(7));
+        var service = new RoleBasedAccess<User>(store, () => 1, new Tenant(7));
         var tenant = service.ForCurrentTenant();
         var user = new User { Id = 2 };
 
@@ -67,6 +67,7 @@ public sealed class RBACServiceTests
         Assert.True(await service.ForTeam(8).ForUser(user).HasPermissionAsync(Names.Write));
         Assert.True(await service.HasRoleAsync("Editor"));
         Assert.Throws<InvalidOperationException>(() => tenant.ForTeam(9));
+        Assert.Throws<InvalidOperationException>(() => service.ForTeam(8).ForCurrentTenant());
         Assert.Equal(new (long, long?)[] { (2, 7), (2, 8), (1, null) }, store.Reads);
     }
 
@@ -74,22 +75,43 @@ public sealed class RBACServiceTests
     public async Task ForCurrentTenant_NoTenant_RejectsGlobalFallback()
     {
         var store = new Store();
-        var service = new RBAC<User>(store, () => 1);
-        var unresolved = new RBAC<User>(store, () => 1, new Tenant(null));
+        var service = new RoleBasedAccess<User>(store, () => 1);
+        var unresolved = new RoleBasedAccess<User>(store, () => 1, new Tenant(null)).ForCurrentTenant();
 
         Assert.False(await service.ForCurrentTenant().HasRoleAsync("Editor"));
-        Assert.False(await unresolved.ForCurrentTenant().HasPermissionAsync("write"));
-        var selected = unresolved.ForCurrentTenant().ForUser(new User { Id = 1 });
+        Assert.False(await unresolved.HasPermissionAsync("write"));
+        Assert.Throws<InvalidOperationException>(() => unresolved.ForTeam(7));
+        Assert.Throws<InvalidOperationException>(() => unresolved.ForRole(Names.Editor));
+        var selected = unresolved.ForUser(new User { Id = 1 });
+        Assert.False(await selected.HasRoleAsync(Names.Editor));
         await Assert.ThrowsAsync<InvalidOperationException>(() => selected.AssignRoleAsync("Editor"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => selected.GivePermissionAsync(Names.Write));
         Assert.Throws<ArgumentOutOfRangeException>(() => service.ForTeam(0));
         Assert.Empty(store.Reads);
+        Assert.Empty(store.Changes);
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(-1L)]
+    public async Task ForUser_NonpositiveId_DeniesChecksAndRejectsWrites(long id)
+    {
+        var store = new Store();
+        var service = new RoleBasedAccess<User>(store, () => 1);
+        var selected = service.ForUser(new User { Id = id });
+
+        Assert.False(await selected.HasRoleAsync(Names.Editor));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => selected.AssignRoleAsync(Names.Editor));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => selected.GivePermissionAsync(Names.Write));
+        Assert.Empty(store.Reads);
+        Assert.Empty(store.Changes);
     }
 
     [Fact]
     public async Task Changes_UserAssignments_PreserveTeamAndPersistDistinctNames()
     {
         var store = new Store();
-        var team = new RBAC<User>(store, () => 1).ForTeam(7);
+        var team = new RoleBasedAccess<User>(store, () => 1).ForTeam(7);
         var access = team.ForUser(new User { Id = 2 });
 
         await access.AssignRoleAsync(Names.Editor, "Editor");
@@ -114,7 +136,7 @@ public sealed class RBACServiceTests
     public async Task Changes_RolePermissions_RequireGlobalScope()
     {
         var store = new Store();
-        var service = new RBAC<User>(store, () => 1);
+        var service = new RoleBasedAccess<User>(store, () => 1);
 
         var editor = service.ForRole(Names.Editor);
         await editor.GivePermissionAsync(Names.Write);

@@ -17,6 +17,29 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class AuthorizationIntegrationTests
 {
+    private sealed class Member : Authenticatable
+    {
+        public bool CanExport { get; init; }
+    }
+
+    [Fact]
+    public async Task WithAuthorization_CustomAccount_UsesTheSelectedUserType()
+    {
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(defaultConnectionString: "Data Source=:memory:")
+            .WithAuth<Member>();
+
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(options => options.AddGate("export", _ => true)));
+        await using var app = await builder
+            .WithAuthorization<Member>(options => options.AddGate("export", member => member.CanExport))
+            .BuildAsync();
+        await using var scope = app.NativeApp.Services.CreateAsyncScope();
+        var gate = scope.ServiceProvider.GetRequiredService<IGate<Member>>();
+
+        Assert.True(await gate.ForUser(new Member { CanExport = true }).AllowsAsync("export"));
+        Assert.False(await gate.ForUser(new Member()).AllowsAsync("export"));
+    }
+
     [Fact]
     public async Task WithRBAC_ApplicationManagedSchema_KeepsModelsAndRejectsDuplicateRegistration()
     {
@@ -36,7 +59,7 @@ public sealed class AuthorizationIntegrationTests
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
             .WithRBAC(options => options.PermissionsAsGates = true)
-            .WithAuthorization(options => options.AddGate<User>("reports.list", user => user.EmailVerifiedAt.HasValue))
+            .WithAuthorization(options => options.AddGate("reports.list", user => user.EmailVerifiedAt.HasValue))
             .WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
         var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();

@@ -1,35 +1,36 @@
 namespace LaraSharp.Auth.RBAC;
 
-internal sealed class RBAC<TUser>(
+internal sealed class RoleBasedAccess<TUser>(
     IRBACStore<TUser> store,
     Func<long?> currentUser,
-    ITenantProvider? tenant = null,
-    long? teamId = null,
-    bool missingTenant = false) : AccessChecks, IRBAC<TUser> where TUser : Authenticatable
+    ITenantProvider? tenant = null) : AccessChecks, IRBAC<TUser> where TUser : Authenticatable
 {
+    private long? TeamId { get; init; }
+    private bool MissingTenant { get; init; }
+
     public IRBAC<TUser> ForTeam(long id)
     {
         RequireScope();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
-        if (teamId.HasValue && teamId != id)
+        if (TeamId.HasValue && TeamId != id)
         {
             throw new InvalidOperationException("The team ID conflicts with the selected RBAC scope.");
         }
 
-        return new RBAC<TUser>(store, currentUser, tenant, id);
+        return new RoleBasedAccess<TUser>(store, currentUser, tenant) { TeamId = id };
     }
 
     public IRBAC<TUser> ForCurrentTenant()
         => tenant?.TenantId is long id
             ? ForTeam(id)
-            : new RBAC<TUser>(store, currentUser, missingTenant: true);
+            : new RoleBasedAccess<TUser>(store, currentUser) { MissingTenant = true };
 
     public IUserAccess ForUser(TUser user) => new UserAccess(this, user.Id);
 
     public IPermissionAssignments ForRole(RoleName role)
     {
         RequireScope();
-        if (teamId.HasValue)
+        if (TeamId.HasValue)
         {
             throw new InvalidOperationException("Role permissions apply globally. Use the unscoped RBAC service.");
         }
@@ -40,11 +41,18 @@ internal sealed class RBAC<TUser>(
     protected override Task<RBACGrants?> GrantsAsync() => GrantsAsync(currentUser());
 
     private async Task<RBACGrants?> GrantsAsync(long? userId)
-        => !missingTenant && userId is > 0 ? await store.GetAsync(userId.Value, teamId) : null;
+    {
+        if (MissingTenant || userId is not > 0)
+        {
+            return null;
+        }
+
+        return await store.GetAsync(userId.Value, TeamId);
+    }
 
     private void RequireScope()
     {
-        if (missingTenant)
+        if (MissingTenant)
         {
             throw new InvalidOperationException("RBAC requires a current tenant for this scope.");
         }
@@ -65,7 +73,7 @@ internal sealed class RBAC<TUser>(
             => store.ChangeRolePermissionsAsync(role.Value, Names(permissions), RBACChange.Sync);
     }
 
-    private sealed class UserAccess(RBAC<TUser> scope, long userId) : AccessChecks, IUserAccess
+    private sealed class UserAccess(RoleBasedAccess<TUser> scope, long userId) : AccessChecks, IUserAccess
     {
         protected override Task<RBACGrants?> GrantsAsync() => scope.GrantsAsync(userId);
 
@@ -78,18 +86,22 @@ internal sealed class RBAC<TUser>(
         public Task SyncPermissionsAsync(params PermissionName[] permissions) => scope.ChangePermissionsAsync(userId, permissions, RBACChange.Sync);
     }
 
-    private Task ChangeRolesAsync(long userId, RoleName[] roles, RBACChange change)
+    private void RequireWritableUser(long userId)
     {
         RequireScope();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
-        return store.ChangeRolesAsync(userId, teamId, roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal), change);
+    }
+
+    private Task ChangeRolesAsync(long userId, RoleName[] roles, RBACChange change)
+    {
+        RequireWritableUser(userId);
+        return store.ChangeRolesAsync(userId, TeamId, roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal), change);
     }
 
     private Task ChangePermissionsAsync(long userId, PermissionName[] permissions, RBACChange change)
     {
-        RequireScope();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
-        return store.ChangePermissionsAsync(userId, teamId, Names(permissions), change);
+        RequireWritableUser(userId);
+        return store.ChangePermissionsAsync(userId, TeamId, Names(permissions), change);
     }
 }
 
@@ -101,17 +113,39 @@ internal abstract class AccessChecks : IAccess
         => (await GrantsAsync())?.Roles.Contains(role.Value) == true;
 
     public async Task<bool> HasAnyRoleAsync(params RoleName[] roles)
-        => await GrantsAsync() is { } grants && roles.Any(role => grants.Roles.Contains(role.Value));
+    {
+        var grants = await GrantsAsync();
+        return grants != null && roles.Any(role => grants.Roles.Contains(role.Value));
+    }
 
     public async Task<bool> HasAllRolesAsync(params RoleName[] roles)
-        => roles.Length > 0 && await GrantsAsync() is { } grants && roles.All(role => grants.Roles.Contains(role.Value));
+    {
+        if (roles.Length == 0)
+        {
+            return false;
+        }
+
+        var grants = await GrantsAsync();
+        return grants != null && roles.All(role => grants.Roles.Contains(role.Value));
+    }
 
     public async Task<bool> HasPermissionAsync(PermissionName permission)
         => (await GrantsAsync())?.Permissions.Contains(permission.Value) == true;
 
     public async Task<bool> HasAnyPermissionAsync(params PermissionName[] permissions)
-        => await GrantsAsync() is { } grants && permissions.Any(permission => grants.Permissions.Contains(permission.Value));
+    {
+        var grants = await GrantsAsync();
+        return grants != null && permissions.Any(permission => grants.Permissions.Contains(permission.Value));
+    }
 
     public async Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions)
-        => permissions.Length > 0 && await GrantsAsync() is { } grants && permissions.All(permission => grants.Permissions.Contains(permission.Value));
+    {
+        if (permissions.Length == 0)
+        {
+            return false;
+        }
+
+        var grants = await GrantsAsync();
+        return grants != null && permissions.All(permission => grants.Permissions.Contains(permission.Value));
+    }
 }

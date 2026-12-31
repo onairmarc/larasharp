@@ -3,9 +3,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth.Access;
 
-public interface IGate<TUser> where TUser : Authenticatable
+public interface IGate<TUser> : IGate where TUser : Authenticatable
 {
     IGate<TUser> ForUser(TUser? user);
+}
+
+public interface IGate
+{
     Task<AuthorizationResponse> InspectAsync(AbilityName ability, object? resource = null);
 
     async Task<bool> AllowsAsync(AbilityName ability, object? resource = null)
@@ -24,7 +28,7 @@ public interface IGate<TUser> where TUser : Authenticatable
         => AuthorizeAsync(ability, typeof(TModel));
 }
 
-internal sealed class Gate<TUser>(IServiceProvider services, GateSettings settings, Func<Task<TUser?>> resolveUser)
+internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?> settings, Func<Task<TUser?>> resolveUser)
     : IGate<TUser> where TUser : Authenticatable
 {
     public IGate<TUser> ForUser(TUser? user)
