@@ -50,7 +50,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z",
                     merge_commit_sha = Sha, @base = new { @ref = "main" } } });
             }
-            else json = """[{"filename":"LaraSharp/Runtime.cs"}]""";
+            else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -64,17 +64,19 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
     }
 
     [Theory]
-    [InlineData("docs/readme.md", "LaraSharp/Old.cs", true)]
-    [InlineData("LaraSharp/New.cs", "docs/readme.md", true)]
-    [InlineData("LaraSharp.Generators/Generator.cs", "", true)]
-    [InlineData("LaraSharp.Analyzers/LinqQuerySyntaxAnalyzer.cs", "", true)]
-    [InlineData("LaraSharp.Analyzers/README.md", "", false)]
-    [InlineData("LaraSharp/Tests/Helper.cs", "", false)]
-    [InlineData("LaraSharp/FooTests.cs", "", false)]
-    [InlineData("LaraSharp/README.md", "", false)]
-    [InlineData("LaraSharp.Generators/docs/guide.txt", "", false)]
-    [InlineData("LaraSharp.Generators/README.md", "LaraSharp/Runtime.cs", true)]
-    [InlineData("docs/readme.md", "tools/tool.cs", false)]
+    [InlineData("docs/readme.md", "src/LaraSharp/Old.cs", true)]
+    [InlineData("src/LaraSharp/New.cs", "docs/readme.md", true)]
+    [InlineData("src/LaraSharp.Generators/Generator.cs", "", true)]
+    [InlineData("src/LaraSharp.Analyzers/LinqQuerySyntaxAnalyzer.cs", "", true)]
+    [InlineData("src/LaraSharp.Analyzers/README.md", "", false)]
+    [InlineData("src/LaraSharp/Tests/Helper.cs", "", false)]
+    [InlineData("src/LaraSharp/FooTests.cs", "", false)]
+    [InlineData("src/LaraSharp/README.md", "", false)]
+    [InlineData("src/LaraSharp.Generators/docs/guide.txt", "", false)]
+    [InlineData("src/LaraSharp.Generators/README.md", "src/LaraSharp/Runtime.cs", true)]
+    [InlineData("docs/readme.md", "src/LaraSharp.Tools/Program.cs", false)]
+    [InlineData("site/index.html", "tests/LaraSharp.Tests/Helper.cs", false)]
+    [InlineData("src/LaraSharp.ExampleApp/Program.cs", "", false)]
     public async Task ChangedPaths_SelectRuntimeIncludingRenames(string filename, string previous, bool selected)
     {
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
@@ -174,7 +176,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
                 json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
                     milestone = applied.Contains(3) ? new { number = 7 } : null, @base = new { @ref = "main" } } });
-            else json = """[{"filename":"LaraSharp/Runtime.cs"}]""";
+            else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -260,7 +262,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=2>; rel=\"next\"";
                 json = "[]";
             }
-            else json = """[{"filename":"LaraSharp/Runtime.cs"}]""";
+            else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -293,7 +295,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
                 json = JsonSerializer.Serialize(new[] { 12, 3, 9, 3 }.Select(number => new { number, merged_at = "2025-01-01T00:00:00Z",
                     merge_commit_sha = Sha, @base = new { @ref = "main" }, milestone = new { number = number == 9 ? 7 : 8 } }));
-            else json = """[{"filename":"LaraSharp/Runtime.cs"}]""";
+            else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -340,7 +342,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             else if (stage == "candidates")
                 json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
                     @base = new { @ref = "main" } } });
-            else json = """[{"filename":"LaraSharp/Runtime.cs"}]""";
+            else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });

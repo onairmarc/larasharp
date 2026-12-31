@@ -18,7 +18,7 @@ public class ServiceRegistryBuildTests
         Assert.NotNull(root);
 
         var artifacts = Path.Combine(Path.GetTempPath(), "larasharp-service-build", Guid.NewGuid().ToString("N"));
-        var project = Path.Combine(root.FullName, "LaraSharp.ExampleApp", "LaraSharp.ExampleApp.csproj");
+        var project = Path.Combine(root.FullName, "src", "LaraSharp.ExampleApp", "LaraSharp.ExampleApp.csproj");
         var cancellation = TestContext.Current.CancellationToken;
 
         var (successCode, successOutput) = await BuildAsync(project, artifacts, false, cancellation);

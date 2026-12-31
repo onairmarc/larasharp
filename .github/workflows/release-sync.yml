@@ -34,4 +34,4 @@ jobs:
                     RELEASE_PR: ${{ inputs.pull_request }}
                     MILESTONE: ${{ inputs.milestone }}
                 #language=bash
-                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- release-sync "$RELEASE_PR" "$MILESTONE"
+                run: dotnet run --project src/LaraSharp.Tools/LaraSharp.Tools.csproj -- release-sync "$RELEASE_PR" "$MILESTONE"

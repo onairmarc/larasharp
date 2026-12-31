@@ -1,6 +1,6 @@
 # LaraSharp library agent guidance
 
-Read the [root agent guidance](../AGENTS.md) first.
+Read the [root agent guidance](../../AGENTS.md) first.
 
 ## Role
 
@@ -23,7 +23,7 @@ pipeline behavior (`UseAuthentication`). When a capability has a default type, l
 - `Database/Migrations/Migration.cs` and `Database/Schemas/` — EF migration adapter and schema operations.
 
 For [provider ordering](README.md#service-providers), [host disposal](README.md#application-lifecycle), and [migration recovery](README.md#migrations),
-review the corresponding library contract. Run the [root checks](../README.md#contributing) with a disposable MySQL server.
+review the corresponding library contract. Run the [root checks](../../README.md#contributing) with a disposable MySQL server.
 
 ## Invariants
 

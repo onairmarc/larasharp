@@ -14,10 +14,10 @@
         <PackageReference Include="xunit.runner.visualstudio"/>
     </ItemGroup>
     <ItemGroup>
-        <ProjectReference Include="../LaraSharp/LaraSharp.csproj"/>
-        <ProjectReference Include="../LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj"/>
-        <ProjectReference Include="../LaraSharp.Generators/LaraSharp.Generators.csproj"/>
-        <ProjectReference Include="../LaraSharp.Analyzers/LaraSharp.Analyzers.csproj"/>
+        <ProjectReference Include="../../src/LaraSharp/LaraSharp.csproj"/>
+        <ProjectReference Include="../../src/LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj"/>
+        <ProjectReference Include="../../src/LaraSharp.Generators/LaraSharp.Generators.csproj"/>
+        <ProjectReference Include="../../src/LaraSharp.Analyzers/LaraSharp.Analyzers.csproj"/>
     </ItemGroup>
     <ItemGroup>
         <Compile Remove="DomainRouteTests.cs"/>

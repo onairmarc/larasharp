@@ -45,12 +45,12 @@ models with an application.
 
 ## Running and testing
 
-Run the [root build and tests](../README.md#contributing). In `LaraSharp.Tests/`, `ServiceRegistryGeneratorTests.cs` and `ModelRegistryGeneratorTests.cs`
+Run the [root build and tests](../../README.md#contributing). In `tests/LaraSharp.Tests/`, `ServiceRegistryGeneratorTests.cs` and `ModelRegistryGeneratorTests.cs`
 exercise generated output. `ModelRegistryIntegrationTests.cs` covers runtime use, and `DuplicateMiddlewareAnalyzerTests.cs` checks diagnostics.
 
 To check compiler rejection, run
-`dotnet build LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj -p:GeneratorRejectionFixture=true`. The build must fail with `LARAVEL001` for the generic and
-inaccessible fixtures in `LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs`. Run the build again without the property to verify the normal example
+`dotnet build src/LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj -p:GeneratorRejectionFixture=true`. The build must fail with `LARAVEL001` for the generic and
+inaccessible fixtures in `tests/LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs`. Run the build again without the property to verify the normal example
 application.
 
 See [agent guidance](AGENTS.md) for maintenance constraints.

@@ -146,18 +146,18 @@ rows and migration ordering, not the database provider. Duplicate history-table 
 
 Test-only SQL is separate from those production provider exceptions. Tests query the database independently rather than through `IDatabaseProvider`:
 
-- Isolated database creation and cleanup: `LaraSharp.Tests/TestSupport/MySqlTestDatabase.cs`.
-- Live schema, constraint, index, procedure, and process-list observations: `LaraSharp.Tests/Database/DatabaseConfigurationTests.cs`,
-  `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `LaraSharp.Tests/Database/MigrationRunnerTests.cs`,
-  `LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+- Isolated database creation and cleanup: `tests/LaraSharp.Tests/TestSupport/MySqlTestDatabase.cs`.
+- Live schema, constraint, index, procedure, and process-list observations: `tests/LaraSharp.Tests/Database/DatabaseConfigurationTests.cs`,
+  `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `tests/LaraSharp.Tests/Database/MigrationRunnerTests.cs`,
+  `tests/LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`, and `tests/LaraSharp.Tests/Database/StartupMigrationTests.cs`.
 - Procedure collision setup and invocation, triggers, sleeping commands, killed connections, and invalid SQL used to inject failures:
-  `LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`,
-  `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
-  `LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+  `tests/LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `tests/LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`,
+  `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `tests/LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
+  `tests/LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `tests/LaraSharp.Tests/Database/StartupMigrationTests.cs`.
 - Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks,
-  and case-sensitive collation assertions: `LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`,
-  `LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
-  `LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `LaraSharp.Tests/Database/StartupMigrationTests.cs`.
+  and case-sensitive collation assertions: `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`,
+  `tests/LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `tests/LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
+  `tests/LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `tests/LaraSharp.Tests/Database/StartupMigrationTests.cs`.
 
 `WithDatabase` registers `MySqlDatabaseProvider` as the scoped `IDatabaseProvider` default. Register a scoped implementation before `WithDatabase`, or replace
 the default afterward:
@@ -315,7 +315,7 @@ host; if disposal also fails, both errors remain visible.
 
 ## Running and testing
 
-Run the [example app](../LaraSharp.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../README.md#contributing)
+Run the [example app](../LaraSharp.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../../README.md#contributing)
 with Docker or a disposable MySQL server. The migration tests create and drop databases.
 
 See [agent guidance](AGENTS.md) for the host boundary and implementation invariants.

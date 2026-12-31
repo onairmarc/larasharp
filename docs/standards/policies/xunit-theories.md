@@ -13,10 +13,10 @@ A theory keeps shared setup and assertions together while showing each scenario 
 - Keep `[Fact]` or the existing specialized test attribute when fixture state, asynchronous sequencing, cancellation, test collection, timeout, resource lifetime,
   platform requirements, or asserted behavior differs.
 - Keep existing shared builders and fixtures; do not add a helper solely to package theory data.
-- Tests live in `LaraSharp.Tests/` and run with `dotnet test LaraSharp.Tests/LaraSharp.Tests.csproj`. See [technology stack](../technology-stack.md) for the xUnit
+- Tests live in `tests/LaraSharp.Tests/` and run with `dotnet test tests/LaraSharp.Tests/LaraSharp.Tests.csproj`. See [technology stack](../technology-stack.md) for the xUnit
   version.
 
-**Example:** In `LaraSharp.Tests/Routing/MvcRouteTests.cs`, `Router_ReplacementToken_UsesNativePatternValidation` uses `[InlineData("/[controller]")]` and
+**Example:** In `tests/LaraSharp.Tests/Routing/MvcRouteTests.cs`, `Router_ReplacementToken_UsesNativePatternValidation` uses `[InlineData("/[controller]")]` and
 `[InlineData("/[action]")]`. Each row runs the same `Assert.NotNull` checks for route registration and naming.
 
 > Severity for plan review: **BLOCK**.

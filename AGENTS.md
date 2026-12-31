@@ -20,12 +20,12 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 | Work | Read |
 | --- | --- |
 | Standards and review severity | [Policy index](docs/standards/policies.md) |
-| Library, routing, and migrations | [Library guidance](LaraSharp/AGENTS.md) |
-| Generated registries and duplicate middleware | [Generator guidance](LaraSharp.Generators/AGENTS.md) |
-| Style analyzers | [Analyzer guidance](LaraSharp.Analyzers/AGENTS.md) |
-| Example app and package | [App guidance](LaraSharp.ExampleApp/AGENTS.md) and [package guidance](LaraSharp.ExamplePackage/AGENTS.md) |
+| Library, routing, and migrations | [Library guidance](src/LaraSharp/AGENTS.md) |
+| Generated registries and duplicate middleware | [Generator guidance](src/LaraSharp.Generators/AGENTS.md) |
+| Style analyzers | [Analyzer guidance](src/LaraSharp.Analyzers/AGENTS.md) |
+| Example app and package | [App guidance](src/LaraSharp.ExampleApp/AGENTS.md) and [package guidance](src/LaraSharp.ExamplePackage/AGENTS.md) |
 | Code comments | [Code comments](docs/standards/policies/code-comments.md) |
-| GitHub tooling | [Tool guidance](tools/LaraSharp.Tools/AGENTS.md) |
+| GitHub tooling | [Tool guidance](src/LaraSharp.Tools/AGENTS.md) |
 | Versions and tooling | [Technology stack](docs/standards/technology-stack.md) |
 | Architectural decisions | [Decision guide](docs/standards/decisions/README.md) |
 | Terminology | [Glossary](docs/standards/glossary.md) |
@@ -43,8 +43,8 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 | --- | --- | --- |
 | Restore | `dotnet restore LaraSharp.sln` | Allowed |
 | Build and static analysis | `dotnet build LaraSharp.sln --no-restore` | Required |
-| Test | `dotnet test LaraSharp.Tests/LaraSharp.Tests.csproj` | Required |
-| GitHub tooling tests | `dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj` | For tooling changes |
+| Test | `dotnet test tests/LaraSharp.Tests/LaraSharp.Tests.csproj` | Required |
+| GitHub tooling tests | `dotnet test tests/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj` | For tooling changes |
 | Formatting | `dotnet format LaraSharp.sln` | Never run; CI owns formatting in every mode |
 
 Start Docker or configure a [disposable MySQL server](README.md#contributing) before framework tests. Fix test and

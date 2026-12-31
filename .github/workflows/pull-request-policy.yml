@@ -28,4 +28,4 @@ jobs:
                 env:
                     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 #language=bash
-                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- pr
+                run: dotnet run --project src/LaraSharp.Tools/LaraSharp.Tools.csproj -- pr

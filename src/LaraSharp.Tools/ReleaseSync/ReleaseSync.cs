@@ -118,8 +118,8 @@ internal sealed partial class ReleaseSync(ToolSettings settings, GitHubClient gi
         {
             return false;
         }
-        return path.StartsWith("LaraSharp/", StringComparison.Ordinal) || path.StartsWith("LaraSharp.Generators/", StringComparison.Ordinal) ||
-            path.StartsWith("LaraSharp.Analyzers/", StringComparison.Ordinal);
+        return path.StartsWith("src/LaraSharp/", StringComparison.Ordinal) || path.StartsWith("src/LaraSharp.Generators/", StringComparison.Ordinal) ||
+            path.StartsWith("src/LaraSharp.Analyzers/", StringComparison.Ordinal);
     }
 
 }

@@ -3,8 +3,8 @@
 ## Product and components
 
 - **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `LaraSharp`.
-- **[LaraSharp.Generators](../../LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
-- **[LaraSharp.Analyzers](../../LaraSharp.Analyzers/README.md)** — checks C# style independently of registry generation.
+- **[LaraSharp.Generators](../../src/LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
+- **[LaraSharp.Analyzers](../../src/LaraSharp.Analyzers/README.md)** — checks C# style independently of registry generation.
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.

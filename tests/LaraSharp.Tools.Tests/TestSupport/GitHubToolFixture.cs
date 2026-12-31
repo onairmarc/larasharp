@@ -20,7 +20,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
         }
 
         _root = root?.FullName ?? throw new InvalidOperationException("Repository root not found.");
-        var project = Path.Combine(_root, "tools", "LaraSharp.Tools", "LaraSharp.Tools.csproj");
+        var project = Path.Combine(_root, "src", "LaraSharp.Tools", "LaraSharp.Tools.csproj");
         var start = CreateStart();
         start.ArgumentList.Add("build");
         start.ArgumentList.Add(project);
@@ -32,7 +32,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
             throw new InvalidOperationException(result.Output);
         }
 
-        _tool = Path.Combine(_root, "tools", "LaraSharp.Tools", "bin", "Debug", "net11.0", "LaraSharp.Tools.dll");
+        _tool = Path.Combine(_root, "src", "LaraSharp.Tools", "bin", "Debug", "net11.0", "LaraSharp.Tools.dll");
     }
 
     public async Task<(int ExitCode, string Output)> ExecuteAsync(

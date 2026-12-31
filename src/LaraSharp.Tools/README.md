@@ -51,9 +51,10 @@ Run `release-sync <pr-number> <milestone-number>` with positive numbers to assig
 notes must contain a same-repository comparison link and full commit SHA links. The comparison base must be an ancestor of the release PR's base commit. The command reads
 all pages before writing; a read failure leaves milestones unchanged.
 
-Runtime paths begin with `LaraSharp/`, `LaraSharp.Generators/`, or `LaraSharp.Analyzers/`, excluding documentation directories, Markdown files, test directories, and files ending in `Tests.cs`. Both current and previous paths count for a
-rename. Changes limited to documentation, examples, tests, tools, or CI are excluded. The command sets the release PR first, then distinct matching runtime PRs in numeric
-order. It replaces a different milestone on selected PRs and leaves other issues and PRs unchanged.
+Runtime paths begin with `src/LaraSharp/`, `src/LaraSharp.Generators/`, or `src/LaraSharp.Analyzers/`. The tool excludes documentation directories, Markdown files,
+test directories, and files ending in `Tests.cs`. Both current and previous paths count for a rename. Changes limited to documentation, examples, tests, tools,
+the marketing site, or CI are excluded. The command sets the release PR first, then distinct matching runtime PRs in numeric order. It replaces a different
+milestone on selected PRs and leaves other issues and PRs unchanged.
 
 Unmatched release-note commits cause a nonzero exit after matching writes succeed. A write failure stops later writes but leaves earlier writes in place. Inspect the
 milestones and rerun after correcting the failure; the command reads live state and skips PRs already assigned to the target milestone.
@@ -71,6 +72,6 @@ Boolean deserialization accepts numeric values.
 Build and run focused tests from the repository root:
 
 ```sh
-dotnet build tools/LaraSharp.Tools/LaraSharp.Tools.csproj
-dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
+dotnet build src/LaraSharp.Tools/LaraSharp.Tools.csproj
+dotnet test tests/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
 ```

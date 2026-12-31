@@ -18,6 +18,6 @@
         <DefineConstants>$(DefineConstants);GENERATOR_REJECTION_FIXTURE</DefineConstants>
     </PropertyGroup>
     <ItemGroup Condition="'$(GeneratorRejectionFixture)' == 'true'">
-        <Compile Include="../LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs"/>
+        <Compile Include="../../tests/LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs"/>
     </ItemGroup>
 </Project>

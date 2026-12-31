@@ -28,10 +28,10 @@ jobs:
                 env:
                     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 #language=bash
-                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue triage
+                run: dotnet run --project src/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue triage
             -   name: Handle assignment
                 if: github.event.action == 'assigned'
                 env:
                     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                 #language=bash
-                run: dotnet run --project tools/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue assignment
+                run: dotnet run --project src/LaraSharp.Tools/LaraSharp.Tools.csproj -- issue assignment

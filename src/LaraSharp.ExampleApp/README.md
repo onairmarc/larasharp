@@ -9,7 +9,7 @@ the host once entered, including on startup failure. A synchronous URL setup fai
 without running the app can use `await using var app = await builder.BuildAsync();` and access native APIs through `app.NativeApp`.
 
 The `LaraSharp.ExampleApp` launch profile in `Properties/launchSettings.json` selects MySQL. Before running the app, create
-`LaraSharp.ExampleApp/appsettings.Development.json` with the connection details for an existing database on your MySQL server:
+`src/LaraSharp.ExampleApp/appsettings.Development.json` with the connection details for an existing database on your MySQL server:
 
 ```json
 {
@@ -22,13 +22,13 @@ The `LaraSharp.ExampleApp` launch profile in `Properties/launchSettings.json` se
 The file is ignored by Git. The connection string remains plaintext, so use development credentials.
 
 ```sh
-dotnet run --project LaraSharp.ExampleApp
+dotnet run --project src/LaraSharp.ExampleApp
 ```
 
 The framework reads these settings through ASP.NET Core configuration. MySQL 8.0.0 is the default server version; set `Database__MySqlServerVersion` in the
 profile if your server differs. Environment variables and command-line arguments override the local JSON settings. Launch-profile values override shell environment
 variables. For CI or other environments that supply their own values, use
-`dotnet run --project LaraSharp.ExampleApp --no-launch-profile` and set `Database__Provider` and `ConnectionStrings__DefaultConnection`. A directly launched
+`dotnet run --project src/LaraSharp.ExampleApp --no-launch-profile` and set `Database__Provider` and `ConnectionStrings__DefaultConnection`. A directly launched
 executable also needs those settings supplied externally. These settings are separate from `LARAVEL_TEST_MYSQL`, which configures the test suite.
 
 The `LaraSharp.ExampleApp` launch profile starts the app at `http://localhost:5180` in the Development environment. Select the profile in an IDE or run the

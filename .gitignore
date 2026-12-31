@@ -42,7 +42,7 @@ ScaffoldingReadMe.txt
 
 # dotenv environment variables file
 .env
-LaraSharp.ExampleApp/appsettings.Development.json
+**/LaraSharp.ExampleApp/appsettings.Development.json
 
 # Others
 ~$*

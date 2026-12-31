@@ -13,5 +13,5 @@ such as `orders.Where(order => order.IsOpen)`. The analyzer skips generated code
 
 ## Running and testing
 
-Run the [root build and tests](../README.md#contributing). See [diagnostic tests](../LaraSharp.Tests/LinqQuerySyntaxAnalyzerTests.cs) for expected behavior
+Run the [root build and tests](../../README.md#contributing). See [diagnostic tests](../../tests/LaraSharp.Tests/LinqQuerySyntaxAnalyzerTests.cs) for expected behavior
 and [agent guidance](AGENTS.md) for maintenance constraints.
