@@ -15,16 +15,20 @@ public sealed class MySqlTestServer : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var configured = Environment.GetEnvironmentVariable("LARAVEL_TEST_MYSQL");
+
         if (!string.IsNullOrWhiteSpace(configured))
         {
             ConnectionString = configured;
+
             return;
         }
 
         await ContainerLock.WaitAsync();
+
         try
         {
             var containers = await Docker("ps", "-a", "--filter", $"name=^{ContainerName}$", "--format", "{{.Names}}");
+
             if (string.IsNullOrWhiteSpace(containers))
             {
                 await Docker("run", "-d", "--name", ContainerName, "-e", "MYSQL_ROOT_PASSWORD=test-only",
@@ -34,6 +38,7 @@ public sealed class MySqlTestServer : IAsyncLifetime
             else
             {
                 var state = await Docker("inspect", "--format", "{{.State.Running}}", ContainerName);
+
                 if (state.Trim() != "true")
                 {
                     await Docker("start", ContainerName);
@@ -46,6 +51,7 @@ public sealed class MySqlTestServer : IAsyncLifetime
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+
         while (true)
         {
             try
@@ -53,6 +59,7 @@ public sealed class MySqlTestServer : IAsyncLifetime
                 await using var connection = new MySqlConnection(LocalConnection);
                 await connection.OpenAsync(timeout.Token);
                 ConnectionString = LocalConnection;
+
                 return;
             }
             catch (MySqlException) when (!timeout.IsCancellationRequested)
@@ -62,11 +69,13 @@ public sealed class MySqlTestServer : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+        => ValueTask.CompletedTask;
 
     private static async Task<string> Docker(params string[] arguments)
     {
         var start = new ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true };
+
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -76,6 +85,7 @@ public sealed class MySqlTestServer : IAsyncLifetime
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
+
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException($"Docker failed: {await error}");

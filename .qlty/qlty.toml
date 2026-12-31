@@ -43,6 +43,10 @@ version = "2026.3.1"
 [plugins.definitions.jb-cleanupcode]
 file_types = ["csharp"]
 config_files = [".editorconfig"]
+environment = [
+    { name = "PATH", list = ["${env.PATH}", "${env.HOME}/.dotnet/tools"] },
+    { name = "DOTNET_ROOT", value = "${env.DOTNET_ROOT}" },
+]
 
 [plugins.definitions.jb-cleanupcode.drivers.format]
 script = 'jb cleanupcode --profile="Built-in: Reformat Code" --dotnetcoresdk="$(dotnet --version)" --no-build ${target}'

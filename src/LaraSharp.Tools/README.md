@@ -3,8 +3,8 @@
 This MIT-licensed tool is for CI use. The commands are `issue triage`, `issue assignment`, `pr`, and `release-sync`. They port policy from
 [flock's pinned GitHub tooling](https://github.com/flock-php/flock/tree/c01360d500d664e0e476ef734f767b1d2a6913d8/tools/github).
 
-The [issue workflow](../../.github/workflows/policy-issue.yml) runs when an issue opens or receives an assignment.
-The [pull request workflow](../../.github/workflows/policy-pull-request.yml) applies policy on pull request changes. Both build the tool from the default branch.
+The [issue workflow](../../.github/workflows/policy-issue.yml) runs when an issue opens or receives an assignment. The
+[pull request workflow](../../.github/workflows/policy-pull-request.yml) applies policy on pull request changes. Both build the tool from the default branch.
 Run **Release milestone sync** from the Actions tab with the release pull request number and milestone number.
 
 Issue and pull request policy workflows share a repository-wide GitHub Actions concurrency group. Runs wait for earlier runs, so two pull requests cannot claim
@@ -72,8 +72,8 @@ packages. It uses Octokit's REST and GraphQL clients with an origin guard. JsonS
 consumes it, because Octokit's Boolean deserialization accepts numeric values.
 
 [Tooling CI](../../.github/workflows/ci-tools.yml) runs on pushes to `main` and non-draft pull requests that change files under `src/LaraSharp.Tools/` or
-`tests/LaraSharp.Tools.Tests/`. It ignores Markdown files and `docs/` directories. For workflow-only changes, run the tooling tests locally.
-Build and run focused tests from the repository root:
+`tests/LaraSharp.Tools.Tests/`. It ignores Markdown files and `docs/` directories. For workflow-only changes, run the tooling tests locally. Build and run
+focused tests from the repository root:
 
 ```sh
 dotnet build src/LaraSharp.Tools/LaraSharp.Tools.csproj

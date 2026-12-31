@@ -11,7 +11,7 @@ internal sealed class UserStore<TUser>(DbContext db) :
     IUserEmailStore<TUser>,
     IUserSecurityStampStore<TUser>,
     IUserLockoutStore<TUser>
-where TUser : Authenticatable
+    where TUser : Authenticatable
 {
     private const int SqliteConstraintUnique = 2067;
     private readonly IdentityErrorDescriber _errors = new();
@@ -249,10 +249,12 @@ where TUser : Authenticatable
                                                   or MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry })
         {
             var entry = db.Entry(user);
+
             if (entry.State == EntityState.Modified)
             {
                 user.ConcurrencyStamp = entry.Property(account => account.ConcurrencyStamp).OriginalValue;
             }
+
             entry.State = EntityState.Detached;
 
             if (!await db.Set<TUser>().AnyAsync(other => other.NormalizedEmail == user.NormalizedEmail && other.Id != user.Id, cancellationToken))

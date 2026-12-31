@@ -10,11 +10,14 @@ public sealed class RecordingDatabaseProvider : IDatabaseProvider
     private readonly MySqlDatabaseProvider _inner = new();
     public List<string> Calls { get; } = [];
     public List<string> IdentityTables { get; } = [];
-    public string EfProviderName => _inner.EfProviderName;
+
+    public string EfProviderName
+        => _inner.EfProviderName;
 
     public Task<bool> HistoryExistsAsync(DbContext context, CancellationToken cancellationToken)
     {
         Calls.Add("exists");
+
         return _inner.HistoryExistsAsync(context, cancellationToken);
     }
 
@@ -22,12 +25,14 @@ public sealed class RecordingDatabaseProvider : IDatabaseProvider
     {
         Calls.Add("history");
         Translate(operations);
+
         return _inner.EnsureHistoryTableAsync(context, operations, cancellationToken);
     }
 
     public Task PreflightAsync(DbContext context, IReadOnlyList<(string Name, Migration Migration)> migrations, bool up, CancellationToken cancellationToken)
     {
         Calls.Add(up ? "preflight up" : "preflight down");
+
         foreach (var (_, migration) in migrations)
         {
             if (migration.ActiveProvider != EfProviderName)
@@ -35,6 +40,7 @@ public sealed class RecordingDatabaseProvider : IDatabaseProvider
                 throw new InvalidOperationException("Migration has the wrong active provider.");
             }
         }
+
         return _inner.PreflightAsync(context, migrations, up, cancellationToken);
     }
 
@@ -42,6 +48,7 @@ public sealed class RecordingDatabaseProvider : IDatabaseProvider
     {
         Calls.Add("execute");
         Translate(operations);
+
         return _inner.ExecuteAsync(context, operations, cancellationToken);
     }
 

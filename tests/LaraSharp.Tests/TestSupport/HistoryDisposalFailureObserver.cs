@@ -14,7 +14,8 @@ public sealed class HistoryDisposalFailureObserver(DbConnection connection, Exce
     private bool _disposed;
     private MigrationHistoryContext? _history;
 
-    public void Start() => _subscription = DiagnosticListener.AllListeners.Subscribe(this);
+    public void Start()
+        => _subscription = DiagnosticListener.AllListeners.Subscribe(this);
 
     private IDisposable? _subscription;
 
@@ -48,15 +49,21 @@ public sealed class HistoryDisposalFailureObserver(DbConnection connection, Exce
         }
     }
 
-    public void OnError(Exception error) { }
-    public void OnCompleted() { }
+    public void OnError(Exception error)
+    {
+    }
+    public void OnCompleted()
+    {
+    }
 
     public void Dispose()
     {
         _subscription?.Dispose();
+
         lock (_gate)
         {
             _disposed = true;
+
             foreach (var subscription in _events)
             {
                 subscription.Dispose();

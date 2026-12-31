@@ -18,6 +18,7 @@ public class DatabaseConfigurationTests
     public async Task WithDatabase_DevelopmentSettings_UsesLocalConnection()
     {
         var directory = Directory.CreateTempSubdirectory();
+
         try
         {
             var connectionString = new MySqlConnectionStringBuilder { Server = "localhost", Database = "local_test" }.ConnectionString;
@@ -32,10 +33,12 @@ public class DatabaseConfigurationTests
                 ContentRootPath = directory.FullName,
                 EnvironmentName = "Development"
             });
+
             foreach (var source in builder.NativeBuilder.Configuration.Sources.OfType<EnvironmentVariablesConfigurationSource>().ToArray())
             {
                 builder.NativeBuilder.Configuration.Sources.Remove(source);
             }
+
             builder.NativeBuilder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Database:Provider"] = "mysql" });
             Assert.Equal(connectionString, builder.NativeBuilder.Configuration.GetConnectionString("DefaultConnection"));
             builder.WithDatabase<MySqlFailureContext>();
@@ -76,7 +79,7 @@ public class MySqlDatabaseConfigurationTests(MySqlTestServer server) : IClassFix
             Assert.Equal("Pomelo.EntityFrameworkCore.MySql", context.Database.ProviderName);
             Assert.True(await context.Database.CanConnectAsync(TestContext.Current.CancellationToken));
             Assert.Equal(0, await context.Database.SqlQueryRaw<int>(
-                "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'migrations'")
+                    "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'migrations'")
                 .SingleAsync(TestContext.Current.CancellationToken));
         });
 

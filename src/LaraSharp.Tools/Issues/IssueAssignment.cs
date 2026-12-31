@@ -8,7 +8,10 @@ using Octokit;
 namespace LaraSharp.Tools.Issues;
 
 internal sealed partial class IssueAssignment(
-    ToolSettings settings, GitHubClient client, GitHubOriginHandler originHandler, ILogger<IssueAssignment> logger)
+    ToolSettings settings,
+    GitHubClient client,
+    GitHubOriginHandler originHandler,
+    ILogger<IssueAssignment> logger)
 {
     private const string HelpWanted = "help wanted";
     private const string Claimed = "claimed";
@@ -101,6 +104,7 @@ internal sealed partial class IssueAssignment(
         using var scope = originHandler.TrackPages();
         var comments = await client.Issue.Comment.GetAllForIssue(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
         var claims = new List<string>();
+
         foreach (var comment in comments)
         {
             if (comment.User?.Login != "github-actions[bot]")

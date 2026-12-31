@@ -34,7 +34,8 @@ public sealed class UserStoreTests : IAsyncLifetime
         await _db.Database.EnsureCreatedAsync(token);
     }
 
-    public ValueTask DisposeAsync() => _services.DisposeAsync();
+    public ValueTask DisposeAsync()
+        => _services.DisposeAsync();
 
     [Fact]
     public async Task CreateAsync_MixedCaseEmail_PersistsEmailAsUserName()
@@ -200,6 +201,7 @@ public sealed class UserStoreTests : IAsyncLifetime
 
     private sealed class StoreContext(DbContextOptions<StoreContext> options) : DbContext(options)
     {
-        public DbSet<User> Users => Set<User>();
+        public DbSet<User> Users
+            => Set<User>();
     }
 }

@@ -8,6 +8,7 @@ public sealed class TrackingAsyncDisposable(Exception? failure = null, Action? o
     {
         DisposalCount++;
         onDispose?.Invoke();
+
         return failure is null ? ValueTask.CompletedTask : ValueTask.FromException(failure);
     }
 }

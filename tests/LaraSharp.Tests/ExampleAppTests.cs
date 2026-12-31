@@ -14,7 +14,9 @@ public class ExampleAppTests
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
         var builder = Application.Configure([])
-            .WithDatabase<BrowserAuthHost.Accounts>(_ => { })
+            .WithDatabase<BrowserAuthHost.Accounts>(_ =>
+            {
+            })
             .WithAuth()
             .WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");

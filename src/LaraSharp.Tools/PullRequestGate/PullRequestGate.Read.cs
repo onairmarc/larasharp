@@ -136,12 +136,14 @@ internal sealed partial class PullRequestGate
     private async Task<List<Comment>> ReadCommentsAsync(string repository, int number)
     {
         using var scope = originHandler.TrackPages();
+
         return (await github.Issue.Comment.GetAllForIssue(settings.Owner, repository, number, new ApiOptions { PageSize = 100 })).ToList();
     }
 
     private async Task<List<Transition>> ReadEventsAsync(string repository, int number)
     {
         using var scope = originHandler.TrackPages();
+
         return (await github.Issue.Events.GetAllForIssue(settings.Owner, repository, number, new ApiOptions { PageSize = 100 })).ToList();
     }
 
@@ -153,19 +155,26 @@ internal sealed partial class PullRequestGate
 
     private sealed class PullEvent
     {
-        [JsonPropertyName("action")] public string? Action { get; set; }
-        [JsonPropertyName("pull_request")] public EventPull? PullRequest { get; set; }
-        [JsonPropertyName("changes")] public EventChanges? Changes { get; set; }
+        [JsonPropertyName("action")]
+        public string? Action { get; set; }
+
+        [JsonPropertyName("pull_request")]
+        public EventPull? PullRequest { get; set; }
+
+        [JsonPropertyName("changes")]
+        public EventChanges? Changes { get; set; }
     }
 
     private sealed class EventPull
     {
-        [JsonPropertyName("number")] public int Number { get; set; }
+        [JsonPropertyName("number")]
+        public int Number { get; set; }
     }
 
     private sealed class EventChanges
     {
-        [JsonPropertyName("body")] public JsonElement? Body { get; set; }
+        [JsonPropertyName("body")]
+        public JsonElement? Body { get; set; }
     }
 
     private sealed record IssueSnapshot(Octokit.Issue Source, List<User> Assignees, List<string> Labels);
@@ -174,6 +183,10 @@ internal sealed partial class PullRequestGate
 
     private sealed record IssueClaim(int PullRequestNumber, string Author, long CommentId);
 
-    private sealed record ReleaseSnapshot(ClaimRecord Record, IReadOnlyList<ClosingIssue> Links, IssueSnapshot? Issue,
-        List<IssueClaim> Claims, Transition? Assignment);
+    private sealed record ReleaseSnapshot(
+        ClaimRecord Record,
+        IReadOnlyList<ClosingIssue> Links,
+        IssueSnapshot? Issue,
+        List<IssueClaim> Claims,
+        Transition? Assignment);
 }

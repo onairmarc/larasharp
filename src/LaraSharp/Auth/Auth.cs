@@ -15,7 +15,8 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         _throttle = throttle;
     }
 
-    private UserManager<TUser> Users => _signIn.UserManager;
+    private UserManager<TUser> Users
+        => _signIn.UserManager;
 
     public bool Check()
         => _signIn.IsSignedIn(_signIn.Context.User);
@@ -57,6 +58,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         }
 
         var result = await _signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+
         return result.Succeeded;
     }
 
@@ -93,6 +95,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         }
 
         var principal = _signIn.Context.User;
+
         if (!principal.Identities.Skip(1).Any())
         {
             return principal;
@@ -100,6 +103,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
 
         // Another scheme can supply a user ID before the application identity.
         var identities = principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme);
+
         return new ClaimsPrincipal(identities);
     }
 

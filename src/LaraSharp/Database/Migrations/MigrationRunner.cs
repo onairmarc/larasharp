@@ -18,22 +18,26 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
     {
         CheckProvider();
         var migrations = CreateMigrations();
+
         return await WithConnectionAsync(async historyContext =>
         {
             var historyExists = await provider.HistoryExistsAsync(context, cancellationToken);
             var history = historyExists ? await HistorySnapshot.ReadAsync(historyContext, cancellationToken) : new HistorySnapshot();
             var pending = registry.Registrations.Where(entry => !history.Names.Contains(entry.Name)).ToArray();
             await provider.PreflightAsync(context, pending.Select(entry => (entry.Name, migrations[entry.Name])).ToArray(), true, cancellationToken);
+
             if (!historyExists)
             {
                 await provider.EnsureHistoryTableAsync(context, HistoryTableOperations(provider.EfProviderName), cancellationToken);
             }
+
             if (pending.Length == 0)
             {
                 return 0;
             }
 
             var batch = checked((history.MaximumBatch ?? 0) + 1);
+
             foreach (var entry in pending)
             {
                 await RunMigrationAsync(historyContext, entry, migrations[entry.Name], (batch, null), cancellationToken);
@@ -47,6 +51,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
     {
         CheckProvider();
         var migrations = CreateMigrations();
+
         return await WithConnectionAsync(async historyContext =>
         {
             if (!await provider.HistoryExistsAsync(context, cancellationToken))
@@ -55,6 +60,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
             }
 
             var history = await HistorySnapshot.ReadAsync(historyContext, cancellationToken);
+
             if (history.MaximumBatch is null)
             {
                 return 0;
@@ -62,6 +68,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
 
             var registrations = registry.Registrations.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
             var latest = history.Latest.OrderByDescending(row => row.Id).ToArray();
+
             foreach (var row in latest)
             {
                 if (!registrations.ContainsKey(row.Name))
@@ -71,6 +78,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
             }
 
             await provider.PreflightAsync(context, latest.Select(row => (row.Name, migrations[row.Name])).ToArray(), false, cancellationToken);
+
             foreach (var row in latest)
             {
                 await RunMigrationAsync(historyContext, registrations[row.Name], migrations[row.Name], (null, row.Id), cancellationToken);
@@ -93,6 +101,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
         {
             var migration = entry.CreateMigration();
             migration.ActiveProvider = provider.EfProviderName;
+
             return migration;
         }, StringComparer.Ordinal);
 
@@ -105,6 +114,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
             table.String("migration").NativeOperation.MaxLength = null;
             table.Int("batch");
         });
+
         return builder.Operations;
     }
 
@@ -114,6 +124,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
         Exception? failure = null;
         T result = default!;
         MigrationHistoryContext? historyContext = null;
+
         try
         {
             var extension = RelationalOptionsExtension.Extract(context.GetService<IDbContextOptions>())
@@ -123,6 +134,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
                 new Dictionary<Type, IDbContextOptionsExtension> { [extension.GetType()] = extension });
             historyContext = new MigrationHistoryContext(options);
             historyContext.Database.AutoTransactionBehavior = AutoTransactionBehavior.Never;
+
             if (context.Database.CurrentTransaction is { } transaction)
             {
                 await historyContext.Database.UseTransactionAsync(transaction.GetDbTransaction(), cancellationToken);
@@ -168,6 +180,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
         MigrationHistoryContext historyContext, MigrationRegistration entry, Migration migration, (int? Batch, long? Id) history, CancellationToken cancellationToken)
     {
         var up = history.Batch.HasValue;
+
         try
         {
             migration.ActiveProvider = provider.EfProviderName;
@@ -177,6 +190,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
             if (history.Batch.HasValue)
             {
                 historyContext.Add(new HistoryEntry { Name = entry.Name, Batch = history.Batch.Value });
+
                 try
                 {
                     await historyContext.SaveChangesAsync(cancellationToken);
@@ -184,6 +198,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
                 catch (DbUpdateException error) when (error.InnerException is not null)
                 {
                     ExceptionDispatchInfo.Capture(error.InnerException).Throw();
+
                     throw;
                 }
             }

@@ -71,7 +71,7 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         var result = await tool.ExecuteAsync(issueEvent, server.Address, TestContext.Current.CancellationToken);
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.Contains(server.Requests, request => request.Path.EndsWith("/labels", StringComparison.Ordinal) &&
-            request.Method == "POST" && request.Body.Contains("needs triage", StringComparison.Ordinal));
+                                                    request.Method == "POST" && request.Body.Contains("needs triage", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -113,17 +113,21 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = failure == "issue" ? 404 : 500;
                 await JsonAsync(context, """{"message":"private-response-and-test-secret"}""");
+
                 return;
             }
+
             await RespondAsync(context, request);
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
         Assert.Equal(failure == "issue" ? 0 : 1, result.ExitCode);
+
         if (failure != "issue")
         {
             Assert.Contains("Failure type:", result.Output);
             Assert.Contains("HTTP status: 500", result.Output);
         }
+
         Assert.Equal(failure == "write" ? 1 : 0,
             server.Requests.Count(request => request.Method == "POST" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)));
         Assert.DoesNotContain("test-secret", result.Output);
@@ -140,8 +144,10 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, graph);
+
                 return;
             }
+
             await RespondAsync(context, request);
         }, handleAuthorAssociation: false);
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
@@ -162,15 +168,20 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 302;
                 context.Response.Headers.Location = kind == "relative" ? "/redirected" : new Uri(server!.Address, "/redirected").ToString();
+
                 return;
             }
+
             if (request.Path == "/redirected")
             {
                 await JsonAsync(context, Issue);
+
                 return;
             }
+
             await RespondAsync(context, request);
         });
+
         await using (server)
         {
             var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
@@ -186,6 +197,7 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
         {
             context.Response.StatusCode = 302;
             context.Response.Headers.Location = "/again";
+
             return Task.CompletedTask;
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
@@ -212,8 +224,10 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             };
             context.Response.StatusCode = 302;
             context.Response.Headers.Location = target.ToString();
+
             return Task.CompletedTask;
         });
+
         await using (server)
         {
             var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
@@ -234,8 +248,10 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 307;
                 context.Response.Headers.Location = other.Address.ToString();
+
                 return;
             }
+
             await RespondAsync(context, request);
         });
         var result = await tool.ExecuteAsync(Opened, server.Address, TestContext.Current.CancellationToken);
@@ -268,6 +284,7 @@ public sealed class GitHubIssueTriageTests(GitHubToolFixture tool)
     {
         var json = request.Method == "POST" ? "[]" :
             request.Path.EndsWith("/permission", StringComparison.Ordinal) ? """{"permission":"read"}""" : Issue;
+
         return JsonAsync(context, json);
     }
 

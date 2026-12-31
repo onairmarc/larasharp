@@ -19,6 +19,7 @@ internal sealed class LoginThrottle : IDisposable
         {
             address = address.MapToIPv4();
         }
+
         if (address?.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
         {
             var bytes = address.GetAddressBytes();
@@ -27,6 +28,7 @@ internal sealed class LoginThrottle : IDisposable
         }
 
         using var lease = _limiter.AttemptAcquire((email, address));
+
         return lease.IsAcquired;
     }
 

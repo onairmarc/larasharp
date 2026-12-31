@@ -51,7 +51,8 @@ public class StartupMigrationTests
 
     public sealed class CreateStartupTable : Migration
     {
-        protected override void Up(Schema schema) => schema.Create("startup_table", table => table.Id());
+        protected override void Up(Schema schema)
+            => schema.Create("startup_table", table => table.Id());
     }
 
     public sealed class ScopeTracker : IAsyncDisposable
@@ -63,6 +64,7 @@ public class StartupMigrationTests
         public ValueTask DisposeAsync()
         {
             HostDisposed = true;
+
             return ValueTask.CompletedTask;
         }
     }
@@ -89,6 +91,7 @@ public class StartupMigrationTests
         {
             tracker.Disposed = true;
             await base.DisposeAsync();
+
             if (tracker.ThrowOnDispose)
             {
                 throw new InvalidOperationException("Scope disposal failed.");
@@ -98,7 +101,8 @@ public class StartupMigrationTests
 
     public sealed class FailingStartupMigration : Migration
     {
-        protected override void Up(Schema schema) => schema.NativeBuilder.Sql("INSERT INTO missing_table VALUES (1)");
+        protected override void Up(Schema schema)
+            => schema.NativeBuilder.Sql("INSERT INTO missing_table VALUES (1)");
     }
 }
 

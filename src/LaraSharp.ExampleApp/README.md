@@ -68,8 +68,8 @@ Open [your profile](http://localhost:5180/profile). The app redirects guests to 
 After signing in through `/login`, open [GET /api/user](http://localhost:5180/api/user) in the same browser. The browser sends your sign-in cookie on
 same-origin requests. You'll see JSON like `{"id":42,"email":"alex@example.com"}`. Guests receive HTTP 401.
 
-For writes, [AccountRoutes](Routes/AccountRoutes.cs) maps `GET /csrf-token` at the site root. It returns JSON like `{"token":"..."}`. Fetch a fresh token
-after signing in or out, then send it in the `RequestVerificationToken` header. The login form's token belongs to the guest identity.
+For writes, [AccountRoutes](Routes/AccountRoutes.cs) maps `GET /csrf-token` at the site root. It returns JSON like `{"token":"..."}`. Fetch a fresh token after
+signing in or out, then send it in the `RequestVerificationToken` header. The login form's token belongs to the guest identity.
 
 For example, if you added a `POST /api/notes` endpoint that accepts JSON, you could call it from the profile page like this:
 

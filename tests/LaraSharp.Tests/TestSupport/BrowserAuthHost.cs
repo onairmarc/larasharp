@@ -23,7 +23,9 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     private readonly Application _app;
     private static readonly Uri Origin = new("https://localhost");
     private readonly HttpClient _client;
-    internal IServiceProvider Services => _app.NativeApp.Services;
+
+    internal IServiceProvider Services
+        => _app.NativeApp.Services;
 
     private BrowserAuthHost(Application app, SqliteConnection connection)
     {
@@ -40,6 +42,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         Application? app = null;
+
         try
         {
             var builder = Application.Configure([])
@@ -52,12 +55,14 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             await SeedAsync(app.NativeApp.Services);
             MapRoutes(app);
             await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
+
             return new BrowserAuthHost(app, connection);
         }
         catch
         {
             await using var failedConnection = connection;
             await using var failedApp = app;
+
             throw;
         }
     }
@@ -80,6 +85,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
         {
             var result = await auth.AttemptAsync(email, wrong ? "wrong" : Password, remember);
+
             return result.Succeeded && auth.Check() ? Results.Ok() : Results.Unauthorized();
         }).Guest();
         app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
@@ -98,6 +104,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         app.Routes.Post("/end", async (Auth<Account> auth) =>
         {
             await auth.LogoutAsync();
+
             return auth.Guest() && await auth.UserAsync() is null ? Results.NoContent() : Results.BadRequest();
         }).RequireAuthorization();
     }
@@ -144,6 +151,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         const string name = "__RequestVerificationToken";
         var token = Assert.Single(html.Split($"name=\"{name}\" value=\"").Skip(1)).Split('"')[0];
         var form = new FormUrlEncodedContent(fields.Append(new KeyValuePair<string, string>(name, WebUtility.HtmlDecode(token))));
+
         return SendAsync(path, HttpMethod.Post, csrf: false, form);
     }
 
@@ -151,22 +159,27 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     {
         var token = TestContext.Current.CancellationToken;
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path) { Content = content };
+
         if (method == HttpMethod.Post && csrf)
         {
             using var response = await SendAsync("/csrf");
             request.Headers.Add("RequestVerificationToken", await response.Content.ReadAsStringAsync(token));
         }
+
         return await SendAsync(request);
     }
 
     internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
     {
         var header = _cookies.GetCookieHeader(Origin);
+
         if (header.Length > 0)
         {
             request.Headers.Add("Cookie", header);
         }
+
         var result = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
         if (result.Headers.TryGetValues("Set-Cookie", out var cookies))
         {
             foreach (var cookie in cookies)
@@ -174,6 +187,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
                 _cookies.SetCookies(Origin, cookie);
             }
         }
+
         return result;
     }
 

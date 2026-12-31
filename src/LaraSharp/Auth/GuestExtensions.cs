@@ -17,11 +17,13 @@ public static class GuestExtensions
             endpoint.RequestDelegate = context =>
             {
                 var redirect = context.RequestServices.GetRequiredService<GuestRedirect>();
+
                 return redirect.IsGuest()
                     ? next(context)
                     : Results.LocalRedirect(redirect.Path).ExecuteAsync(context);
             };
         });
+
         return builder;
     }
 }

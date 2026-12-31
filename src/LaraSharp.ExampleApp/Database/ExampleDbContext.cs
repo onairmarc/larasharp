@@ -14,6 +14,7 @@ public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options)
     }
 
     private sealed record DesignTimeResources(IAsyncDisposable Scope, IAsyncDisposable Host);
+
     private DesignTimeResources? _designTime;
 
     internal ExampleDbContext(DbContextOptions<ExampleDbContext> options, IAsyncDisposable scope, IAsyncDisposable host)

@@ -19,13 +19,16 @@ var logger = services.GetRequiredService<ILoggerFactory>().CreateLogger("LaraSha
 var releaseCommand = args is ["release-sync", _, _];
 var releaseNumber = 0;
 var milestoneNumber = 0;
+
 if (releaseCommand)
 {
     var validRelease = int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out releaseNumber) && releaseNumber > 0;
     var validMilestone = int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out milestoneNumber) && milestoneNumber > 0;
+
     if (!validRelease || !validMilestone)
     {
         logger.LogError("[LaraSharp.Tools] Invalid release sync arguments.");
+
         return 1;
     }
 }

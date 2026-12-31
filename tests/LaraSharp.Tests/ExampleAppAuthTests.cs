@@ -50,6 +50,7 @@ public sealed class ExampleAppAuthTests
         {
             Content = JsonContent.Create(new BrowserAuthHost.Message("Hello"))
         };
+
         if (includeToken)
         {
             using var csrf = await host.SendAsync("/csrf-token");

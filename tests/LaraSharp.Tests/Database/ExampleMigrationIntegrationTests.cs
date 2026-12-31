@@ -59,6 +59,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                 .WithRoutes<AccountRoutes>();
 
             var password = $"Test-{Guid.NewGuid()}!1";
+
             await using (var initial = await builder.BuildAsync())
             await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
             {
@@ -107,13 +108,13 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                 .WithMigrations(CreateWidgets.Registration, CreatePackageNotes.Registration);
 
             await using (var initial = await builder.BuildAsync())
-                await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
-                {
-                    var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
-                    Assert.Equal(2, await runner.MigrateAsync(token));
-                    var context = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
-                    await context.Database.ExecuteSqlRawAsync("INSERT INTO widgets (name, quantity) VALUES ('kept', 42)", token);
-                }
+            await using (var scope = initial.NativeApp.Services.CreateAsyncScope())
+            {
+                var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
+                Assert.Equal(2, await runner.MigrateAsync(token));
+                var context = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
+                await context.Database.ExecuteSqlRawAsync("INSERT INTO widgets (name, quantity) VALUES ('kept', 42)", token);
+            }
 
             await using var app = await Application.Configure([])
                 .WithDatabase<ExampleDbContext>(

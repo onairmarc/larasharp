@@ -17,7 +17,8 @@ public sealed class PortableDriftContext(DbContextOptions<PortableDriftContext> 
 [DbContext(typeof(PortableDriftContext))]
 public sealed class PortableDriftSnapshot : ModelSnapshot
 {
-    protected override void BuildModel(ModelBuilder modelBuilder) => PortableProofHistoricalModels.Build(modelBuilder, true);
+    protected override void BuildModel(ModelBuilder modelBuilder)
+        => PortableProofHistoricalModels.Build(modelBuilder, true);
 }
 
 [DbContext(typeof(PortableDriftContext))]

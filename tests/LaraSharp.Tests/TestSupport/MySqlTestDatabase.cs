@@ -13,6 +13,7 @@ public static class MySqlTestDatabase
         await using var connection = new MySqlConnection(admin.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         Exception? failure = null;
+
         try
         {
             await using var create = connection.CreateCommand();
