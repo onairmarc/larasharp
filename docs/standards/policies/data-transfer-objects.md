@@ -14,6 +14,8 @@ operation.
 - Keep a constructor when it performs real work such as validation or normalization.
 - Do not widen a boundary type to an untyped map; see [strong typing](./strong-typing.md).
 
-**Example:** Use `public record RouteRequest(string Path);` for a serialized request instead of passing a `Dictionary<string, object>`.
+**Example:** A serialized request can use `public record RouteRequest(string Path);`. When mapping a GitHub response to an internal value, the
+[closing issue reader](../../../src/LaraSharp.Tools/PullRequestGate/ClosingIssueReader.cs) keeps just the owner, repository, and issue number in `ClosingIssue`.
+That internal record can change independently of GitHub's response format.
 
 > Severity for plan review: **WARN**.

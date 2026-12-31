@@ -2,6 +2,8 @@
 
 Read the mandatory policies for every task, then open the policies that apply to your change. See the [glossary](./glossary.md) for LaraSharp terms.
 
+The [technology stack](./technology-stack.md) identifies the projects and tools covered by the C# rules. Paths in commands start at the repository root.
+
 **BLOCK** stops a plan until the conflict is resolved or explicitly overridden. A policy can forbid overrides. **WARN** requires human review of the conflict.
 
 ## Mandatory policies (always read)
@@ -18,8 +20,14 @@ Read the mandatory policies for every task, then open the policies that apply to
 
 ## Task-specific references
 
-Use the [logging contract and diagnostic playbook](./policies/structured-logging.md) for events and the
-[module reach model and published contracts](./policies/module-isolation.md) for calls across domains.
+| Change | Start here |
+| --- | --- |
+| Framework, examples, or GitHub tooling under `src/` | [Project responsibilities](./policies/module-isolation.md#published-surface-per-module) |
+| Changes across domain boundaries | [Permitted calls](./policies/module-isolation.md#the-reach-model) |
+| Test setup under `tests/` | [Suite selection](./policies/testing.md) and [fixture costs](./policies/test-suite-performance.md) |
+| Module guides, `docs/`, or `site/` content | [Documentation](./policies/documentation.md) and [architecture decisions](./decisions/README.md) |
+| Adding log events | [Logging contract](./policies/structured-logging.md#the-write-side-contract) |
+| Investigating failures | [Diagnostic playbook](./policies/structured-logging.md#the-read-side-playbook) |
 
 ## Code style and structure
 

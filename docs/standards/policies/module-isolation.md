@@ -16,8 +16,8 @@ See [the reach model](#the-reach-model) for permitted calls and [when the bounda
 - Shared framework and shared-kernel primitives may be used across modules.
 - Record long-lived published services, contracts, and events when domain modules are introduced, and update that record and tests when the boundary changes.
 
-**Example:** A billing module asks an account service for account status and calls that service to change it. It does not query or update the account module's
-database directly.
+**Example:** An application can read `SessionLifetime` directly from a `BrowserAuthOptions` value it owns. To read or change account status owned by a
+separate domain, call the account service. A shared `DbContext` does not grant access to another domain's tables.
 
 > Severity for plan review: **BLOCK**.
 
@@ -56,8 +56,20 @@ checks whether suspension is allowed, saves the change, and publishes the event.
 
 ### Published surface per module
 
-The framework has no independently owned domain modules yet. Separate projects for tooling, analyzers, generators, and examples do not establish domain
-ownership. As domain modules appear, list each owner, published services, events, and contract types here.
+LaraSharp has no independently owned business domains yet. The projects below define build and integration boundaries. A project reference alone does not
+create a business domain or require an extra service. Record any new domain's owner, published operations, events, and contract types here.
+
+| Owner | What other projects can rely on |
+| --- | --- |
+| [LaraSharp](../../../src/LaraSharp/README.md) | Runtime APIs for application setup, routing, auth, providers, and migrations. |
+| [LaraSharp.Generators](../../../src/LaraSharp.Generators/README.md) | Compile-time model and service registries, eligibility checks, and middleware diagnostics. |
+| [LaraSharp.Analyzers](../../../src/LaraSharp.Analyzers/README.md) | C# style diagnostics, independent of registry generation. |
+| [LaraSharp.ExampleApp](../../../src/LaraSharp.ExampleApp/README.md) | A runnable consumer that exercises application setup and integration with a package. |
+| [LaraSharp.ExamplePackage](../../../src/LaraSharp.ExamplePackage/README.md) | An opt-in provider for package services, routes, and migrations. |
+| [LaraSharp.Tools](../../../src/LaraSharp.Tools/README.md) | Commands invoked by GitHub workflows. The runtime has no dependency on this executable. |
+
+The [NuGet package](../../../src/LaraSharp/LaraSharp.csproj) ships the runtime and both Roslyn assemblies. The generator and analyzer run at compile time.
+Keep test fixtures in the [owning suite](./test-helper-classes.md). `docs/` and `site/` are outside the .NET solution.
 
 ### When the boundary moves
 

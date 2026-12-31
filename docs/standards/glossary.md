@@ -1,10 +1,19 @@
 # Glossary
 
-## Product and components
+## Projects and repository layout
 
 - **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `LaraSharp`.
 - **[LaraSharp.Generators](../../src/LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
 - **[LaraSharp.Analyzers](../../src/LaraSharp.Analyzers/README.md)** — checks C# style independently of registry generation.
+- **[LaraSharp.ExampleApp](../../src/LaraSharp.ExampleApp/README.md)** — the runnable host that exercises the framework from an application developer's perspective.
+- **[LaraSharp.ExamplePackage](../../src/LaraSharp.ExamplePackage/README.md)** — a package that contributes services, routes, and migrations through a provider.
+- **[LaraSharp.Tools](../../src/LaraSharp.Tools/README.md)** — a separate executable for GitHub issue, pull request, and release workflows.
+- **[LaraSharp.Tests](../../tests/LaraSharp.Tests/)** — the framework test suite, including Roslyn diagnostics, generated code, and example integrations.
+- **[LaraSharp.Tools.Tests](../../tests/LaraSharp.Tools.Tests/)** — the suite for GitHub workflows and tool behavior against local HTTP endpoints.
+- **[Marketing site](../../site/README.md)** — the `site/` directory reserved for the public website. Developer documentation lives in `docs/`.
+
+## Framework concepts
+
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.
@@ -39,5 +48,8 @@
 - **Claim marker** — a bot-authored comment prefix that records a PR's issue claim on the PR or issue so GitHub tooling can track and release it.
 - **ADR** — architecture decision record. LaraSharp keeps decisions in [maintained documentation](./decisions/README.md) and prohibits new ADR files.
 - **Roslyn** — the .NET compiler platform used by the analyzers and source generators.
+- **GitHub Actions** — the automation service that runs [CI](../../.github/workflows/ci.yml) and the repository's GitHub policy workflows.
+- **NuGet** — the package manager used to restore dependencies and distribute the [LaraSharp package](../../src/LaraSharp/LaraSharp.csproj).
+- **EF Core** — Entity Framework Core, the .NET library LaraSharp uses for data access and provider-specific migration operations.
 - **xUnit** — the test framework used by `LaraSharp.Tests` and `LaraSharp.Tools.Tests`.
 - **ASP.NET Core** — the .NET framework that owns hosting, routing, and request processing for the library's native application.

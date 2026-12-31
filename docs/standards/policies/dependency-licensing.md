@@ -14,7 +14,10 @@ License obligations apply to the resolved dependency tree, including development
 - Report a forbidden license immediately, even if the dependency already shipped. Stop implementation and commits until you replace the dependency with a
   permissively licensed alternative or independently reimplement the functionality in this repository. Do not copy the forbidden code.
 - If approval or license information is unavailable, do not add the dependency until it can be resolved.
-- Review NuGet package license metadata and the resolved dependency tree manually; no license-checking CI configuration was found.
+- After restore, run `dotnet package list --project LaraSharp.sln --include-transitive --no-restore` from the root to inventory packages under `src/` and
+  `tests/`. Check [local tools](../../../.config/dotnet-tools.json) separately. The inventory lists versions, so review each resolved package's license expression
+  or bundled license file manually. [CI](../../../.github/workflows/ci.yml) does not verify licenses.
+- Apply the same rules to dependencies outside the solution, including any added under `site/`. A README claim of free use alone does not establish a license.
 
 | License class                       | Examples                     | Allowed                    |
 |-------------------------------------|------------------------------|----------------------------|

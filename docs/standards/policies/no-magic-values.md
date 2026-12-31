@@ -11,6 +11,7 @@ Names explain intent and keep a change to a value from requiring scattered edits
 - Name meaningful numeric values such as timeouts and retry limits unless a named policy property already states their purpose and unit.
 - Search existing types and constants before adding another definition. Place shared definitions with their owning component and use PascalCase for C# constants.
 
-**Example:** For an HTTP status code, use `response.StatusCode == HttpStatusCode.NotFound` so readers know what the numeric code `404` means.
+**Example:** Use [SchemaAnnotations.GeneratedIdentity](../../../src/LaraSharp/Database/Schemas/SchemaAnnotations.cs) wherever a provider reads the framework's
+identity marker. Keep the exact key in one place so schema writers and provider readers agree. For HTTP responses, use `HttpStatusCode.NotFound` for `404`.
 
 > Severity for plan review: **WARN**.
