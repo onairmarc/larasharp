@@ -15,7 +15,7 @@ public sealed class PolicyWorkflowConcurrencyTests
         }
 
         Assert.NotNull(root);
-        var groups = new[] { "issue-policy.yml", "pull-request-policy.yml" }
+        var groups = new[] { "policy-issue.yml", "policy-pull-request.yml" }
             .Select(name => File.ReadAllText(Path.Combine(root.FullName, ".github", "workflows", name)))
             .Select(text => Regex.Match(text, @"(?m)^concurrency:\s*\r?\n    group: ([a-z0-9-]+)\r?\n    queue: max\s*$"))
             .ToArray();

@@ -3,9 +3,9 @@
 This MIT-licensed tool is for CI use. The commands are `issue triage`, `issue assignment`, `pr`, and `release-sync`. They port policy from
 [flock's pinned GitHub tooling](https://github.com/flock-php/flock/tree/c01360d500d664e0e476ef734f767b1d2a6913d8/tools/github).
 
-The workflows in `.github/workflows/` run issue policy on issue opening and assignment and pull request policy on pull request changes. Run **Release milestone
-sync** from the Actions tab with the release pull request number and milestone number. Policy jobs build the tool from the default branch, not the pull request
-revision.
+The [issue workflow](../../.github/workflows/policy-issue.yml) runs when an issue opens or receives an assignment.
+The [pull request workflow](../../.github/workflows/policy-pull-request.yml) applies policy on pull request changes. Both build the tool from the default branch.
+Run **Release milestone sync** from the Actions tab with the release pull request number and milestone number.
 
 Issue and pull request policy workflows share a repository-wide GitHub Actions concurrency group. Runs wait for earlier runs, so two pull requests cannot claim
 the same issue from simultaneous snapshots. GitHub queues up to 100 waiting runs; rerun canceled runs if the queue fills. When running policy commands outside
