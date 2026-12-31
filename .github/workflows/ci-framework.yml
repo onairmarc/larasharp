@@ -1,0 +1,63 @@
+name: Framework CI
+
+on:
+    push:
+        branches:
+            - main
+        paths: &framework_paths
+            - 'src/LaraSharp/**'
+            - 'src/LaraSharp.Analyzers/**'
+            - 'src/LaraSharp.Generators/**'
+            - 'src/LaraSharp.ExampleApp/**'
+            - 'src/LaraSharp.ExamplePackage/**'
+            - 'tests/LaraSharp.Tests/**'
+            - 'LaraSharp.sln'
+            - 'Directory.Build.*'
+            - 'Directory.Packages.props'
+            - 'NuGet.Config'
+            - '.editorconfig'
+            - '!**/*.md'
+            - '!**/docs/**'
+    pull_request:
+        types: [ opened, synchronize, reopened, ready_for_review ]
+        paths: *framework_paths
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        if: github.event_name == 'push' || github.event.pull_request.draft == false
+        runs-on: ubuntu-latest
+        services:
+            mysql:
+                image: mysql:8.0
+                env:
+                    MYSQL_ROOT_PASSWORD: test-only
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd="mysqladmin ping -h localhost -ptest-only"
+                    --health-interval=10s
+                    --health-timeout=5s
+                    --health-retries=12
+        env:
+            LARAVEL_TEST_MYSQL: Server=127.0.0.1;Port=3306;User ID=root;Password=test-only;Pooling=false
+        steps:
+            -   uses: actions/checkout@v4
+            -   uses: actions/setup-dotnet@v4
+                with:
+                    dotnet-version: 11.0.x
+            -   name: Cache NuGet packages
+                uses: actions/cache@v4
+                with:
+                    path: ~/.nuget/packages
+                    key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'NuGet.Config') }}
+                    restore-keys: |
+                        ${{ runner.os }}-nuget-
+            -   name: Restore
+                run: dotnet restore LaraSharp.sln
+            -   name: Build
+                run: dotnet build LaraSharp.sln --no-restore
+            -   name: Test
+                run: dotnet test tests/LaraSharp.Tests/LaraSharp.Tests.csproj --no-build

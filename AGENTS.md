@@ -2,12 +2,12 @@
 
 LaraSharp brings Laravel concepts to idiomatic C#. Preserve native ASP.NET Core hosting and routing.
 
-Keep nearly all implementation in the three projects shipped in the `Laravel` package: `Laravel` (framework), `Laravel.Analyzers` (style diagnostics), and
-`Laravel.Generators` (source generation and related diagnostics). Use `Laravel.ExampleApp` to verify the application developer experience and
-`Laravel.ExamplePackage` to verify the package author experience. Never define framework types in either example.
+Keep nearly all implementation in the three projects shipped in the `LaraSharp` package: `LaraSharp` (framework), `LaraSharp.Analyzers` (style diagnostics), and
+`LaraSharp.Generators` (source generation and related diagnostics). Use `LaraSharp.ExampleApp` to verify the application developer experience and
+`LaraSharp.ExamplePackage` to verify the package author experience. Never define framework types in either example.
 
 Follow Laravel's directory conventions for each file's role. Use PascalCase for C# filenames and directories. Match each namespace to the project's root
-namespace plus the directory path, as in `Http/Controllers/UsersController.cs` → `Laravel.ExampleApp.Http.Controllers`.
+namespace plus the directory path, as in `Http/Controllers/UsersController.cs` → `LaraSharp.ExampleApp.Http.Controllers`.
 
 Name APIs by intent: `With*` configures a framework capability on `ApplicationBuilder`, `Add*` registers an individual service or resource, and `Use*`
 configures middleware or request pipeline behavior. Follow native conventions when calling ASP.NET Core or EF Core APIs.
@@ -20,12 +20,12 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 | Work | Read |
 | --- | --- |
 | Standards and review severity | [Policy index](docs/standards/policies.md) |
-| Library, routing, and migrations | [Library guidance](Laravel/AGENTS.md) |
-| Generated registries and duplicate middleware | [Generator guidance](Laravel.Generators/AGENTS.md) |
-| Style analyzers | [Analyzer guidance](Laravel.Analyzers/AGENTS.md) |
-| Example app and package | [App guidance](Laravel.ExampleApp/AGENTS.md) and [package guidance](Laravel.ExamplePackage/AGENTS.md) |
+| Library, routing, and migrations | [Library guidance](src/LaraSharp/AGENTS.md) |
+| Generated registries and duplicate middleware | [Generator guidance](src/LaraSharp.Generators/AGENTS.md) |
+| Style analyzers | [Analyzer guidance](src/LaraSharp.Analyzers/AGENTS.md) |
+| Example app and package | [App guidance](src/LaraSharp.ExampleApp/AGENTS.md) and [package guidance](src/LaraSharp.ExamplePackage/AGENTS.md) |
 | Code comments | [Code comments](docs/standards/policies/code-comments.md) |
-| GitHub tooling | [Tool guidance](tools/LaraSharp.Tools/AGENTS.md) |
+| GitHub tooling | [Tool guidance](src/LaraSharp.Tools/AGENTS.md) |
 | Versions and tooling | [Technology stack](docs/standards/technology-stack.md) |
 | Architectural decisions | [Decision guide](docs/standards/decisions/README.md) |
 | Terminology | [Glossary](docs/standards/glossary.md) |
@@ -41,11 +41,11 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 
 | Task | Command | Agent use |
 | --- | --- | --- |
-| Restore | `dotnet restore Laravel.sln` | Allowed |
-| Build and static analysis | `dotnet build Laravel.sln --no-restore` | Required |
-| Test | `dotnet test Laravel.Tests/Laravel.Tests.csproj` | Required |
-| GitHub tooling tests | `dotnet test tools/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj` | For tooling changes |
-| Formatting | `dotnet format Laravel.sln` | Never run; CI owns formatting in every mode |
+| Restore | `dotnet restore LaraSharp.sln` | Allowed |
+| Build and static analysis | `dotnet build LaraSharp.sln --no-restore` | Required |
+| Test | `dotnet test tests/LaraSharp.Tests/LaraSharp.Tests.csproj` | Required |
+| GitHub tooling tests | `dotnet test tests/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj` | For tooling changes |
+| Formatting | `dotnet format LaraSharp.sln` | Never run; CI owns formatting in every mode |
 
 Start Docker or configure a [disposable MySQL server](README.md#contributing) before framework tests. Fix test and
 [analysis](docs/standards/policies/static-analysis.md) failures at their source. Never suppress diagnostics or skip tests.

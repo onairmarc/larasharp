@@ -2,7 +2,8 @@
 
 Use entity-scoped distributed locks when work across processes needs mutual exclusion.
 
-A dedicated lock keeps long-running coordination separate from the database transaction that protects atomic writes.
+Choose the simplest guard that covers the whole operation. A short transaction can protect database-only writes when the provider supports the required
+isolation. Holding a row lock during a slow external call ties up a database connection for the duration of the call.
 
 **Rules:**
 
@@ -14,6 +15,8 @@ A dedicated lock keeps long-running coordination separate from the database tran
 - Do not stack a row lock and distributed lock on the same critical section.
 - For shared state within a process, follow [thread safety](./shared-state-thread-safety.md) instead.
 
-**Example:** Protect a bounded invoice operation with an entity-scoped distributed lock and keep the transaction limited to the atomic database writes.
+**Example:** If two processes can charge invoice 123, use `billing:invoice_charge:123` to coordinate the bounded payment call and the local writes. Reuse the
+same payment operation ID on retries. Open the database transaction only to record the payment and update the invoice together. Invoice 124 can proceed
+independently.
 
 > Severity for plan review: **WARN**.

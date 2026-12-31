@@ -10,8 +10,8 @@
         <InterceptorsNamespaces>$(InterceptorsNamespaces)</InterceptorsNamespaces>
     </PropertyGroup>
 
-    <ItemGroup Condition="'$(MSBuildProjectName)' != 'Laravel.Analyzers'">
-        <ProjectReference Include="$(MSBuildThisFileDirectory)Laravel.Analyzers/Laravel.Analyzers.csproj"
+    <ItemGroup Condition="'$(MSBuildProjectName)' != 'LaraSharp.Analyzers'">
+        <ProjectReference Include="$(MSBuildThisFileDirectory)src/LaraSharp.Analyzers/LaraSharp.Analyzers.csproj"
                           OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"/>
     </ItemGroup>
 

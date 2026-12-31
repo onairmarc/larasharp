@@ -10,8 +10,16 @@ Names, types, and control flow describe what code does. Architecture and subsyst
 - Explain why, not what; remove comments that repeat a name or the next statement.
 - Move unique architectural or procedural knowledge to [documentation](./documentation.md) before removing a comment that contains it.
 - Do not add section banners, ticket references, plan references, or captions for test assertions.
-- XML documentation may state a public contract without narrating implementation details.
+- Use C# types and nullable annotations for type information. Use XML documentation for caller obligations, return guarantees, and exceptions that the signature
+  alone cannot express.
 
-**Example:** Explain why disposal must happen after a failed mapping operation; do not add `// Dispose the app` above a disposal call.
+**Example:** In [BrowserAuthOptions.Create](../../../src/LaraSharp/Auth/BrowserAuthOptions.cs), the comment explains why the method copies a record:
+
+```csharp
+// The caller can retain the mutable options after registration.
+return options with { };
+```
+
+That constraint matters if someone considers returning the original object. A comment that says “Copy the options” would add nothing.
 
 > Severity for plan review: **BLOCK**.

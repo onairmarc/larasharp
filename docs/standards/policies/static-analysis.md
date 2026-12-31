@@ -6,8 +6,10 @@ Compiler and analyzer findings expose defects that a formatter cannot fix, inclu
 
 **Rules:**
 
-- Developers and agents must run `dotnet build Laravel.sln --no-restore` before completing a change. Restore dependencies first when needed.
-- `Directory.Build.props` treats build and code-analysis warnings as errors. Fix encountered findings, including ones outside the current change.
+- Developers and agents must run `dotnet build LaraSharp.sln --no-restore` from the repository root before completing a change. Run `dotnet restore LaraSharp.sln`
+  first on a fresh checkout or after changing project paths or dependencies.
+- [Directory.Build.props](../../../Directory.Build.props) treats build and code-analysis warnings as errors. Fix encountered findings, including ones outside the
+  current change. Building one project misses checks in other projects under `src/` and `tests/`.
 - Do not suppress findings, exclude files, weaken rules, or add baselines to pass the check.
 - For a false positive, clarify the code or type information, or fix the analyzer defect. The ban on suppressions still applies.
 - Do not create or update analyzer release tracking files, including `AnalyzerReleases.Shipped.md` and `AnalyzerReleases.Unshipped.md`. Document analyzer

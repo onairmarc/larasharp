@@ -18,8 +18,8 @@ are dated December 8 UTC; they may be later than a reader's local December 7. Th
 ## Assessment for C# and ASP.NET Core
 
 Apply the mandatory [port guidance](standards/policies/port-guidance.md): upstream features are ideas to evaluate, not a parity checklist. The current
-`Laravel/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `Laravel/Routing/RouteDefinitions.cs` maps registered route
-definitions during startup. `BuildAsync()` returns a Laravel application wrapper with access to the native `WebApplication`.
+`src/LaraSharp/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `src/LaraSharp/Routing/RouteDefinitions.cs` maps registered
+route definitions during startup. `BuildAsync()` returns a LaraSharp application wrapper with access to the native `WebApplication`.
 
 | Capability                      | Assessment                                                                                                                                                                                                                                                                                                                   |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -33,7 +33,7 @@ definitions during startup. `BuildAsync()` returns a Laravel application wrapper
 | Route listing                   | ASP.NET Core exposes endpoint data through `EndpointDataSource`. A library command or formatted view is optional operational tooling, not a matching requirement. [Native routing][aspnet-routing]                                                                                                                           |
 | Middleware and request limits   | Preserve ASP.NET Core pipeline ordering and request-scope behavior. A route-local middleware wrapper cannot replace host middleware needed before routing or authorization. Add timeout or limit APIs only for a demonstrated need and compatible native behavior.                                                           |
 
-These are assessments, not an approved implementation backlog. Native capabilities do not imply that the current Laravel-owned registration surface exposes
+These are assessments, not an approved implementation backlog. Native capabilities do not imply that the current LaraSharp-owned registration surface exposes
 every native option. Conversely, the absence of a Laravel-named method does not by itself establish a missing C# capability.
 
 ## Registration and matching

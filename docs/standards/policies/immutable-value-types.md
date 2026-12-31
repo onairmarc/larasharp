@@ -13,6 +13,11 @@ Immutable values prevent a caller from changing a value another part of the prog
   collection, so prevent further writes or publish an immutable snapshot.
 - Convert mutable existing values when changing the surrounding code.
 
-**Example:** Assign `var expiresAt = issuedAt.AddDays(30);` rather than modifying a shared mutable date object.
+**Example:** For a `DateTimeOffset` named `issuedAt`, `var expiresAt = issuedAt.AddDays(30);` leaves the issue date intact. The same principle applies to
+collections. Calling `Add` on a shared `List<long>` changes the caller's list. This method returns a new snapshot and leaves the original IDs intact:
+
+```csharp
+static ImmutableArray<long> AddWidgetId(ImmutableArray<long> ids, long id) => ids.Add(id);
+```
 
 > Severity for plan review: **WARN**.

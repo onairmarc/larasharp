@@ -4,8 +4,8 @@ Use `<feature>/plan.md` and its subplans to guide one LaraSharp implementation. 
 
 ## During implementation
 
-- Identify the updates that ship with the feature: module guides, [standards](../standards/policies.md), or [glossary entries](../standards/glossary.md).
-  Follow the [decision guide](../standards/decisions/README.md) for architectural reasoning. Do not create ADRs.
+- Identify the updates that ship with the feature: module guides, [standards](../standards/policies.md), or [glossary entries](../standards/glossary.md). Follow
+  the [decision guide](../standards/decisions/README.md) for architectural reasoning. Do not create ADRs.
 - Do not link durable documentation or code comments to a feature plan.
 - After a plan is implemented and verified, remove its feature directory in the same change as the implementation and durable documentation.
 
