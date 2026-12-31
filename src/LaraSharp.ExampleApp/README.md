@@ -40,7 +40,7 @@ configuration.
 
 ### Sign in locally
 
-`Program.cs` and `ExampleDbContextFactory` both call `WithAuth().WithApiTokens().WithRBAC()` to include users, personal access tokens, and grants in the EF
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuthentication().WithApiTokens().WithRBAC()` to include users, personal access tokens, and grants in the EF
 model. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
 [browser authentication](../LaraSharp/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
 
@@ -128,7 +128,7 @@ using Microsoft.Extensions.DependencyInjection;
 var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-    .WithAuth()
+    .WithAuthentication()
     .WithApiTokens()
     .WithMigrations(
         CreateWidgets.Registration,

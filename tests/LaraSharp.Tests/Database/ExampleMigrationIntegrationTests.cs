@@ -54,7 +54,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                 .WithDatabase<ExampleDbContext>(
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
                     ExampleDbContext.ConfigureModels)
-                .WithAuth()
+                .WithAuthentication()
                 .MigrateOnStartup()
                 .WithRoutes<AccountRoutes>();
 
@@ -75,7 +75,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                 .WithDatabase<ExampleDbContext>(
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
                     ExampleDbContext.ConfigureModels)
-                .WithAuth()
+                .WithAuthentication()
                 .BuildAsync();
             await using var verification = app.NativeApp.Services.CreateAsyncScope();
             var runner = verification.ServiceProvider.GetRequiredService<MigrationRunner>();
@@ -120,7 +120,7 @@ public class ExampleMySqlMigrationIntegrationTests(MySqlTestServer server) : ICl
                 .WithDatabase<ExampleDbContext>(
                     options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))),
                     ExampleDbContext.ConfigureModels)
-                .WithAuth()
+                .WithAuthentication()
                 .WithMigrations(CreateWidgets.Registration, AddWidgetDescription.Registration, LinkPackageNotes.Registration)
                 .WithProvider<ExamplePackageServiceProvider>()
                 .WithProvider<ExampleServiceProvider>()
@@ -328,7 +328,7 @@ public class ExampleSqliteMigrationIntegrationTests
             .WithDatabase<ExampleDbContext>(
                 models: ExampleDbContext.ConfigureModels,
                 defaultConnectionString: "Data Source=example.db")
-            .WithAuth()
+            .WithAuthentication()
             .WithApiTokens()
             .WithRBAC()
             .BuildAsync();

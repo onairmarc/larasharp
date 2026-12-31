@@ -29,7 +29,7 @@ public sealed class ApiAuthenticationTests
     {
         var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
         {
-        }).WithAuth();
+        }).WithAuthentication();
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens(options =>
         {
             if (build)
@@ -52,7 +52,7 @@ public sealed class ApiAuthenticationTests
         {
         });
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens());
-        builder.WithAuth();
+        builder.WithAuthentication();
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.WithApiTokens(options => options.Expiration = TimeSpan.Zero));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.StatefulDomains = ["https://example.test"]));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.TokenPrefix = "bad|prefix"));

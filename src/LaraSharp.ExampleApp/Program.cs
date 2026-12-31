@@ -9,7 +9,7 @@ var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         models: ExampleDbContext.ConfigureModels,
         defaultConnectionString: "Data Source=example.db")
-    .WithAuth(options => options.LoginPath = "/login")
+    .WithAuthentication(options => options.LoginPath = "/login")
     .WithApiTokens()
     .WithRBAC()
     .WithMigrations(

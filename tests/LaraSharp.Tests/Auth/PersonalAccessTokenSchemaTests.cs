@@ -33,11 +33,11 @@ public sealed class PersonalAccessTokenSchemaTests
     {
         await using var browser = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
-            .WithAuth<Member>()
+            .WithAuthentication<Member>()
             .BuildAsync();
         await using var api = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
-            .WithAuth<Member>()
+            .WithAuthentication<Member>()
             .WithApiTokens(options => options.RegisterMigrations = false)
             .BuildAsync();
         await using var browserScope = browser.NativeApp.Services.CreateAsyncScope();
@@ -81,7 +81,7 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             var cancellation = TestContext.Current.CancellationToken;
             await using var app = await Application.Configure([])
                 .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithAuth()
+                .WithAuthentication()
                 .WithApiTokens()
                 .BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -139,7 +139,7 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             var cancellation = TestContext.Current.CancellationToken;
             await using var app = await Application.Configure([])
                 .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithAuth()
+                .WithAuthentication()
                 .WithApiTokens()
                 .MigrateOnStartup()
                 .BuildAsync();

@@ -27,7 +27,7 @@ public sealed class AuthorizationIntegrationTests
     {
         var builder = Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(defaultConnectionString: "Data Source=:memory:")
-            .WithAuth<Member>();
+            .WithAuthentication<Member>();
 
         Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(options => options.AddGate("export", _ => true)));
         await using var app = await builder
@@ -46,7 +46,7 @@ public sealed class AuthorizationIntegrationTests
         var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(defaultConnectionString: "Data Source=:memory:");
         Assert.Throws<InvalidOperationException>(() => builder.WithRBAC());
         Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ => { }));
-        builder.WithAuth().WithRBAC(options => options.RegisterMigrations = false);
+        builder.WithAuthentication().WithRBAC(options => options.RegisterMigrations = false);
         Assert.Throws<InvalidOperationException>(() => builder.WithRBAC());
         await using var app = await builder.BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();

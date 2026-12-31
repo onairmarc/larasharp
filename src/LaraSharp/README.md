@@ -23,22 +23,23 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ### Browser authentication
 
-Use `WithAuth()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from `LaraSharp.Auth.Authenticatable` and call `WithAuth<TUser>()`. Both
-overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry. Use the same
+Authentication identifies the user making a request. Use `WithAuthentication()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from
+`LaraSharp.Auth.Authenticatable` and call `WithAuthentication<TUser>()`. Both overloads add the selected type to the EF model and register the framework's
+`202612280001_create_users` migration. Use the same
 user type at design time, at runtime, and in `Auth<TUser>`.
 
 The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
 application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
-`options.RegisterMigrations = false` in `WithAuth` to skip only auth migration registration. The EF model and other migrations stay registered.
+`options.RegisterMigrations = false` in `WithAuthentication` to skip the users migration. The EF model and other migrations stay registered.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<AppDbContext>()
-    .WithAuth(options => options.LoginPath = "/login")
+    .WithAuthentication(options => options.LoginPath = "/login")
     .WithRoutes<WebRoutes>();
 ```
 
-Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
+Call `WithAuthentication` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
 returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect`
 after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests). Access denied returns 403.
 Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups use
@@ -77,14 +78,14 @@ to revoke all existing cookies for a user. Each cookie-authenticated request che
 `UserAsync()`. Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime`
 and `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
-`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
+`WithAuthentication` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
 `IAntiforgery.GetAndStoreTokens` in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require
 antiforgery validation for methods other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely
 on browser credentials. The `/api` prefix doesn't change these rules.
 
 #### Same-origin API requests
 
-Use the same `WithAuth()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. The
+Use the same `WithAuthentication()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. The
 [example API](../LaraSharp.ExampleApp/Routes/Api.cs) protects one endpoint:
 
 ```csharp
@@ -113,14 +114,14 @@ Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app m
 
 ### API tokens
 
-Call `WithApiTokens()` once after `WithAuth()` or `WithAuth<TUser>()`. Use the same calls in the EF design-time factory. The framework registers
+Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Use the same calls in the EF design-time factory. The framework registers
 `202612310001_create_personal_access_tokens` and adds `PersonalAccessToken` to the EF model. Set `RegisterMigrations = false` in `WithApiTokens` if you manage
 the token table yourself. The shipped migration references `users.id` and deletes tokens when you delete their owner.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<AppDbContext>()
-    .WithAuth<User>()
+    .WithAuthentication<User>()
     .WithApiTokens(options =>
     {
         options.TokenPrefix = "myapp_";
@@ -184,11 +185,12 @@ indicates a different origin. Configure each development origin, including its p
 
 ### Authorization
 
-`WithAuth()` registers the scoped `IGate<User>` from `LaraSharp.Auth.Access`. Use the same `TUser` as `WithAuth<TUser>()` for custom accounts. Add `WithRBAC()`
-for stored grants and `WithAuthorization()` to register named gates or select policies explicitly. Import `LaraSharp.Auth` for endpoint extensions.
+Authorization decides what a user may do. Use `WithAuthorization()` to define named gates or select policies explicitly. Add `WithRBAC()` for stored grants.
+`WithAuthentication()` already registers the scoped `IGate<User>` from `LaraSharp.Auth.Access` and enables policy discovery.
+Import `LaraSharp.Auth` for endpoint extensions.
 
 ```csharp
-builder.WithAuth()
+builder.WithAuthentication()
     .WithRBAC()
     .WithAuthorization(options =>
     {
@@ -198,7 +200,7 @@ builder.WithAuth()
     });
 ```
 
-For a custom account, pair `WithAuth<Member>()` with `WithAuthorization<Member>(...)`. The builder checks that both calls select the same type. All gate and
+For a custom account, pair `WithAuthentication<Member>()` with `WithAuthorization<Member>(...)`. The builder checks that both calls select the same type. All gate and
 hook callbacks in the configuration receive that account type. Use `IncludingGuests` to run a callback for guests too. It receives a nullable account.
 Class gates and policies opt into guest access with a nullable user parameter on the method itself.
 
@@ -297,7 +299,7 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one
+Applications, selected packages, and framework features such as `WithAuthentication` contribute migrations through `WithMigrations`. The host merges them into one
 validated registry. Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's
 name and factory in its migration class. Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the default
 `Down` does nothing. Use `Schema.NativeBuilder` for native EF operations. LaraSharp owns registration, ordering, execution, and history; EF's configured
@@ -445,7 +447,7 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections, the `WithAuth` user type, API token and RBAC registration, and design-time models. Configure custom `IModelCacheKeyFactory`
+caching distinguishes registry selections, the `WithAuthentication` user type, API token and RBAC registration, and design-time models. Configure custom `IModelCacheKeyFactory`
 replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support
 `UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design
 time. Native EF migration sets and snapshots remain separate from the runner.

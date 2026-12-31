@@ -5,7 +5,7 @@ provider with `WithProvider<ExamplePackageServiceProvider>()`. Its `Register` me
 `PackageRoutes` under `/example-package`, and calls `WithMigrations(CreatePackageNotes.Registration)`. Each package migration defines its stable name and
 factory in its `Registration` property. The `/example-package/hello` route resolves that service.
 
-In a host using `WithAuth()`, selecting the package routes also selects the generated [PackageNotePolicy](Policies/PackageNotePolicy.cs). A verified user
+In a host using `WithAuthentication()`, selecting the package routes also selects the generated [PackageNotePolicy](Policies/PackageNotePolicy.cs). A verified user
 can view a nonblank note. Check `await gate.AllowsAsync(Ability.View, note)` through `IGate<User>`. The host can override the mapping with `AddPolicy`.
 
 Referencing the package alone does not register the provider, its route, or migrations. See the [example app](../LaraSharp.ExampleApp/README.md) for a runnable

@@ -19,7 +19,7 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             var cancellation = TestContext.Current.CancellationToken;
             await using var app = await Application.Configure([])
                 .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
-                .WithAuth<Member>()
+                .WithAuthentication<Member>()
                 .WithRBAC()
                 .BuildAsync();
             await using var scope = app.NativeApp.Services.CreateAsyncScope();

@@ -17,7 +17,7 @@ public class ExampleAppTests
             .WithDatabase<BrowserAuthHost.Accounts>(_ =>
             {
             })
-            .WithAuth()
+            .WithAuthentication()
             .WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
