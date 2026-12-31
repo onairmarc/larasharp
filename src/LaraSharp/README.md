@@ -59,6 +59,22 @@ and `RememberLifetime` to change these defaults. Use HTTPS outside Development. 
 antiforgery validation for methods other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely
 on browser credentials. The `/api` prefix doesn't change these rules.
 
+#### Same-origin API requests
+
+Use the same `WithAuth()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. In the
+[example API](../LaraSharp.ExampleApp/Routes/Api.cs), the route declares both the access rule and how to handle guests:
+
+```csharp
+api.Get("/user", CurrentUserAsync)
+    .RequireAuthorization()
+    .DisableCookieRedirect();
+```
+
+After [signing in](../LaraSharp.ExampleApp/README.md#sign-in-locally), `GET /api/user` returns the user's `id` and `email` as JSON. Guests receive HTTP 401.
+
+Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app maps in `AccountRoutes`. Send the `token` field from the JSON response in the
+`RequestVerificationToken` header. See the [example request](../LaraSharp.ExampleApp/README.md#call-the-api-from-the-browser).
+
 ### Schema expressions
 
 `LaraSharp.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,

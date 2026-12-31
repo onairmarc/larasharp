@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using LaraSharp.Auth;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -142,6 +143,22 @@ public sealed class BrowserAuthTests
         Assert.True((delete ? await users.DeleteAsync(user) : await users.UpdateSecurityStampAsync(user)).Succeeded);
         using var profile = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authenticate_ExpiredSession_ReturnsUnauthorizedWithoutRedirect()
+    {
+        var clock = new TestClock();
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+            builder.NativeBuilder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme, options => options.TimeProvider = clock));
+        using var login = await host.LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var current = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+
+        clock.Advance(new BrowserAuthOptions().SessionLifetime + TimeSpan.FromSeconds(1));
+        using var expired = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
     }
 
     [Fact]

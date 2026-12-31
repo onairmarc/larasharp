@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using LaraSharp.ExampleApp.Providers;
 using LaraSharp.ExampleApp.Routes;
 using LaraSharp.Tests.TestSupport;
 using Xunit;
@@ -7,6 +10,63 @@ namespace LaraSharp.Tests;
 
 public sealed class ExampleAppAuthTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ApiUser_WebLogin_ReturnsCurrentUserUntilLogout(bool remember)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
+            .WithProvider<ExampleServiceProvider>()
+            .WithRoutes<AccountRoutes>()
+            .WithRoutes<ApiRoutes>(prefix: "/api"));
+        using var guest = await host.SendAsync("/api/user");
+        Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
+
+        var token = TestContext.Current.CancellationToken;
+        using var page = await host.SendAsync("/login");
+        using var login = await host.PostFormAsync("/login", await page.Content.ReadAsStringAsync(token), new Dictionary<string, string>
+        {
+            ["email"] = BrowserAuthHost.Email,
+            ["password"] = BrowserAuthHost.Password,
+            ["remember"] = remember ? "1" : "0"
+        });
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        using var response = await host.SendAsync("/api/user");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var user = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+        Assert.Equal(1L, user.GetProperty("id").GetInt64());
+        Assert.Equal(BrowserAuthHost.Email, user.GetProperty("email").GetString());
+        Assert.Equal(2, user.GetPropertyCount());
+
+        using var logout = await host.SendAsync("/logout", HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        using var after = await host.SendAsync("/api/user");
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false, HttpStatusCode.BadRequest)]
+    [InlineData(true, HttpStatusCode.OK)]
+    public async Task ApiWrite_SignedInWithCookie_RequiresCsrfHeader(bool includeToken, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        using var login = await host.LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/messages")
+        {
+            Content = JsonContent.Create(new BrowserAuthHost.Message("Hello"))
+        };
+        if (includeToken)
+        {
+            using var csrf = await host.SendAsync("/csrf-token");
+            var payload = await csrf.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            request.Headers.Add("RequestVerificationToken", payload.GetProperty("token").GetString());
+        }
+
+        using var response = await host.SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task ExampleLogin_NonFormPostWithValidCsrfToken_RejectsRequestAndLeavesGuestSignedOut()
     {

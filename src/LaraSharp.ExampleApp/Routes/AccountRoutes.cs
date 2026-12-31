@@ -10,11 +10,17 @@ public sealed class AccountRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
+        routes.Get("/csrf-token", IssueCsrfToken);
+
         routes.Get("/login", ShowLoginForm).Guest();
-        routes.Post("/login", LoginAsync).Guest().AddEndpointFilter(RequireForm);
+        routes.Post("/login", LoginAsync).Guest();
+
         routes.Get("/profile", ProfileAsync).RequireAuthorization();
         routes.Post("/logout", LogoutAsync).RequireAuthorization();
     }
+
+    private static CsrfToken IssueCsrfToken(HttpContext context, IAntiforgery antiforgery)
+        => new(antiforgery.GetAndStoreTokens(context).RequestToken!);
 
     private static IResult ShowLoginForm(HttpContext context, IAntiforgery antiforgery)
     {
@@ -23,13 +29,13 @@ public sealed class AccountRoutes : IRouteDefinition
         return Results.Content(html, "text/html", statusCode: StatusCodes.Status200OK);
     }
 
-    private static ValueTask<object?> RequireForm(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-        => context.HttpContext.Request.HasFormContentType
-            ? next(context)
-            : ValueTask.FromResult<object?>(Results.BadRequest());
-
     private static async Task<IResult> LoginAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
     {
+        if (!context.Request.HasFormContentType)
+        {
+            return Results.BadRequest();
+        }
+
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var email = form["email"].ToString().Trim();
         var password = form["password"].ToString();
@@ -65,4 +71,6 @@ public sealed class AccountRoutes : IRouteDefinition
         await auth.LogoutAsync();
         return Results.LocalRedirect("/");
     }
+
+    private sealed record CsrfToken(string Token);
 }

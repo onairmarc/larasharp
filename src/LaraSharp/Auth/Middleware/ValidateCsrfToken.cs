@@ -6,38 +6,37 @@ namespace LaraSharp.Auth.Middleware;
 
 internal sealed class ValidateCsrfToken(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context)
-    {
-        if (!await IsValidAsync(context))
-        {
-            context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            return;
-        }
-
-        await next(context);
-    }
-
-    private static async ValueTask<bool> IsValidAsync(HttpContext context)
+    public Task InvokeAsync(HttpContext context)
     {
         var method = context.Request.Method;
         if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
         {
-            return true;
+            return next(context);
         }
 
         var endpoint = context.GetEndpoint();
         var metadata = endpoint?.Metadata.GetMetadata<IAntiforgeryMetadata>();
         if (endpoint is null || metadata?.RequiresValidation == false)
         {
-            return true;
+            return next(context);
         }
 
-        // Native middleware already checked endpoints that explicitly requested validation.
-        if (metadata is not null && context.Features.Get<IAntiforgeryValidationFeature>() is { } validation)
+        // ASP.NET Core validates only endpoints that explicitly request it.
+        var validation = metadata is null ? null : context.Features.Get<IAntiforgeryValidationFeature>();
+        return ValidateAsync(context, validation);
+    }
+
+    private async Task ValidateAsync(HttpContext context, IAntiforgeryValidationFeature? validation)
+    {
+        var valid = validation?.IsValid
+            ?? await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
+
+        if (!valid)
         {
-            return validation.IsValid;
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
         }
 
-        return await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
+        await next(context);
     }
 }

@@ -78,6 +78,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         }).Guest();
         app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
         app.Routes.Get("/api", () => "private").RequireAuthorization().DisableCookieRedirect();
+        app.Routes.Post("/api/messages", (Message message) => Results.Ok(message))
+            .RequireAuthorization().DisableCookieRedirect();
         app.Routes.Post("/validate", async (Auth<Account> auth) =>
             await auth.ValidateAsync(Email, Password) && auth.Guest() ? Results.NoContent() : Results.BadRequest());
         app.Routes.Post("/trusted", async (Auth<Account> auth) =>
@@ -88,6 +90,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             return auth.Guest() && await auth.UserAsync() is null ? Results.NoContent() : Results.BadRequest();
         }).RequireAuthorization();
     }
+
+    internal sealed record Message(string Text);
 
     internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email)
         => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post);
@@ -112,12 +116,17 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             using var response = await SendAsync("/csrf");
             request.Headers.Add("RequestVerificationToken", await response.Content.ReadAsStringAsync(token));
         }
+        return await SendAsync(request);
+    }
+
+    internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    {
         var header = _cookies.GetCookieHeader(Origin);
         if (header.Length > 0)
         {
             request.Headers.Add("Cookie", header);
         }
-        var result = await _client.SendAsync(request, token);
+        var result = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         if (result.Headers.TryGetValues("Set-Cookie", out var cookies))
         {
             foreach (var cookie in cookies)

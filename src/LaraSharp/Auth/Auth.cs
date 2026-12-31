@@ -15,41 +15,45 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         _throttle = throttle;
     }
 
-    private UserManager<TUser> Users
-        => _signIn.UserManager;
-    private ClaimsPrincipal? ApplicationPrincipal
-    {
-        get
-        {
-            if (!Check())
-            {
-                return null;
-            }
-
-            var principal = _signIn.Context.User;
-            if (!principal.Identities.Skip(1).Any())
-            {
-                return principal;
-            }
-
-            return new ClaimsPrincipal(principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme));
-        }
-    }
+    private UserManager<TUser> Users => _signIn.UserManager;
 
     public bool Check()
         => _signIn.IsSignedIn(_signIn.Context.User);
+
     public bool Guest()
         => !Check();
 
     public long? Id()
-        => ApplicationPrincipal is { } principal && long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id)
-            ? id
-            : null;
+    {
+        if (ApplicationPrincipal() is not { } principal)
+        {
+            return null;
+        }
+
+        return long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id) ? id : null;
+    }
 
     public Task<TUser?> UserAsync()
-        => ApplicationPrincipal is { } principal
+        => ApplicationPrincipal() is { } principal
             ? Users.GetUserAsync(principal)
             : Task.FromResult<TUser?>(null);
+
+    private ClaimsPrincipal? ApplicationPrincipal()
+    {
+        if (!Check())
+        {
+            return null;
+        }
+
+        var principal = _signIn.Context.User;
+        if (!principal.Identities.Skip(1).Any())
+        {
+            return principal;
+        }
+
+        var identities = principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme);
+        return new ClaimsPrincipal(identities);
+    }
 
     public async Task<SignInResult> AttemptAsync(string email, string password, bool remember = false)
     {
@@ -57,19 +61,19 @@ public sealed class Auth<TUser> where TUser : Authenticatable
 
         return user is null
             ? SignInResult.Failed
-            : await _signIn.PasswordSignInAsync(user, password, remember, true);
+            : await _signIn.PasswordSignInAsync(user, password, remember, lockoutOnFailure: true);
     }
 
     public async Task<bool> ValidateAsync(string email, string password)
     {
         var user = await FindForAttemptAsync(email, password);
 
-        return user is not null && (await _signIn.CheckPasswordSignInAsync(user, password, true)).Succeeded;
+        return user is not null && (await _signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true)).Succeeded;
     }
 
     private Task<TUser?> FindForAttemptAsync(string email, string password)
     {
-        if (string.IsNullOrWhiteSpace(email) || email.Length > 256 || string.IsNullOrEmpty(password))
+        if (string.IsNullOrWhiteSpace(email) || email.Length > Authenticatable.MaxEmailLength || string.IsNullOrEmpty(password))
         {
             return Task.FromResult<TUser?>(null);
         }

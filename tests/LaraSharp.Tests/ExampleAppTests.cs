@@ -2,6 +2,7 @@ using System.Net;
 using LaraSharp.ExampleApp.Providers;
 using LaraSharp.ExampleApp.Routes;
 using LaraSharp.ExamplePackage.Providers;
+using LaraSharp.Tests.TestSupport;
 using Microsoft.AspNetCore.TestHost;
 using Xunit;
 
@@ -12,7 +13,10 @@ public class ExampleAppTests
     [Fact]
     public async Task Routes_ExampleApp_ServesWebAndApiResponses()
     {
-        var builder = Application.Configure([]).WithProvider<ExamplePackageServiceProvider>()
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(_ => { })
+            .WithAuth()
+            .WithProvider<ExamplePackageServiceProvider>()
             .WithProvider<ExampleServiceProvider>().WithRoutes<WebRoutes>().WithRoutes<ApiRoutes>(prefix: "/api");
         builder.NativeBuilder.WebHost.UseTestServer();
 
