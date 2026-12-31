@@ -25,18 +25,31 @@ internal sealed class PersonalAccessTokenHandler<TUser>(
             return AuthenticateResult.NoResult();
         }
 
-        var token = await tokens.VerifyCredentialAsync(header[prefix.Length..], Context.RequestAborted);
+        var cancellation = Context.RequestAborted;
+        var token = await tokens.VerifyCredentialAsync(header[prefix.Length..], cancellation);
 
-        if (token is null ||
-            await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture)) is not { } user ||
-            await ApiIdentity.CreateAsync(signIn, user) is not { } identity ||
-            await tokens.RecordUsageAsync(token, Context.RequestAborted) is not { } used)
+        if (token is null || await ResolveOwnerAsync(token) is not { } identity)
         {
             return AuthenticateResult.Fail("Invalid access token.");
         }
 
-        var principal = new ApiIdentity(signIn.Options.ClaimsIdentity.UserIdClaimType, used).Bind(Context, identity);
+        // Revocation or a newer request may have won while we resolved the owner.
+        var current = await tokens.RecordUsageAsync(token, cancellation);
+
+        if (current is null)
+        {
+            return AuthenticateResult.Fail("Invalid access token.");
+        }
+
+        var principal = identity.Bind(Context, current);
 
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
+    }
+
+    private async Task<ApiIdentity?> ResolveOwnerAsync(PersonalAccessToken token)
+    {
+        var owner = await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture));
+
+        return owner is null ? null : await ApiIdentity.CreateAsync(signIn, owner);
     }
 }

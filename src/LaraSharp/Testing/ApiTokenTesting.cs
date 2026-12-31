@@ -16,6 +16,7 @@ public static class ApiTokenTesting
         var token = new PersonalAccessToken { UserId = user.Id, Abilities = Array.AsReadOnly(abilities.ToArray()) };
         var identity = await ApiIdentity.CreateAsync(signIn, user)
             ?? throw new InvalidOperationException("The claims factory must return a single authenticated identity.");
-        context.User = new ApiIdentity(signIn.Options.ClaimsIdentity.UserIdClaimType, token).Bind(context, identity);
+
+        context.User = identity.Bind(context, token);
     }
 }
