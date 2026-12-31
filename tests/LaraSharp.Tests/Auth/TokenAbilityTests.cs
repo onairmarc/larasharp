@@ -4,7 +4,9 @@ using System.Security.Claims;
 using LaraSharp.Auth;
 using LaraSharp.Routing;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,79 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class TokenAbilityTests
 {
+    [Theory]
+    [InlineData(false, HttpStatusCode.OK)]
+    [InlineData(true, HttpStatusCode.Forbidden)]
+    public async Task RequireApiToken_ClonedIdentity_RequiresSingleAuthenticatedUser(bool mixed, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddSingleton<IClaimsTransformation>(new CloneIdentity(mixed));
+            builder.WithApiTokens().WithRoutes<AbilityRoutes>();
+        });
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var token = await tokens.CreateTokenAsync(new User { Id = 1 }, "phone", ["read", "write"], cancellationToken: TestContext.Current.CancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/publish");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.PlainTextToken);
+
+        using var response = await host.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RequireApiAuth_OtherSchemeGrantsPermission_DeniesSessionUser()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddAuthentication().AddCookie("Other", options =>
+                options.Events.OnRedirectToAccessDenied = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                });
+            builder.WithApiTokens().WithRoutes<MixedRoutes>();
+        });
+        using var login = await host.LoginAsync();
+        login.EnsureSuccessStatusCode();
+        using var other = await host.SendAsync("/other-login");
+        other.EnsureSuccessStatusCode();
+
+        using var response = await host.SendAsync("/manage");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private static ClaimsIdentity OtherUser()
+        => new([new Claim(ClaimTypes.NameIdentifier, "2"), new Claim("permission", "manage")], "Other");
+
+    private sealed class CloneIdentity(bool mixed) : IClaimsTransformation
+    {
+        public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
+        {
+            var clone = new ClaimsPrincipal(principal.Identities.Select(identity => identity.Clone()));
+            if (mixed)
+            {
+                clone.AddIdentity(OtherUser());
+            }
+
+            return Task.FromResult(clone);
+        }
+    }
+
+    public sealed class MixedRoutes : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            routes.Get("/other-login", (HttpContext context) => context.SignInAsync("Other", new ClaimsPrincipal(OtherUser())));
+            routes.Get("/manage", () => "manage")
+                .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Other" })
+                .RequireApiAuth()
+                .RequireAuthorization(policy => policy.RequireClaim("permission", "manage"));
+        }
+    }
+
     [Theory]
     [InlineData("/documents", "read", HttpStatusCode.OK)]
     [InlineData("/documents", "write", HttpStatusCode.OK)]

@@ -24,6 +24,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         => _database.Set<PersonalAccessToken>();
 
     /// <summary>Omit abilities to grant all abilities. Pass an empty collection to grant none.</summary>
+    /// <exception cref="InvalidOperationException">The shared database context has unsaved changes.</exception>
     public async Task<NewAccessToken> CreateTokenAsync(TUser user, string name, IEnumerable<string>? abilities = null,
         DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default)
     {
@@ -113,25 +114,31 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             return null;
         }
 
-        // A concurrent revocation can remove the row after the credential check.
-        var updated = await match.Where(row => row.TokenHash == token.TokenHash)
+        var verified = match.Where(row => row.TokenHash == token.TokenHash);
+        var updated = await verified.Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(row => row.LastUsedAt, now)
-                .SetProperty(row => row.UpdatedAt, now), cancellationToken);
+                .SetProperty(row => row.UpdatedAt, row => row.UpdatedAt < now ? now : row.UpdatedAt), cancellationToken);
 
         if (updated == 0)
         {
-            return null;
+            // A newer request may have won the update, or the token may have been revoked.
+            return await verified.AsNoTracking().SingleOrDefaultAsync(row => row.LastUsedAt >= now, cancellationToken);
         }
 
         token.LastUsedAt = now;
-        token.UpdatedAt = now;
+        token.UpdatedAt = token.UpdatedAt < now ? now : token.UpdatedAt;
 
         return token;
     }
 
     private async Task SaveTokenAsync(PersonalAccessToken token, CancellationToken cancellationToken)
     {
+        if (_database.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException("Save or discard pending database changes before creating an API token.");
+        }
+
         var entry = Tokens.Add(token);
 
         try

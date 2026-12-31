@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -5,8 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth;
 
-internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken Token)
+internal sealed record ApiIdentity(string Binding, string UserIdClaimType, PersonalAccessToken Token)
 {
+    private const string BindingClaim = "LaraSharp.ApiToken.Binding";
     internal const string ApiScheme = "LaraSharp.Api";
     internal const string TokenScheme = "LaraSharp.ApiToken";
 
@@ -16,22 +18,25 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
         var principal = await signIn.CreateUserPrincipalAsync(user);
         var identity = new ClaimsIdentity(principal.Claims, TokenScheme,
             signIn.Options.ClaimsIdentity.UserNameClaimType, signIn.Options.ClaimsIdentity.RoleClaimType);
-        context.Features.Set(new ApiIdentity(identity, token));
+        // Claims transformations can clone the identity. Bind its claims to this authentication only.
+        var binding = Guid.NewGuid().ToString("N");
+        identity.AddClaim(new Claim(BindingClaim, binding));
+        context.Features.Set(new ApiIdentity(binding, signIn.Options.ClaimsIdentity.UserIdClaimType, token));
 
         return new ClaimsPrincipal(identity);
     }
 
     internal static PersonalAccessToken? CurrentToken(HttpContext? context)
     {
-        // Authenticating a scheme doesn't guarantee that authorization selected its principal.
-        if (context?.Features.Get<ApiIdentity>() is not { } current || context.User.Identity != current.Identity)
+        if (context?.Features.Get<ApiIdentity>() is not { } current ||
+            SelectedIdentity(context.User, TokenScheme) is not { } identity ||
+            !identity.HasClaim(BindingClaim, current.Binding) ||
+            identity.FindFirst(current.UserIdClaimType)?.Value != current.Token.UserId.ToString(CultureInfo.InvariantCulture))
         {
             return null;
         }
 
-        var mixed = context.User.Identities.Any(identity => identity.IsAuthenticated && identity != current.Identity);
-
-        return mixed ? null : current.Token;
+        return current.Token;
     }
 
     internal static bool TokenCan(HttpContext context, string ability)
@@ -43,8 +48,7 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
 
     internal static bool IsFirstPartySession(HttpContext context)
     {
-        if (context.User.Identity?.AuthenticationType != IdentityConstants.ApplicationScheme ||
-            context.User.Identities.Any(identity => identity.AuthenticationType == TokenScheme))
+        if (SelectedIdentity(context.User, IdentityConstants.ApplicationScheme) is null)
         {
             return false;
         }
@@ -52,5 +56,16 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
         var options = context.RequestServices.GetService<ApiTokenOptions>();
 
         return options is null || StatefulApi.IsFirstParty(context.Request, options);
+    }
+
+    private static ClaimsIdentity? SelectedIdentity(ClaimsPrincipal principal, string scheme)
+    {
+        // ASP.NET Core merges identities from all successful policy schemes.
+        if (principal.Identity is not ClaimsIdentity selected || selected.AuthenticationType != scheme)
+        {
+            return null;
+        }
+
+        return principal.Identities.Any(identity => identity.IsAuthenticated && identity != selected) ? null : selected;
     }
 }

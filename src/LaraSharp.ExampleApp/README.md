@@ -122,6 +122,7 @@ var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
     .WithAuth()
+    .WithApiTokens()
     .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,

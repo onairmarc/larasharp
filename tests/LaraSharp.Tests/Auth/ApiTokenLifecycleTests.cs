@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using LaraSharp.Auth;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -50,6 +51,25 @@ public sealed class ApiTokenLifecycleTests
     }
 
     [Fact]
+    public async Task CreateTokenAsync_PendingChanges_LeavesChangesUnsavedAndIssuesNoToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
+        await using var scope = host.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var user = await database.Set<User>().SingleAsync(ct);
+        user.Email = "pending@example.com";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tokens.CreateTokenAsync(user, "desktop", cancellationToken: ct));
+
+        Assert.Equal(EntityState.Modified, database.Entry(user).State);
+        Assert.Equal(BrowserAuthHost.Email, await database.Set<User>().Select(owner => owner.Email).SingleAsync(ct));
+        Assert.Empty(await tokens.GetTokensAsync(user, cancellationToken: ct));
+        Assert.Empty(database.ChangeTracker.Entries<PersonalAccessToken>());
+    }
+
+    [Fact]
     public async Task AuthenticateAsync_OnlyValidCredentials_UpdateLastUse()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -70,6 +90,36 @@ public sealed class ApiTokenLifecycleTests
         Assert.Equal(DateTimeKind.Utc, saved.LastUsedAt?.Kind);
         Assert.Equal(authenticated.LastUsedAt, saved.LastUsedAt);
         Assert.Equal(saved.UpdatedAt, saved.LastUsedAt);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_EarlierRequest_PreservesLatestUseUntilRevoked()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new TestClock();
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
+            builder.WithApiTokens();
+        });
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var user = new User { Id = 1 };
+        var issued = await tokens.CreateTokenAsync(user, "desktop", cancellationToken: ct);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        var latest = clock.GetUtcNow().UtcDateTime;
+        Assert.NotNull(await tokens.AuthenticateAsync(issued.PlainTextToken, ct));
+
+        clock.Advance(TimeSpan.FromMinutes(-1));
+        var earlier = await tokens.AuthenticateAsync(issued.PlainTextToken, ct);
+        Assert.NotNull(earlier);
+        Assert.Equal(latest, earlier.LastUsedAt);
+        Assert.Equal(latest, earlier.UpdatedAt);
+        var saved = Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct));
+        Assert.Equal(latest, saved.LastUsedAt);
+        Assert.Equal(latest, saved.UpdatedAt);
+        Assert.True(await tokens.RevokeTokenAsync(user, saved.Id, ct));
+        Assert.Null(await tokens.AuthenticateAsync(issued.PlainTextToken, ct));
     }
 
     [Fact]
@@ -95,6 +145,31 @@ public sealed class ApiTokenLifecycleTests
         Assert.NotNull(await tokens.AuthenticateAsync(second.PlainTextToken, ct));
         Assert.Equal(1, await tokens.RevokeAllTokensAsync(owner, ct));
         Assert.Empty(await tokens.GetTokensAsync(owner, cancellationToken: ct));
+    }
+
+    [Fact]
+    public async Task PruneExpiredAsync_NoGlobalLifetime_DeletesOnlyExplicitlyExpiredTokens()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new TestClock();
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
+            builder.WithApiTokens();
+        });
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var user = new User { Id = 1 };
+        var permanent = await tokens.CreateTokenAsync(user, "permanent", cancellationToken: ct);
+        var hour = TimeSpan.FromHours(1);
+        var expiring = await tokens.CreateTokenAsync(user, "temporary", expiresAt: clock.GetUtcNow() + hour, cancellationToken: ct);
+
+        Assert.Equal(0, await tokens.PruneExpiredAsync(ct));
+        clock.Advance(hour);
+        Assert.Equal(1, await tokens.PruneExpiredAsync(ct));
+        Assert.Null(await tokens.AuthenticateAsync(expiring.PlainTextToken, ct));
+        Assert.NotNull(await tokens.AuthenticateAsync(permanent.PlainTextToken, ct));
+        Assert.Equal(permanent.AccessToken.Id, Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct)).Id);
     }
 
     [Fact]

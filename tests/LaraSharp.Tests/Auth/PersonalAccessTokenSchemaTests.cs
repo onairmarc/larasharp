@@ -1,3 +1,4 @@
+using System.Text;
 using LaraSharp.Auth;
 using LaraSharp.Auth.Database.Migrations;
 using LaraSharp.Database.Migrations;
@@ -13,6 +14,20 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class PersonalAccessTokenSchemaTests
 {
+    [Theory]
+    [InlineData("", 65_531)]
+    [InlineData("\\", 65_529)]
+    [InlineData("é", 65_525)]
+    [InlineData("", 65_524, "read")]
+    public void ValidateAbilities_JsonEscapingAndArrayOverhead_CountsStoredBytes(string prefix, int padding, params string[] otherAbilities)
+    {
+        var ability = prefix + new string('a', padding);
+        var token = new PersonalAccessToken { Abilities = PersonalAccessToken.ValidateAbilities([ability, .. otherAbilities]) };
+
+        Assert.Equal(65_535, Encoding.UTF8.GetByteCount(token.AbilitiesJson));
+        Assert.Throws<ArgumentOutOfRangeException>("abilities", () => PersonalAccessToken.ValidateAbilities([ability + "a", .. otherAbilities]));
+    }
+
     [Fact]
     public async Task WithApiTokens_SharedContextType_IsolatesModelsAndTargetsSelectedUser()
     {

@@ -12,6 +12,7 @@ namespace LaraSharp.Auth;
 [Index(nameof(ExpiresAt))]
 public sealed class PersonalAccessToken
 {
+    private const int MaxAbilitiesJsonBytes = 65_535;
     internal const int MaxNameLength = 255;
     internal const int HashLength = 64;
     internal const string AllAbilities = "*";
@@ -86,6 +87,9 @@ public sealed class PersonalAccessToken
         {
             throw new ArgumentException("Abilities must have nonblank names.", nameof(abilities));
         }
+
+        var byteCount = JsonSerializer.SerializeToUtf8Bytes(grants).Length;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(byteCount, MaxAbilitiesJsonBytes, nameof(abilities));
 
         return Array.AsReadOnly(grants);
     }

@@ -344,6 +344,7 @@ public class ExampleSqliteMigrationIntegrationTests
             var designModel = context.GetService<IDesignTimeModel>().Model;
             Assert.NotNull(designModel.FindEntityType(typeof(Widget)));
             Assert.NotNull(designModel.FindEntityType(typeof(User)));
+            Assert.NotNull(designModel.FindEntityType(typeof(PersonalAccessToken)));
             Assert.NotNull(designModel.FindEntityType(typeof(PackageNote)));
         }
 

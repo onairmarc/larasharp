@@ -27,6 +27,7 @@ public sealed class StatefulApiTests
     [InlineData("null", "https://api.example.test/", null, false)]
     [InlineData("https://attacker.test", "https://api.example.test/", null, false)]
     [InlineData(null, "https://app.example.test/page?id=1", "same-site", true)]
+    [InlineData(null, "https://api.example.test/page?filter[name]=Ada", null, true)]
     [InlineData(null, "https://attacker.test/", null, false)]
     [InlineData(null, null, "cross-site", false)]
     [InlineData(null, null, "same-site", false)]

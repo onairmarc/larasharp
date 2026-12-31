@@ -129,6 +129,8 @@ var builder = LaraSharp.Application.Configure(args)
 
 Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
 session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs).
+Save or discard pending changes on the shared `DbContext` before calling `CreateTokenAsync()`. It rejects issuance if changes are pending.
+The serialized abilities must fit in 65,535 UTF-8 bytes, including JSON escaping.
 
 ```csharp
 var issued = await tokens.CreateTokenAsync(user, "Reports", abilities: ["reports:read"],
@@ -147,7 +149,8 @@ api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:rea
 
 - `RequireApiAuth()` checks a trusted first-party session first, then a bearer token. `RequireApiToken()` accepts only bearer credentials, even inside a
   `RequireApiAuth()` group. Ordinary `RequireAuthorization()` routes keep the application's default scheme. Missing credentials return 401 and missing abilities
-  return 403. Only a selected bearer identity skips default CSRF checks. Explicit antiforgery requirements still apply.
+  return 403. With API tokens enabled, API authorization rejects principals that combine different authenticated identities.
+  Only a selected bearer identity skips default CSRF checks. Explicit antiforgery requirements still apply.
 - `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
   the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
 - `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict

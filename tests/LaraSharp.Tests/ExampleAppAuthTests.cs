@@ -1,9 +1,13 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LaraSharp.Auth;
 using LaraSharp.ExampleApp.Providers;
 using LaraSharp.ExampleApp.Routes;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace LaraSharp.Tests;
@@ -36,6 +40,25 @@ public sealed class ExampleAppAuthTests
         Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
         using var after = await host.SendAsync("/api/user");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApiUser_ValidBearerWithoutProfileRead_ReturnsForbidden()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
+            .WithApiTokens()
+            .WithProvider<ExampleServiceProvider>()
+            .WithRoutes<ApiRoutes>(prefix: "/api"));
+        await using var scope = host.Services.CreateAsyncScope();
+        var user = await scope.ServiceProvider.GetRequiredService<UserManager<User>>().FindByEmailAsync(BrowserAuthHost.Email);
+        Assert.NotNull(user);
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var issued = await tokens.CreateTokenAsync(user, "Limited client", ["profile:write"], cancellationToken: TestContext.Current.CancellationToken);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/user");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issued.PlainTextToken);
+        using var response = await host.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Theory]

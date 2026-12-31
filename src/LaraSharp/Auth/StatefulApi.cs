@@ -30,8 +30,8 @@ public static class StatefulApi
             return false;
         }
 
-        if (uri.Scheme is not ("https" or "http") || !uri.IsWellFormedOriginalString()
-                                                  || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || (hasOrigin && uri.PathAndQuery != "/"))
+        if (uri.Scheme is not ("https" or "http") || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0
+            || (hasOrigin && (!uri.IsWellFormedOriginalString() || uri.PathAndQuery != "/")))
         {
             return false;
         }
