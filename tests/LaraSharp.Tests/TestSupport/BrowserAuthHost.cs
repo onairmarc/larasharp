@@ -79,9 +79,13 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             return result.Succeeded && auth.Check() ? Results.Ok() : Results.Unauthorized();
         }).Guest();
         app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
-        app.Routes.Get("/api", () => "private").RequireAuthorization().DisableCookieRedirect();
-        app.Routes.Post("/api/messages", (Message message) => Results.Ok(message))
-            .RequireAuthorization().DisableCookieRedirect();
+        app.Routes.Prefix("/api").Group(api =>
+        {
+            api.Get("/", () => "private");
+            api.Post("/messages", (Message message) => Results.Ok(message));
+            api.Prefix("/settings").Group(settings => settings.Get("/profile", () => "profile"));
+        }).RequireApiAuth();
+        app.Routes.Get("/api/public", () => "public");
         app.Routes.Post("/validate", async (Auth<Account> auth) =>
             await auth.ValidateAsync(Email, Password) && auth.Guest() ? Results.NoContent() : Results.BadRequest());
         app.Routes.Post("/trusted", async (Auth<Account> auth) =>

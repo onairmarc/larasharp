@@ -95,6 +95,19 @@ public sealed class BrowserAuthTests
     }
 
     [Theory]
+    [InlineData("/api", "GET", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/messages", "POST", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/settings/profile", "GET", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/public", "GET", HttpStatusCode.OK)]
+    public async Task RequireApiAuth_Guest_ProtectsOnlyGroupMembers(string path, string method, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync();
+        using var response = await host.SendAsync(path, new HttpMethod(method), csrf: false);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Login_ValidCredentials_RestoresUserUntilLogout(bool remember)

@@ -39,8 +39,8 @@ var builder = LaraSharp.Application.Configure(args)
 
 Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
 returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect`
-after login. Add `.RequireAuthorization()` to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access
-denied returns 403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks
+after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests). Access denied returns
+403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks
 and user lookups use the application identity even when another authentication scheme adds an identity to the request.
 
 Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
@@ -61,16 +61,29 @@ on browser credentials. The `/api` prefix doesn't change these rules.
 
 #### Same-origin API requests
 
-Use the same `WithAuth()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. In the
-[example API](../LaraSharp.ExampleApp/Routes/Api.cs), the route declares both the access rule and how to handle guests:
+Use the same `WithAuth()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. The
+[example API](../LaraSharp.ExampleApp/Routes/Api.cs) protects one endpoint:
 
 ```csharp
-api.Get("/user", CurrentUserAsync)
-    .RequireAuthorization()
-    .DisableCookieRedirect();
+using LaraSharp.Auth;
+
+api.Get("/user", CurrentUserAsync).RequireApiAuth();
 ```
 
 After [signing in](../LaraSharp.ExampleApp/README.md#sign-in-locally), `GET /api/user` returns the user's `id` and `email` as JSON. Guests receive HTTP 401.
+
+To protect every endpoint in a group, chain `.RequireApiAuth()` after the callback. The `/api` prefix alone only sets the path.
+
+```csharp
+routes.Prefix("/api").Group(api =>
+{
+    api.Get("/user", CurrentUserAsync);
+    api.Get("/notifications", NotificationsAsync);
+}).RequireApiAuth();
+```
+
+`RequireApiAuth()` combines the native calls `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention
+separately when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
 
 Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app maps in `AccountRoutes`. Send the `token` field from the JSON response in the
 `RequestVerificationToken` header. See the [example request](../LaraSharp.ExampleApp/README.md#call-the-api-from-the-browser).
@@ -296,8 +309,9 @@ application, the caller owns the wrapper as shown above. Build failures after ho
 contains the operation error first and disposal error second.
 
 Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods return
-`RouteHandlerBuilder`; `Group("/api")` returns `RouteGroupBuilder`. Use native `MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters
-on those builders. `Match` forwards its method list to `MapMethods`, and `Any` forwards to `Map`.
+`RouteHandlerBuilder`. `Group("/api")`, `Router.Group(Action<Router>)`, and `PendingRouteGroup.Group(Action<Router>)` return `RouteGroupBuilder`. Use native
+`MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters on those builders. `Match` forwards its method list to `MapMethods`, and
+`Any` forwards to `Map`.
 
 ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route
 definitions share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an

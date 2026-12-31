@@ -15,8 +15,11 @@ public sealed class AccountRoutes : IRouteDefinition
         routes.Get("/login", ShowLoginForm).Guest();
         routes.Post("/login", LoginAsync).Guest();
 
-        routes.Get("/profile", ProfileAsync).RequireAuthorization();
-        routes.Post("/logout", LogoutAsync).RequireAuthorization();
+        routes.Group(account =>
+        {
+            account.Get("/profile", ProfileAsync);
+            account.Post("/logout", LogoutAsync);
+        }).RequireAuthorization();
     }
 
     private static CsrfToken IssueCsrfToken(HttpContext context, IAntiforgery antiforgery)

@@ -42,7 +42,7 @@ public sealed class PendingRouteGroup
         return this;
     }
 
-    public void Group(Action<Router> callback)
+    public RouteGroupBuilder Group(Action<Router> callback)
     {
         var group = _endpoints.MapGroup(_prefix);
 
@@ -61,5 +61,7 @@ public sealed class PendingRouteGroup
         convention.Finally(MiddlewareExtensions.BuildPipeline);
 
         callback(new Router(group));
+
+        return group;
     }
 }
