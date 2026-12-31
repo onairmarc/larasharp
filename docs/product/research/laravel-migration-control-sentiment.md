@@ -28,10 +28,9 @@ the application. Both have advocates. The choice of file location does not decid
 
 ## Execution: first-person accounts
 
-- In October 2019,
-  [Simone Bernardi asked about automatic production migrations on Heroku](https://stackoverflow.com/questions/58299633/is-it-a-good-practice-to-run-automatically-php-artisan-migrate-in-production-aft).
-  Tim replied, “I think it depends on how well you test your code and migrations,” and raised migration duration and maintenance mode. Another respondent raised
-  compatibility during zero-downtime deployments. The question concerns automatic deployment, not necessarily each application startup.
+- In October 2019, [Simone Bernardi asked about automatic production migrations on Heroku][heroku-migrations]. Tim replied, “I think it depends on how well you
+  test your code and migrations,” and raised migration duration and maintenance mode. Another respondent raised compatibility during zero-downtime deployments.
+  The question concerns automatic deployment, not necessarily each application startup.
 - In October 2023, [robsontenorio shared a deployment script](https://github.com/livewire/livewire/discussions/7131) containing
   `php artisan migrate --seed --force`. In November, dakira described a different setup: “The container has a laravel-automations startup-script that handles the
   rest (migrations, caching, storage linking...).” Both are individual accounts; the latter shows that startup automation has users, not that it is a Laravel
@@ -75,3 +74,5 @@ Neither ownership model implies a choice of execution time.
 
 Sources span 2017–2026, including a 2025 package proposal and a 2026 deployment comment. Older reports describe the versions and situations at the time. GitHub
 discussion votes and accepted answers can change, are self-selected, and do not measure the wider ecosystem; this note does not treat them as a poll.
+
+[heroku-migrations]: https://stackoverflow.com/questions/58299633/is-it-a-good-practice-to-run-automatically-php-artisan-migrate-in-production-aft

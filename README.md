@@ -1,7 +1,9 @@
 # LaraSharp, The Laravel Framework for C#
 
 <p align="center">
-<a href="https://github.com/onairmarc/larasharp/actions/workflows/ci-framework.yml"><img src="https://github.com/onairmarc/larasharp/actions/workflows/ci-framework.yml/badge.svg" alt="CI status"></a>
+<a href="https://github.com/onairmarc/larasharp/actions/workflows/ci-framework.yml">
+    <img src="https://github.com/onairmarc/larasharp/actions/workflows/ci-framework.yml/badge.svg" alt="CI status">
+</a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license"></a>
 </p>
 

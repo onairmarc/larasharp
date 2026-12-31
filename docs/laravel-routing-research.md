@@ -21,29 +21,44 @@ Apply the mandatory [port guidance](standards/policies/port-guidance.md): upstre
 `src/LaraSharp/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `src/LaraSharp/Routing/RouteDefinitions.cs` maps registered
 route definitions during startup. `BuildAsync()` returns a LaraSharp application wrapper with access to the native `WebApplication`.
 
-| Capability                      | Assessment                                                                                                                                                                                                                                                                                                                   |
-|---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Route cache                     | Do not port PHP's cache command for parity. Consider why Laravel PHP caches routes and how its execution model differs from native ASP.NET Core endpoint mapping. Choose an approach for the C# context.                                                                                                                     |
-| Parameters and constraints      | Define the desired C# developer API while considering native ASP.NET Core route patterns, including optional parameters, catch-alls, and inline constraints. Their syntax and semantics differ from Laravel; test the intended cases rather than assuming equivalence. [Native routing][aspnet-routing]                      |
-| Model binding and entity lookup | MVC already binds and converts request values. It does not automatically provide Laravel's database entity lookup, scoped child resolution, or missing-model behavior. Consider an idiomatic MVC integration only when a concrete use case justifies its data ownership and failure semantics. [MVC binding][aspnet-binding] |
-| Named URLs                      | The router attaches names to native endpoints, and ASP.NET Core provides `LinkGenerator`. Define the desired developer experience first; use the native API or a Laravel-inspired wrapper as fits that experience, not as an automatic choice. [Native routing][aspnet-routing]                                              |
-| Resource routes                 | A possible convenience for repeated CRUD conventions, not a runtime requirement. Assess value against C# type safety, discoverability, explicit registration, and existing native controller behavior before adding it.                                                                                                      |
-| Domain groups                   | A real routing capability for host-based applications, but not a universal requirement. Evaluate a concrete use case and native endpoint support before designing a library API; a native endpoint is an escape hatch, not proof of equivalent behavior within this router.                                                  |
-| Fallbacks and shortcuts         | Use native endpoint and result APIs where they fit; route definitions and direct native endpoints share the host pipeline.                                                                                                                                                                                                   |
-| Route listing                   | ASP.NET Core exposes endpoint data through `EndpointDataSource`. A library command or formatted view is optional operational tooling, not a matching requirement. [Native routing][aspnet-routing]                                                                                                                           |
-| Middleware and request limits   | Preserve ASP.NET Core pipeline ordering and request-scope behavior. A route-local middleware wrapper cannot replace host middleware needed before routing or authorization. Add timeout or limit APIs only for a demonstrated need and compatible native behavior.                                                           |
+- **Route cache.** Compare PHP's reasons for caching routes with how ASP.NET Core maps endpoints. Add caching only if it solves a problem in the C# application.
+- **Parameters and constraints.** Design the C# API around [native route patterns][aspnet-routing]. Test optional parameters, catch-alls, and inline constraints
+  because their syntax and behavior differ from Laravel's.
+- **Model binding and entity lookup.** [MVC model binding][aspnet-binding] converts request values. Laravel also looks up database entities, scopes child lookups,
+  and handles missing models. Before adding those behaviors to MVC, identify a use case, decide who owns the data, and define how failures should work.
+- **Named URLs.** The router names native endpoints. Start with how developers should generate links, then decide whether to expose ASP.NET Core's
+  [`LinkGenerator`][aspnet-routing] directly or through a Laravel-inspired wrapper.
+- **Resource routes.** A helper could reduce repetition in CRUD routes. Weigh that benefit against C# type safety, discoverability, explicit registration, and
+  existing controller behavior.
+- **Domain groups.** For applications that route by host, check native endpoint support against a concrete use case before designing a library API. Applications
+  can register native endpoints directly even when the router lacks an equivalent feature.
+- **Fallbacks and shortcuts.** Use native endpoint and result APIs where they fit. Route definitions and direct native endpoints share the host pipeline.
+- **Route listing.** ASP.NET Core exposes endpoint data through [`EndpointDataSource`][aspnet-routing]. A command or formatted view could help operators inspect
+  routes. Route matching works without either.
+- **Middleware and request limits.** Preserve ASP.NET Core pipeline ordering and request scope. Route middleware cannot replace host middleware that must run
+  before routing or authorization. Add timeout or limit APIs only when a use case calls for them and native behavior supports them.
 
 These are assessments, not an approved implementation backlog. Native capabilities do not imply that the current LaraSharp-owned registration surface exposes
 every native option. Conversely, the absence of a Laravel-named method does not by itself establish a missing C# capability.
 
 ## Registration and matching
 
-| Feature     | PHP 13.x                                                                                                | Rust 0.x snapshot                                                                               | Go 0.x snapshot                                                                                |
-|-------------|---------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| Basic route | `Route::get('/users', ...)`; closure or controller action.                                              | `route.get("/users", users::index)`; async closure or handler.                                  | `route.Get("/users", users.Index)`; function literal or handler.                               |
-| Methods     | `get`, `post`, `put`, `patch`, `delete`, `options`, `query`, `match`, and `any`.                        | `get`, `post`, `put`, `patch`, `delete`, `options`, `on`, and `any`; GET also answers HEAD.     | `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Match`, and `Any`; GET also answers HEAD. |
-| Route files | `withRouting` loads web routes; `install:api` creates stateless API routes, prefixed `/api` by default. | `with_routing` registers `.web`, `.api`, or ungrouped `.routes`; API prefix defaults to `/api`. | `laravel.Routes` accepts `Web`, `API`, and `Bare`; API prefix defaults to `/api`.              |
-| Shortcuts   | `Route::redirect`, `permanentRedirect`, and `view`; redirect accepts a custom status.                   | `redirect`, `permanent_redirect`, `view`, and `inertia`; shortcut views receive shared data.    | `Redirect`, `PermanentRedirect`, `View`, and `Inertia`; `View` accepts data.                   |
+| Feature | PHP 13.x | Rust 0.x snapshot | Go 0.x snapshot |
+|---|---|---|---|
+| Basic route | `Route::get('/users', ...)` | `route.get("/users", users::index)` | `route.Get("/users", users.Index)` |
+| Handler | Closure or controller action | Async closure or handler | Function literal or handler |
+| GET, POST, PUT | `get`, `post`, `put` | `get`, `post`, `put` | `Get`, `Post`, `Put` |
+| PATCH, DELETE, OPTIONS | `patch`, `delete`, `options` | `patch`, `delete`, `options` | `Patch`, `Delete`, `Options` |
+| Other methods | `query`, `match`, `any` | `on`, `any` | `Match`, `Any` |
+| Registration | `withRouting` | `with_routing` | `laravel.Routes` |
+| Redirects | `Route::redirect`, `permanentRedirect` | `redirect`, `permanent_redirect` | `Redirect`, `PermanentRedirect` |
+| Views | `view` | `view`, `inertia` | `View`, `Inertia` |
+
+All three use `/api` as the default API prefix. In the Rust and Go snapshots, GET routes also answer HEAD requests.
+
+- **PHP:** `withRouting` loads web routes. `install:api` creates stateless API routes. Redirects accept a custom status.
+- **Rust:** `with_routing` registers `.web`, `.api`, or ungrouped `.routes`. Shortcut views receive shared data.
+- **Go:** `laravel.Routes` accepts `Web`, `API`, and `Bare`. `View` accepts data.
 
 Sources: [PHP basic routing][php-routing], [Rust basic routing][rust-routing], and [Go basic routing][go-routing]. The Go guide also documents `Handle` for
 standard `http.Handler` integration. The listed methods do not imply other methods are unavailable.
