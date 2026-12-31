@@ -8,7 +8,7 @@ The library provides Laravel-inspired application setup while retaining native A
 |---------------------|-------------------------------|-----------------------------------------------------------|
 | Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
 | Application         | `Application.cs`              | Wraps the native host                                     |
-| Browser authentication | `Auth/` | Signs users in with Identity Core and stores accounts through EF Core |
+| Authentication | `Auth/` | Supports Identity cookies and optional personal access tokens through EF Core |
 | Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
@@ -72,7 +72,7 @@ error for failed attempts. Use `UserManager<User>.CreateAsync(user, password)` t
 `LoginUsingIdAsync` bypass credential and lockout checks. Only use them with an independently verified identity.
 
 `LogoutAsync()` clears the current browser cookie and request identity. It doesn't revoke copies of the cookie. Use `UserManager<User>.UpdateSecurityStampAsync`
-to revoke all existing cookies for a user. Every authenticated request checks the stored stamp and account existence. EF reuses the tracked user for
+to revoke all existing cookies for a user. Each cookie-authenticated request checks the stored stamp and account existence. EF reuses the tracked user for
 `UserAsync()`. Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime`
 and `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
@@ -104,11 +104,82 @@ routes.Prefix("/api").Group(api =>
 }).RequireApiAuth();
 ```
 
-`RequireApiAuth()` combines the native calls `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention separately
-when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
+Without API tokens, `RequireApiAuth()` combines `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention
+separately when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
 
 Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app maps in `AccountRoutes`. Send the `token` field from the JSON response in the
 `RequestVerificationToken` header. See the [example request](../LaraSharp.ExampleApp/README.md#call-the-api-from-the-browser).
+
+### API tokens
+
+Call `WithApiTokens()` once after `WithAuth()` or `WithAuth<TUser>()`. Use the same calls in the EF design-time factory. The framework registers
+`202612310001_create_personal_access_tokens` and adds `PersonalAccessToken` to the EF model. Set `RegisterMigrations = false` in `WithApiTokens` if you manage
+the token table yourself. The shipped migration references `users.id` and deletes tokens when you delete their owner.
+
+```csharp
+var builder = LaraSharp.Application.Configure(args)
+    .WithDatabase<AppDbContext>()
+    .WithAuth<User>()
+    .WithApiTokens(options =>
+    {
+        options.TokenPrefix = "myapp_";
+        options.Expiration = TimeSpan.FromDays(30);
+    });
+```
+
+Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
+session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs). Save or discard pending changes on the
+shared `DbContext` before calling `CreateTokenAsync()`. It rejects issuance if changes are pending. The serialized abilities must fit in 65,535 UTF-8 bytes,
+including JSON escaping.
+
+```csharp
+var issued = await tokens.CreateTokenAsync(user, "Reports", abilities: ["reports:read"],
+    expiresAt: DateTimeOffset.UtcNow.AddDays(7));
+return Results.Ok(new { token = issued.PlainTextToken });
+```
+
+Return `PlainTextToken` once over HTTPS. The client sends `Authorization: Bearer <id>|<secret>`. Only the SHA-256 hash of the secret is stored. Keep credentials
+out of URLs, logs, and caches. `issued.AccessToken` contains the metadata. Omit `abilities` to grant `*`, or pass `[]` to grant none. Names match exactly,
+including case. Tokens have no default expiration. The earlier of `expiresAt` and the global lifetime measured from creation wins.
+
+```csharp
+api.Get("/reports", IndexAsync).RequireApiAuth().RequireAnyAbility("reports:read", "reports:admin");
+api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:read", "reports:create");
+```
+
+- `RequireApiAuth()` checks a trusted first-party session first, then a bearer token. `RequireApiToken()` accepts only bearer credentials, even inside a
+  `RequireApiAuth()` group. Ordinary `RequireAuthorization()` routes keep the application's default scheme. Missing credentials return 401 and missing abilities
+  return 403. With API tokens enabled, API authorization rejects principals that combine different authenticated identities. Only a selected bearer identity skips
+  default CSRF checks. Explicit antiforgery requirements still apply.
+- `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
+  the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
+- `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict
+  deletion to that owner. `RevokeCurrentTokenAsync()` revokes the requesting token. Browser logout and security stamp changes leave tokens valid.
+- Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs.
+- For handler tests, import `LaraSharp.Testing` and call `await context.ActingAsAsync(user, "reports:read")` on a test `HttpContext` with scoped request services.
+  This sets a request identity without creating a token in the database. Use a real credential to test HTTP authentication.
+
+#### First-party SPAs
+
+Use the session cookie for first-party browser clients. Map `routes.MapCsrfCookie()` and fetch `GET /csrf-cookie` before login and after each identity change.
+Send the readable `XSRF-TOKEN` cookie value in `X-XSRF-TOKEN` on writes, including login. The native `RequestVerificationToken` header still works.
+
+For a frontend on a sibling subdomain, configure both trusted hosts and an explicit ASP.NET Core CORS policy. Only share the readable cookie across a domain
+whose subdomains you trust. Leave `CsrfCookieDomain` unset for a host-only cookie.
+
+```csharp
+builder.WithApiTokens(options =>
+{
+    options.StatefulDomains = ["app.example.com", "localhost:5173"];
+    options.CsrfCookieDomain = "example.com";
+});
+builder.NativeBuilder.Services.AddCors(cors => cors.AddDefaultPolicy(policy =>
+    policy.WithOrigins("https://app.example.com").AllowCredentials().AllowAnyHeader().AllowAnyMethod()));
+```
+
+With configured stateful domains and CORS services, LaraSharp runs `UseCors()` before authentication. Send requests with `credentials: "include"`. The API
+checks `Origin`, then `Referer` if absent. Same-origin requests work by default. Requests without either header can use a session unless fetch metadata
+indicates a different origin. Configure each development origin, including its port, in both lists when using cross-origin requests.
 
 ### Schema expressions
 
@@ -269,10 +340,10 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections, the user type selected by `WithAuth`, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
-in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider`
-because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets
-and snapshots remain separate from the runner.
+caching distinguishes registry selections, the `WithAuth` user type, API token registration, and design-time models. Configure custom `IModelCacheKeyFactory`
+replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support
+`UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design
+time. Native EF migration sets and snapshots remain separate from the runner.
 
 ### Service providers
 

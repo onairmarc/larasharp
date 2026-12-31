@@ -17,6 +17,9 @@
 
 ## Framework concepts
 
+- **Personal access token** — a named bearer credential issued to one user. LaraSharp stores a hash of the secret and tracks expiration and last use.
+- **Token ability** — a case-sensitive name that limits what a client can do with a personal access token. User authorization policies still apply.
+
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.
 - **Service provider** — an explicitly selected application or package class that registers services and boots before route mapping.

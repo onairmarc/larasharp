@@ -1,3 +1,4 @@
+using LaraSharp.Auth.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -9,20 +10,23 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LaraSharp.Database.Internal;
 
-internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType, Type? additionalModel) : IDbContextOptionsExtension
+internal sealed class ModelRegistryExtension(
+    IReadOnlyList<Type> registries,
+    IReadOnlyList<Type> models,
+    Type factoryType,
+    AuthModels? auth) : IDbContextOptionsExtension
 {
     public IReadOnlyList<Type> Registries { get; } = registries;
-    public Type? AdditionalModel { get; } = additionalModel;
-
-    public IEnumerable<Type> Models
-        => AdditionalModel is null || models.Contains(AdditionalModel) ? models : models.Append(AdditionalModel);
+    public AuthModels? Auth { get; } = auth;
+    public IEnumerable<Type> Models { get; } = auth?.IncludeIn(models) ?? models;
 
     private Type FactoryType { get; } = factoryType;
 
     public DbContextOptionsExtensionInfo Info
         => new ExtensionInfo(this);
 
-    internal static void Configure(DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type? additionalModel)
+    internal static void Configure(
+        DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, AuthModels? auth)
     {
         var replacements = GetCoreOptions(builder.Options)?.ReplacedServices;
         var specific = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)));
@@ -34,7 +38,7 @@ internal sealed class ModelRegistryExtension(IReadOnlyList<Type> registries, IRe
         }
 
         builder.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, additionalModel));
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, auth));
     }
 
     public void ApplyServices(IServiceCollection services)
@@ -97,12 +101,16 @@ internal sealed class ModelRegistryConvention(IDbContextOptions options) : IConv
 
     public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
     {
+        var extension = options.FindExtension<ModelRegistryExtension>();
+
         if (modelBuilder.Metadata.FindEntityType(typeof(HistoryRow)) is null)
         {
+            extension?.Auth?.ConfigureRelationships(modelBuilder);
+
             return;
         }
 
-        foreach (var model in options.FindExtension<ModelRegistryExtension>()?.Models ?? [])
+        foreach (var model in extension?.Models ?? [])
         {
             var entity = modelBuilder.Metadata.FindEntityType(model);
 
@@ -131,7 +139,7 @@ internal sealed class ModelRegistryCacheKeyFactory(RegistryInnerCacheKeyFactory 
         var extension = context.GetService<IDbContextOptions>().FindExtension<ModelRegistryExtension>();
         var identity = string.Join("|", (extension?.Registries ?? []).Select(type => type.AssemblyQualifiedName));
 
-        return (inner.Factory.Create(context, designTime), identity, extension?.AdditionalModel);
+        return (inner.Factory.Create(context, designTime), identity, extension?.Auth);
     }
 
     public object Create(DbContext context)

@@ -40,8 +40,8 @@ configuration.
 
 ### Sign in locally
 
-`Program.cs` and `ExampleDbContextFactory` both call `WithAuth()` to include `LaraSharp.Auth.User` in the EF model. The framework adds
-`202612280001_create_users` to the migration registry. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuth().WithApiTokens()` to include users and personal access tokens in the EF model. The framework
+registers both migrations. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
 [browser authentication](../LaraSharp/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
 
 The app has no default account. To create one, add this top-level section to `appsettings.Development.json` and replace both placeholders:
@@ -62,6 +62,25 @@ the database.
 
 Open [your profile](http://localhost:5180/profile). The app redirects guests to `/login` and returns them to a local `ReturnUrl` after sign-in. Select
 **Remember me** for a persistent cookie. Use **Sign out** on the profile page to end the session. Both forms include an antiforgery token.
+
+### Try a personal access token
+
+Sign in and run this on the profile page in the browser console. The example issues a token with `profile:read`, uses it without the session cookie, and revokes
+it. The credential stays inside the function. The app also maps `GET /csrf-cookie` for [first-party SPAs](../LaraSharp/README.md#first-party-spas).
+
+```js
+await (async () => {
+  const { token: csrf } = await (await fetch("/csrf-token")).json();
+  const response = await fetch("/tokens", { method: "POST", headers: { RequestVerificationToken: csrf } });
+  const { token } = await response.json();
+  const client = { credentials: "omit", headers: { Authorization: `Bearer ${token}` } };
+  try {
+    console.log(await (await fetch("/api/user", client)).json());
+  } finally {
+    await fetch("/api/token", { ...client, method: "DELETE" });
+  }
+})();
+```
 
 ### Call the API from the browser
 
@@ -103,6 +122,7 @@ var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
     .WithAuth()
+    .WithApiTokens()
     .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,

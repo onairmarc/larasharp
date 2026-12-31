@@ -1,0 +1,96 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+
+namespace LaraSharp.Auth;
+
+[Table("personal_access_tokens")]
+[Index(nameof(UserId))]
+[Index(nameof(TokenHash), IsUnique = true)]
+[Index(nameof(ExpiresAt))]
+public sealed class PersonalAccessToken
+{
+    private const int MaxAbilitiesJsonBytes = 65_535;
+    internal const int MaxNameLength = 255;
+    internal const int HashLength = 64;
+    internal const string AllAbilities = "*";
+
+    internal PersonalAccessToken()
+    {
+    }
+
+    [Key]
+    [Column("id")]
+    public long Id { get; private set; }
+
+    [Column("user_id")]
+    public long UserId { get; internal init; }
+
+    [Column("name")]
+    [MaxLength(MaxNameLength)]
+    public string Name { get; internal init; } = string.Empty;
+
+    [Column("token")]
+    [MaxLength(HashLength)]
+    [JsonIgnore]
+    public string TokenHash { get; internal init; } = string.Empty;
+
+    [Column("abilities", TypeName = "text")]
+    [JsonIgnore]
+    public string AbilitiesJson
+    {
+        get => JsonSerializer.Serialize(Abilities);
+        internal init => Abilities = Array.AsReadOnly(JsonSerializer.Deserialize<string[]>(value) ?? []);
+    }
+
+    [NotMapped]
+    public IReadOnlyList<string> Abilities { get; internal init; } = [];
+
+    [Column("last_used_at")]
+    public DateTime? LastUsedAt
+    {
+        get => field is DateTime date ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : null;
+        internal set;
+    }
+
+    [Column("expires_at")]
+    public DateTime? ExpiresAt
+    {
+        get => field is DateTime date ? DateTime.SpecifyKind(date, DateTimeKind.Utc) : null;
+        internal init;
+    }
+
+    [Column("created_at")]
+    public DateTime CreatedAt
+    {
+        get => DateTime.SpecifyKind(field, DateTimeKind.Utc);
+        internal init;
+    }
+
+    [Column("updated_at")]
+    public DateTime UpdatedAt
+    {
+        get => DateTime.SpecifyKind(field, DateTimeKind.Utc);
+        internal set;
+    }
+
+    public bool Can(string ability)
+        => Abilities.Contains(AllAbilities) || Abilities.Contains(ability, StringComparer.Ordinal);
+
+    internal static IReadOnlyList<string> ValidateAbilities(IEnumerable<string>? abilities)
+    {
+        var grants = abilities?.ToArray() ?? [AllAbilities];
+
+        if (grants.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("Abilities must have nonblank names.", nameof(abilities));
+        }
+
+        var byteCount = JsonSerializer.SerializeToUtf8Bytes(grants).Length;
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(byteCount, MaxAbilitiesJsonBytes, nameof(abilities));
+
+        return Array.AsReadOnly(grants);
+    }
+}

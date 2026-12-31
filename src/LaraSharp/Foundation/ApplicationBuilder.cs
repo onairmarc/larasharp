@@ -24,7 +24,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
-    private (ServiceProvider Provider, Type UserType)? _auth;
+    private AuthServiceProvider? _auth;
     private bool _configuringAuth;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
@@ -79,7 +79,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
             configure(options);
-            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.UserType);
+            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.Models);
         });
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
@@ -93,29 +93,47 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         => WithAuth<User>(configure);
 
     public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
+        => ConfigureAuthentication(() =>
+        {
+            if (_auth is not null)
+            {
+                throw new InvalidOperationException("Browser authentication has already been registered.");
+            }
+
+            var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
+            var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
+            provider.Register(this);
+            _auth = provider;
+        });
+
+    public ApplicationBuilder WithApiTokens(Action<ApiTokenOptions>? configure = null)
+        => ConfigureAuthentication(() =>
+        {
+            var auth = _auth ?? throw new InvalidOperationException("Call WithAuth before WithApiTokens.");
+            auth.RegisterTokens(this, configure);
+        });
+
+    private ApplicationBuilder ConfigureAuthentication(Action register)
     {
         ThrowIfUnavailable();
 
-        if (_configuringAuth || _auth is not null)
+        if (_configuringAuth)
         {
-            throw new InvalidOperationException("Browser authentication has already been registered.");
+            throw new InvalidOperationException("Authentication registration is already in progress.");
         }
 
-        var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
         _configuringAuth = true;
 
         try
         {
-            var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
-            provider.Register(this);
-            _auth = (provider, typeof(TUser));
+            register();
+
+            return this;
         }
         finally
         {
             _configuringAuth = false;
         }
-
-        return this;
     }
 
     private Action<DbContextOptionsBuilder> DatabaseConfiguration(string? defaultConnectionString)
@@ -310,7 +328,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         if (_configuringAuth)
         {
-            throw new InvalidOperationException("Cannot build while browser authentication is registering.");
+            throw new InvalidOperationException("Cannot build while authentication is registering.");
         }
 
         if (_registeringProviders > 0)
@@ -381,7 +399,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     private void BootProviders(Application application)
     {
-        _auth?.Provider.Boot(application);
+        _auth?.Boot(application);
 
         foreach (var provider in _providers)
         {

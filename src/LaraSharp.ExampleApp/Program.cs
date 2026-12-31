@@ -10,6 +10,7 @@ var builder = LaraSharp.Application.Configure(args)
         models: ExampleDbContext.ConfigureModels,
         defaultConnectionString: "Data Source=example.db")
     .WithAuth(options => options.LoginPath = "/login")
+    .WithApiTokens()
     .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
@@ -19,6 +20,7 @@ var builder = LaraSharp.Application.Configure(args)
     .WithProvider<ExampleServiceProvider>()
     .WithRoutes<WebRoutes>()
     .WithRoutes<AccountRoutes>()
+    .WithRoutes<TokenRoutes>()
     .WithRoutes<ApiRoutes>(prefix: "/api");
 
 if (builder.NativeBuilder.Environment.IsDevelopment())
