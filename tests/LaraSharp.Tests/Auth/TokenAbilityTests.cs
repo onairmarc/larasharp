@@ -1,0 +1,90 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using LaraSharp.Auth;
+using LaraSharp.Routing;
+using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace LaraSharp.Tests.Auth;
+
+public sealed class TokenAbilityTests
+{
+    [Theory]
+    [InlineData("/documents", "read", HttpStatusCode.OK)]
+    [InlineData("/documents", "write", HttpStatusCode.OK)]
+    [InlineData("/documents", "delete", HttpStatusCode.Forbidden)]
+    [InlineData("/documents/delete", "delete", HttpStatusCode.Forbidden)]
+    [InlineData("/documents/delete", "read", HttpStatusCode.Forbidden)]
+    [InlineData("/documents/delete", "read", HttpStatusCode.OK, "delete")]
+    [InlineData("/publish", "read", HttpStatusCode.Forbidden)]
+    [InlineData("/publish", "write", HttpStatusCode.Forbidden)]
+    [InlineData("/publish", "read", HttpStatusCode.OK, "write")]
+    [InlineData("/publish", "*", HttpStatusCode.OK)]
+    public async Task Token_MustMeetGroupAndRouteRequirements(string path, string ability, HttpStatusCode expected, string? secondAbility = null)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<AbilityRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<User>>();
+        var user = await users.FindByIdAsync("1");
+        Assert.NotNull(user);
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var token = await tokens.CreateTokenAsync(user, "phone", abilities: secondAbility is null ? [ability] : [ability, secondAbility],
+            cancellationToken: TestContext.Current.CancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.PlainTextToken);
+
+        using var response = await host.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/documents", false, HttpStatusCode.Unauthorized)]
+    [InlineData("/publish", false, HttpStatusCode.Unauthorized)]
+    [InlineData("/standalone", false, HttpStatusCode.Unauthorized)]
+    [InlineData("/documents/delete", true, HttpStatusCode.OK)]
+    [InlineData("/publish", true, HttpStatusCode.Unauthorized)]
+    [InlineData("/other-user", true, HttpStatusCode.NoContent)]
+    public async Task AbilityChecks_RespectAuthenticationAndPrincipal(string path, bool signIn, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync(loginPath: null, configureRoutes: builder => builder.WithApiTokens().WithRoutes<AbilityRoutes>());
+
+        if (signIn)
+        {
+            using var login = await host.LoginAsync();
+            login.EnsureSuccessStatusCode();
+        }
+
+        using var response = await host.SendAsync(path);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    public sealed class AbilityRoutes : IRouteDefinition
+    {
+        public void Map(Router routes)
+        {
+            routes.Prefix("/documents").Group(group =>
+            {
+                group.Get("/", () => "list");
+                group.Get("/delete", () => "delete").RequireAbilities("delete");
+            }).RequireApiAuth().RequireAnyAbility("read", "write");
+
+            routes.Get("/publish", () => "publish").RequireAbilities("read", "write").RequireApiToken();
+            routes.Get("/standalone", () => "private").RequireAnyAbility("read");
+            routes.Get("/other-user", async (HttpContext context, IAuthorizationService authorization) =>
+            {
+                var requirement = context.GetEndpoint()!.Metadata.GetMetadata<IAuthorizationRequirementData>()!;
+                var other = new ClaimsPrincipal(new ClaimsIdentity("Other"));
+                var result = await authorization.AuthorizeAsync(other, context, requirement.GetRequirements());
+
+                return result.Succeeded ? Results.Ok() : Results.NoContent();
+            }).RequireAbilities("read");
+        }
+    }
+}

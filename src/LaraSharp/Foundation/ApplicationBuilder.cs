@@ -24,7 +24,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
-    private (ServiceProvider Provider, Type UserType)? _auth;
+    private (ServiceProvider Provider, Type UserType, Action<ApplicationBuilder, ApiTokenOptions> RegisterTokens)? _auth;
+    private bool _apiTokens;
     private bool _configuringAuth;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
@@ -79,7 +80,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
             configure(options);
-            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.UserType);
+            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.UserType, _apiTokens);
         });
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
@@ -108,7 +109,30 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
             provider.Register(this);
-            _auth = (provider, typeof(TUser));
+            _auth = (provider, typeof(TUser), provider.RegisterTokens);
+        }
+        finally
+        {
+            _configuringAuth = false;
+        }
+
+        return this;
+    }
+
+    public ApplicationBuilder WithApiTokens(Action<ApiTokenOptions>? configure = null)
+    {
+        ThrowIfUnavailable();
+        var auth = _auth ?? throw new InvalidOperationException("Call WithAuth before WithApiTokens.");
+        if (_configuringAuth || _apiTokens)
+        {
+            throw new InvalidOperationException("API tokens have already been registered.");
+        }
+
+        _configuringAuth = true;
+        try
+        {
+            auth.RegisterTokens(this, ApiTokenOptions.Create(configure));
+            _apiTokens = true;
         }
         finally
         {

@@ -19,7 +19,16 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => _signIn.UserManager;
 
     public bool Check()
-        => _signIn.IsSignedIn(_signIn.Context.User);
+        => CurrentAccessToken() is not null || _signIn.IsSignedIn(_signIn.Context.User);
+
+    public PersonalAccessToken? CurrentAccessToken()
+        => ApiIdentity.CurrentToken(_signIn.Context);
+
+    public bool TokenCan(string ability)
+        => ApiIdentity.TokenCan(_signIn.Context, ability);
+
+    public bool TokenCant(string ability)
+        => !TokenCan(ability);
 
     public bool Guest()
         => !Check();
@@ -102,7 +111,8 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         }
 
         // Another scheme can supply a user ID before the application identity.
-        var identities = principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme);
+        var scheme = CurrentAccessToken() is null ? _signIn.AuthenticationScheme : ApiIdentity.TokenScheme;
+        var identities = principal.Identities.Where(identity => identity.AuthenticationType == scheme);
 
         return new ClaimsPrincipal(identities);
     }

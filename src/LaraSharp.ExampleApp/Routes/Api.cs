@@ -23,7 +23,7 @@ public sealed class ApiRoutes : IRouteDefinition
         api.Get("/hello", (ExampleGreeting greeting) => Results.Ok(new { message = greeting.Message }))
             .WithName("hello");
 
-        api.Get("/user", CurrentUserAsync).RequireApiAuth();
+        api.Get("/user", CurrentUserAsync).RequireApiAuth().RequireAbilities("profile:read");
 
         api.Get("/users/{id:int}", (int id, UsersController controller) => controller.Show(id))
             .WithName("users.show");

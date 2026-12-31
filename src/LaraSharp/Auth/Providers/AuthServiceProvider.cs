@@ -1,5 +1,6 @@
 using LaraSharp.Auth.Database.Migrations;
 using LaraSharp.Auth.Middleware;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -25,8 +26,30 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     }
 
+    internal void RegisterTokens(Foundation.ApplicationBuilder builder, ApiTokenOptions tokens)
+    {
+        if (tokens.RegisterMigrations)
+        {
+            builder.WithMigrations(CreatePersonalAccessTokens.Registration);
+        }
+
+        var services = builder.NativeBuilder.Services;
+        services.AddSingleton(tokens);
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped(provider => new ApiTokens<TUser>(database(provider), tokens,
+            provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IHttpContextAccessor>()));
+        services.AddAuthentication()
+            .AddScheme<AuthenticationSchemeOptions, ApiAuthenticationHandler>(ApiIdentity.ApiScheme, null)
+            .AddScheme<AuthenticationSchemeOptions, PersonalAccessTokenHandler<TUser>>(ApiIdentity.TokenScheme, null);
+    }
+
     public override void Boot(Application application)
     {
+        if (application.NativeApp.Services.GetService<ApiTokenOptions>() is { } tokens)
+        {
+            StatefulApi.Configure(application.NativeApp, tokens);
+        }
+
         application.NativeApp
             .UseAuthentication()
             .UseAuthorization()

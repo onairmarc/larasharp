@@ -15,6 +15,7 @@ public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<Exampl
                 models: ExampleDbContext.ConfigureModels,
                 defaultConnectionString: "Data Source=example.db")
             .WithAuth()
+            .WithApiTokens()
             .BuildAsync();
 
         try

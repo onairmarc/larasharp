@@ -20,6 +20,7 @@ internal sealed class ValidateCsrfToken(RequestDelegate next)
         {
             false => next(context),
             true => ValidateAsync(context, context.Features.Get<IAntiforgeryValidationFeature>()),
+            null when ApiIdentity.CurrentToken(context) is not null => next(context),
             null => ValidateAsync(context)
         };
     }
