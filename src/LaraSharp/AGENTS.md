@@ -16,6 +16,7 @@ behavior (`UseAuthentication`). When a capability has a default type, let the no
 - `Application.cs` and `Foundation/ApplicationBuilder.cs` — native host wrapper, route registration, and host construction.
 - `Foundation/ServiceProvider.cs` — explicit provider registration and boot contract.
 - `Auth/Providers/AuthServiceProvider.cs` — browser authentication services, migration registration, and middleware.
+- `Auth/Access/` and `Auth/RBAC/` — [gates, policies, roles, and permissions](README.md#authorization). Keep `RBAC` uppercase in identifiers.
 - `Foundation/GeneratedServiceRegistryAttribute.cs` — generated service registry contract.
 - `Routing/RouteDefinitions.cs` — route-definition contract and registration and mapping helpers.
 - `Routing/Router.cs` — native endpoint mapping and group creation.

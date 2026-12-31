@@ -1,6 +1,9 @@
+using LaraSharp.Auth.Access;
 using LaraSharp.Auth.Database;
 using LaraSharp.Auth.Database.Migrations;
 using LaraSharp.Auth.Middleware;
+using LaraSharp.Auth.RBAC;
+using LaraSharp.Auth.RBAC.Database;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +17,30 @@ namespace LaraSharp.Auth.Providers;
 
 internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceProvider
 {
+    private bool _registeredRBAC;
     internal AuthModels Models { get; private set; } = new(userType);
+
+    internal void RegisterRBAC(Foundation.ApplicationBuilder builder, Action<RBACOptions>? configure)
+    {
+        if (_registeredRBAC)
+        {
+            throw new InvalidOperationException("RBAC has already been registered.");
+        }
+
+        var options = new RBACOptions();
+        configure?.Invoke(options);
+        if (options.UseDatabaseStore && options.RegisterMigrations)
+        {
+            builder.WithMigrations(CreateRBACTables.Registration);
+        }
+
+        RegisterRBACServices(builder.NativeBuilder.Services, options with { });
+        Models = Models with { RBAC = options.UseDatabaseStore };
+        _registeredRBAC = true;
+    }
+
+    protected abstract void RegisterRBACServices(IServiceCollection services, RBACOptions options);
+    internal abstract void RegisterAuthorization(IServiceCollection services, AuthorizationOptions options);
 
     internal void RegisterTokens(Foundation.ApplicationBuilder builder, Action<ApiTokenOptions>? configure)
     {
@@ -45,6 +71,18 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
             StatefulApi.Configure(app, app.Services.GetRequiredService<ApiTokenSettings>());
         }
 
+        app.Use(async (context, next) =>
+        {
+            try
+            {
+                await next(context);
+            }
+            catch (AuthorizationException denial) when (!context.Response.HasStarted)
+            {
+                context.Response.Clear();
+                context.Response.StatusCode = denial.StatusCode;
+            }
+        });
         app.UseAuthentication()
             .UseAuthorization()
             .UseAntiforgery()
@@ -65,6 +103,32 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         var host = builder.NativeBuilder;
         RegisterIdentity(host.Services);
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+    }
+
+    internal override void RegisterAuthorization(IServiceCollection services, AuthorizationOptions options)
+    {
+        options.Register<TUser>(services);
+        services.AddScoped<AuthorizeResource>(provider =>
+        {
+            var gate = provider.GetRequiredService<IGate<TUser>>();
+            return (ability, resource) => gate.AuthorizeAsync(ability, resource);
+        });
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, AccessHandler<TUser>>();
+    }
+
+    protected override void RegisterRBACServices(IServiceCollection services, RBACOptions options)
+    {
+        services.AddTransient(_ => options with { });
+        if (options.UseDatabaseStore)
+        {
+            services.TryAddScoped<IRBACStore<TUser>>(provider =>
+                new EfRBACStore<TUser>(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
+        }
+
+        services.TryAddScoped<IRBAC<TUser>>(provider => new RBAC.RBAC<TUser>(
+            provider.GetRequiredService<IRBACStore<TUser>>(),
+            provider.GetRequiredService<Auth<TUser>>().Id,
+            provider.GetService<ITenantProvider>()));
     }
 
     protected override void RegisterTokenServices(IServiceCollection services, ApiTokenSettings tokens)

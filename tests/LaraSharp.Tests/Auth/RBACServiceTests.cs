@@ -1,0 +1,181 @@
+using LaraSharp.Auth;
+using LaraSharp.Auth.RBAC;
+using Xunit;
+
+namespace LaraSharp.Tests.Auth;
+
+public sealed class RBACServiceTests
+{
+    [Fact]
+    public async Task HasPermissionAsync_CurrentIdentityChanges_ReadsFreshGrantsForEachUser()
+    {
+        long? id = null;
+        var store = new Store();
+        var service = new RBAC<User>(store, () => id);
+
+        Assert.False(await service.HasPermissionAsync("write"));
+        Assert.Empty(store.Reads);
+        id = 5;
+        Assert.True(await service.HasPermissionAsync(Names.Write));
+        store.Grants = new RBACGrants(new HashSet<string>(), new HashSet<string>());
+        Assert.False(await service.HasPermissionAsync("write"));
+        id = 6;
+        Assert.False(await service.HasRoleAsync(Names.Editor));
+        Assert.Equal(new long[] { 5, 5, 6 }, store.Reads.Select(read => read.UserId));
+    }
+
+    [Theory]
+    [InlineData("Editor", "manager", "write", "read", true, true)]
+    [InlineData("editor", "Editor", "Write", "write", true, false)]
+    [InlineData("admin", "owner", "delete", "approve", false, false)]
+    public async Task Checks_MultipleNames_MatchAnyOrAll(string firstRole, string secondRole, string firstPermission, string secondPermission, bool any, bool all)
+    {
+        var store = new Store();
+        var service = new RBAC<User>(store, () => 1);
+        var user = new User { Id = 2 };
+        RoleName[] roles = [firstRole, secondRole];
+        PermissionName[] permissions = [firstPermission, secondPermission];
+
+        Assert.Equal(any, await service.HasAnyRoleAsync(roles));
+        var selected = service.ForUser(user);
+        Assert.Equal(all, await selected.HasAllRolesAsync(roles));
+        Assert.Equal(any, await selected.HasAnyPermissionAsync(permissions));
+        Assert.Equal(all, await service.HasAllPermissionsAsync(permissions));
+        Assert.Equal(new long[] { 1, 2, 2, 1 }, store.Reads.Select(read => read.UserId));
+    }
+
+    [Fact]
+    public async Task Checks_EmptyRequirements_DenyAccess()
+    {
+        var service = new RBAC<User>(new Store(), () => 1);
+
+        Assert.False(await service.HasAllRolesAsync());
+        Assert.False(await service.HasAnyRoleAsync());
+        Assert.False(await service.HasAllPermissionsAsync());
+        Assert.False(await service.HasAnyPermissionAsync());
+    }
+
+    [Fact]
+    public async Task ForCurrentTenant_ResolvedTenant_IsolatesScopedAndExplicitChecks()
+    {
+        var store = new Store();
+        var service = new RBAC<User>(store, () => 1, new Tenant(7));
+        var tenant = service.ForCurrentTenant();
+        var user = new User { Id = 2 };
+
+        Assert.True(await tenant.ForUser(user).HasRoleAsync(Names.Editor));
+        Assert.True(await service.ForTeam(8).ForUser(user).HasPermissionAsync(Names.Write));
+        Assert.True(await service.HasRoleAsync("Editor"));
+        Assert.Throws<InvalidOperationException>(() => tenant.ForTeam(9));
+        Assert.Equal(new (long, long?)[] { (2, 7), (2, 8), (1, null) }, store.Reads);
+    }
+
+    [Fact]
+    public async Task ForCurrentTenant_NoTenant_RejectsGlobalFallback()
+    {
+        var store = new Store();
+        var service = new RBAC<User>(store, () => 1);
+        var unresolved = new RBAC<User>(store, () => 1, new Tenant(null));
+
+        Assert.False(await service.ForCurrentTenant().HasRoleAsync("Editor"));
+        Assert.False(await unresolved.ForCurrentTenant().HasPermissionAsync("write"));
+        var selected = unresolved.ForCurrentTenant().ForUser(new User { Id = 1 });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => selected.AssignRoleAsync("Editor"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => service.ForTeam(0));
+        Assert.Empty(store.Reads);
+    }
+
+    [Fact]
+    public async Task Changes_UserAssignments_PreserveTeamAndPersistDistinctNames()
+    {
+        var store = new Store();
+        var team = new RBAC<User>(store, () => 1).ForTeam(7);
+        var access = team.ForUser(new User { Id = 2 });
+
+        await access.AssignRoleAsync(Names.Editor, "Editor");
+        await access.RemoveRoleAsync("admin");
+        await access.SyncRolesAsync();
+        await access.GivePermissionAsync(Names.Write);
+        await access.RemovePermissionAsync("delete");
+        await access.SyncPermissionsAsync();
+
+        Assert.All(store.Changes, change =>
+        {
+            Assert.Equal(2, change.UserId);
+            Assert.Equal(7, change.TeamId);
+        });
+        Assert.Equal(new[] { "Editor", "admin", null, "write", "delete", null }, store.Changes.Select(change => change.Name));
+        Assert.Equal(new[] { RBACChange.Add, RBACChange.Remove, RBACChange.Sync, RBACChange.Add, RBACChange.Remove, RBACChange.Sync },
+            store.Changes.Select(change => change.Operation));
+        Assert.Equal(new[] { "roles", "roles", "roles", "permissions", "permissions", "permissions" }, store.Changes.Select(change => change.Target));
+    }
+
+    [Fact]
+    public async Task Changes_RolePermissions_RequireGlobalScope()
+    {
+        var store = new Store();
+        var service = new RBAC<User>(store, () => 1);
+
+        var editor = service.ForRole(Names.Editor);
+        await editor.GivePermissionAsync(Names.Write);
+        await editor.RemovePermissionAsync("read");
+        await editor.SyncPermissionsAsync();
+        Assert.Throws<InvalidOperationException>(() => service.ForTeam(2).ForRole(Names.Editor));
+
+        Assert.All(store.Changes, change => Assert.Equal("Editor", change.Target));
+        Assert.Equal(new[] { "write", "read", null }, store.Changes.Select(change => change.Name));
+        Assert.Equal(new[] { RBACChange.Add, RBACChange.Remove, RBACChange.Sync }, store.Changes.Select(change => change.Operation));
+    }
+
+    [Fact]
+    public void Names_InvalidValues_RejectMissingOrUndefinedNames()
+    {
+        Assert.Throws<ArgumentException>(() => new RoleName(" "));
+        Assert.Throws<ArgumentException>(() => new PermissionName(""));
+        Assert.Throws<ArgumentOutOfRangeException>(() => (RoleName)(Names)99);
+        Assert.Throws<ArgumentOutOfRangeException>(() => (PermissionName)Names.Alias);
+        Assert.Throws<InvalidOperationException>(() => default(PermissionName).Value);
+    }
+
+    private enum Names
+    {
+        Editor,
+        [RBACName("write")]
+        Write,
+        Read,
+        Alias = Read
+    }
+
+    private sealed record Tenant(long? TenantId) : ITenantProvider;
+
+    private sealed class Store : IRBACStore<User>
+    {
+        public RBACGrants Grants { get; set; } = new(new HashSet<string> { "Editor", "manager" }, new HashSet<string> { "write", "read" });
+        public List<(long UserId, long? TeamId)> Reads { get; } = [];
+        public List<(string Target, long? UserId, long? TeamId, string? Name, RBACChange Operation)> Changes { get; } = [];
+
+        public Task<RBACGrants> GetAsync(long userId, long? teamId)
+        {
+            Reads.Add((userId, teamId));
+            return Task.FromResult(Grants);
+        }
+
+        public Task ChangeRolesAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
+        {
+            Changes.Add(("roles", userId, teamId, names.SingleOrDefault(), change));
+            return Task.CompletedTask;
+        }
+
+        public Task ChangePermissionsAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
+        {
+            Changes.Add(("permissions", userId, teamId, names.SingleOrDefault(), change));
+            return Task.CompletedTask;
+        }
+
+        public Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
+        {
+            Changes.Add((role, null, null, names.SingleOrDefault(), change));
+            return Task.CompletedTask;
+        }
+    }
+}

@@ -9,6 +9,7 @@ The library provides Laravel-inspired application setup while retaining native A
 | Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
 | Application         | `Application.cs`              | Wraps the native host                                     |
 | Authentication | `Auth/` | Supports Identity cookies and optional personal access tokens through EF Core |
+| Authorization | `Auth/Access/` and `Auth/RBAC/` | Evaluates gates, resource policies, roles, and permissions |
 | Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
@@ -181,6 +182,105 @@ With configured stateful domains and CORS services, LaraSharp runs `UseCors()` b
 checks `Origin`, then `Referer` if absent. Same-origin requests work by default. Requests without either header can use a session unless fetch metadata
 indicates a different origin. Configure each development origin, including its port, in both lists when using cross-origin requests.
 
+### Authorization
+
+`WithAuth()` registers the scoped `IGate<User>` from `LaraSharp.Auth.Access`. Use the same `TUser` as `WithAuth<TUser>()` for custom accounts. Add `WithRBAC()`
+for stored grants and `WithAuthorization()` to register named gates or select policies explicitly. Import `LaraSharp.Auth` for endpoint extensions.
+
+```csharp
+builder.WithAuth<User>()
+    .WithRBAC()
+    .WithAuthorization(options =>
+    {
+        options.AddGate<User>("verified", user => user.EmailVerifiedAt.HasValue);
+        options.AddPolicy<Widget, WidgetPolicy>();
+    });
+```
+
+#### Roles and permissions
+
+Inject `IRBAC<User>` from `LaraSharp.Auth.RBAC`. A role groups permissions. A user can receive the same permission directly and through multiple roles.
+Removing one grant leaves the others in effect. Names are case-sensitive. Use strings or enums. `[RBACName("widgets.view")]` on an enum member keeps the
+stored name stable through renames. Without the attribute, the member name is the stored value. Enum aliases and undefined values are invalid.
+
+```csharp
+await access.ForRole("reader").SyncPermissionsAsync("widgets.view", "widgets.list");
+
+var member = access.ForTeam(42).ForUser(user);
+await member.AssignRoleAsync("reader");
+await member.GivePermissionAsync("widgets.export");
+
+bool canView = await member.HasPermissionAsync("widgets.view");
+bool canExport = await member.HasAllPermissionsAsync("widgets.view", "widgets.export");
+```
+
+Call `access.HasRoleAsync("reader")` to check the current identity. `ForUser(user)` selects a specific account without changing the request identity.
+Select the team first for team assignments. Use `HasAnyRoleAsync`, `HasAllRolesAsync`, `HasAnyPermissionAsync`, or `HasAllPermissionsAsync` for multiple names.
+Empty checks deny access.
+
+`ForUser` and `ForRole` both support `GivePermissionAsync`, `RemovePermissionAsync`, and `SyncPermissionsAsync`. Only `ForUser` exposes `AssignRoleAsync`,
+`RemoveRoleAsync`, and `SyncRolesAsync`. Each method accepts one or more names. Sync replaces direct assignments in the selected scope. An empty sync clears
+them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped context. Finish unrelated pending changes
+before modifying grants.
+
+`access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage
+their permissions through the unscoped service. Register a scoped `ITenantProvider` to use `access.ForCurrentTenant()`. Without a tenant, checks return false
+and writes throw. Resolve tenant membership in trusted application code before selecting a team. A route value alone doesn't prove membership.
+
+`WithRBAC()` adds `roles`, `permissions`, `role_user`, `permission_user`, and `permission_role` to EF and registers a reversible migration. Select it in the
+design-time factory too. Positive team IDs identify teams. The database reserves zero for global grants so composite keys prevent duplicate assignments.
+The scoped EF store reuses effective grants by user and team during a request outside transactions. Its writes clear that cache. Other requests see changes
+on their next lookup. Cookies and tokens don't carry a copy of these grants.
+
+#### Gates and resource policies
+
+`gate.AllowsAsync("verified")` and `gate.DeniesAsync("verified")` return booleans. Use `gate.ForUser(user)` to check another account without changing the
+request identity. `InspectAsync` returns an `AuthorizationResponse` with a decision, message, and HTTP status. `AuthorizeAsync` throws on denial. Before a
+response starts, LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`. It keeps the message out of the HTTP body.
+
+Define public actions on `Policy<User, Widget>` with the user first. Use a nullable user parameter to admit guests. For a class action, take just the user
+and call `gate.AuthorizeAsync<Widget>(Ability.Create)`. For a resource action, take the user and the model and call
+`gate.AuthorizeAsync(Ability.View, widget)`. See [WidgetPolicy](../LaraSharp.ExampleApp/Policies/WidgetPolicy.cs). Use `Ability` for standard actions and strings
+or enums for custom actions. Return `bool` or `AuthorizationResponse` directly or asynchronously.
+
+The [policy generator](../LaraSharp.Generators/README.md) records mappings in each assembly. `WithRoutes<T>()` selects the assembly for discovery.
+`AddPolicy` overrides a discovered mapping. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or
+permission with the same name can't bypass the policy. `WithRBAC(options => options.PermissionsAsGates = true)` lets an unregistered, resource-free ability
+check the user's global permissions. The default is off.
+
+For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp
+compiles delegates for class gates and policy methods at host build. A global `options.Before<User>((user, ability, resource) => ...)` can return `true`
+or `false` to decide immediately, or `null` to continue. On a matching policy action, `BeforeAsync(User user, string ability)` can do the same. A third
+model parameter restricts the hook to instance actions. Use the model to check ownership before granting an override.
+
+`options.After<User>((user, ability, resource, response) => ...)` can supply a boolean decision only when the response is null. Otherwise the existing
+decision stands. Unresolved checks deny access. Register `options.Evaluated<User>((user, ability, resource, response) => ...)` to observe the final response,
+including decisions from `Before`.
+
+#### Route checks and overrides
+
+Use `RequireCan("verified")`, `RequireRole`, `RequireAnyRole`, `RequireAllRoles`, `RequirePermission`, `RequireAnyPermission`, and `RequireAllPermissions` on
+routes or groups. They contribute ASP.NET Core authorization requirements and require authentication. Each requirement must pass. Route RBAC checks use the
+global scope. Load the resource in the handler before evaluating a policy, as in [WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
+
+When ASP.NET Core already binds a trusted model to a minimal API parameter named `widget`, use `RequireCan<Widget>(Ability.View, "widget")`.
+The endpoint filter checks that argument after binding and before calling the handler. It doesn't load an ID from the database. For ownership checks, load
+the authoritative record from storage. Never trust owner or tenant fields submitted by a client.
+
+```csharp
+routes.Get("/widgets/{id:long}", ShowAsync)
+    .RequireApiAuth()
+    .RequireAbilities("widgets:read")
+    .RequirePermission("widgets.view");
+```
+
+The bearer token must allow `widgets:read` and its owner must have `widgets.view`. A first-party session still needs the user permission.
+
+Use `builder.AddScoped<IRBACStore<User>, CompanyStore>()` with `WithRBAC(options => options.UseDatabaseStore = false)` to supply external storage and
+omit the RBAC models and migration. Set only `RegisterMigrations = false` to keep the EF model and manage the schema yourself. Register `IRBAC<User>`,
+`IGate<User>`, or `IPolicyResolver<User>` to replace evaluation services separately. A custom gate implements `ForUser` and `InspectAsync`. The interface
+derives `AllowsAsync`, `DeniesAsync`, and `AuthorizeAsync` from the same decision. Framework defaults use `TryAddScoped`.
+
 ### Schema expressions
 
 `LaraSharp.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,
@@ -340,7 +440,7 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections, the `WithAuth` user type, API token registration, and design-time models. Configure custom `IModelCacheKeyFactory`
+caching distinguishes registry selections, the `WithAuth` user type, API token and RBAC registration, and design-time models. Configure custom `IModelCacheKeyFactory`
 replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support
 `UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design
 time. Native EF migration sets and snapshots remain separate from the runner.

@@ -8,6 +8,7 @@ Implement source generators and their compile-time diagnostics here.
 
 - `ServiceRegistryGenerator.cs` emits scoped defaults for middleware and marked controllers.
 - `ModelRegistryGenerator.cs` emits model lists. `DatabaseTypeNames.cs` names the model and registry contracts.
+- `PolicyRegistryGenerator.cs` emits policy mappings and checks policy types and action signatures.
 - `GeneratedTypeEligibility.cs` checks candidates and their containing types for generic parameters and accessibility.
 - `DuplicateMiddlewareAnalyzer.cs` reports repeated middleware. Keep style diagnostics in [LaraSharp.Analyzers](../LaraSharp.Analyzers/AGENTS.md).
 - `../LaraSharp/LaraSharp.csproj` packages the assembly. `../LaraSharp/Foundation/ApplicationBuilder.cs` selects registries at runtime.

@@ -40,8 +40,8 @@ configuration.
 
 ### Sign in locally
 
-`Program.cs` and `ExampleDbContextFactory` both call `WithAuth().WithApiTokens()` to include users and personal access tokens in the EF model. The framework
-registers both migrations. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuth().WithApiTokens().WithRBAC()` to include users, personal access tokens, and grants in the EF
+model. The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
 [browser authentication](../LaraSharp/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
 
 The app has no default account. To create one, add this top-level section to `appsettings.Development.json` and replace both placeholders:
@@ -62,6 +62,13 @@ the database.
 
 Open [your profile](http://localhost:5180/profile). The app redirects guests to `/login` and returns them to a local `ReturnUrl` after sign-in. Select
 **Remember me** for a persistent cookie. Use **Sign out** on the profile page to end the session. Both forms include an antiforgery token.
+
+### Check widget access
+
+`GET /api/widgets/{id}` requires the `widgets.view` permission. A bearer token also needs `widgets:read`. The development account starts without grants.
+To grant access, resolve `IRBAC<User>` from `LaraSharp.Auth.RBAC` in a trusted scope and call `await access.ForUser(user).GivePermissionAsync("widgets.view")`.
+The [widget route](Routes/WidgetRoutes.cs) loads the record and checks [WidgetPolicy](Policies/WidgetPolicy.cs). Missing and out-of-stock widgets both
+return 404. See [authorization](../LaraSharp/README.md#authorization) for role assignments and scoped checks.
 
 ### Try a personal access token
 

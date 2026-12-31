@@ -330,6 +330,7 @@ public class ExampleSqliteMigrationIntegrationTests
                 defaultConnectionString: "Data Source=example.db")
             .WithAuth()
             .WithApiTokens()
+            .WithRBAC()
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
@@ -340,6 +341,7 @@ public class ExampleSqliteMigrationIntegrationTests
             Assert.NotNull(context.Model.FindEntityType(typeof(Widget)));
             Assert.NotNull(context.Model.FindEntityType(typeof(User)));
             Assert.NotNull(context.Model.FindEntityType(typeof(PersonalAccessToken)));
+            Assert.NotNull(context.Model.FindEntityType(typeof(LaraSharp.Auth.RBAC.Role)));
             Assert.NotNull(context.Model.FindEntityType(typeof(PackageNote)));
             var designModel = context.GetService<IDesignTimeModel>().Model;
             Assert.NotNull(designModel.FindEntityType(typeof(Widget)));

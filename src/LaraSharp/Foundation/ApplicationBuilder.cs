@@ -2,7 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using LaraSharp.Auth;
+using LaraSharp.Auth.Access;
 using LaraSharp.Auth.Providers;
+using LaraSharp.Auth.RBAC;
 using LaraSharp.Database.Internal;
 using LaraSharp.Database.Migrations;
 using LaraSharp.Database.Models;
@@ -25,6 +27,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
     private AuthServiceProvider? _auth;
+    private readonly AuthorizationOptions _authorization = new();
     private bool _configuringAuth;
     private bool _migrateOnStartup;
     private Exception? _providerFailure;
@@ -111,6 +114,25 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             var auth = _auth ?? throw new InvalidOperationException("Call WithAuth before WithApiTokens.");
             auth.RegisterTokens(this, configure);
+        });
+
+    public ApplicationBuilder WithRBAC(Action<RBACOptions>? configure = null)
+        => ConfigureAuthentication(() =>
+        {
+            var auth = _auth ?? throw new InvalidOperationException("Call WithAuth before WithRBAC.");
+            auth.RegisterRBAC(this, configure);
+        });
+
+    public ApplicationBuilder WithAuthorization(Action<AuthorizationOptions> configure)
+        => ConfigureAuthentication(() =>
+        {
+            ArgumentNullException.ThrowIfNull(configure);
+            if (_auth is null)
+            {
+                throw new InvalidOperationException("Call WithAuth before WithAuthorization.");
+            }
+
+            configure(_authorization);
         });
 
     private ApplicationBuilder ConfigureAuthentication(Action register)
@@ -354,6 +376,17 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())
         {
             registry.Register(NativeBuilder.Services);
+        }
+
+        if (_auth is not null)
+        {
+            foreach (var assembly in _routeAssemblies)
+            foreach (var policy in assembly.GetCustomAttributes<GeneratedPolicyAttribute>())
+            {
+                _authorization.AddDiscoveredPolicy(policy.ModelType, policy.PolicyType);
+            }
+
+            _auth.RegisterAuthorization(NativeBuilder.Services, _authorization);
         }
 
         var app = NativeBuilder.Build();
