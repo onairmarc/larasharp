@@ -5,12 +5,26 @@ root = true
 charset = utf-8
 end_of_line = lf
 ij_shell_use_unix_line_separator = true
-indent_size = 4
 indent_style = space
-insert_final_newline = false
 trim_trailing_whitespace = true
 max_line_length = 170
 ij_visual_guides = 150
+
+[*.{json,sh,toml,yaml,yml}]
+indent_size = 4
+
+[.config/dotnet-tools.json]
+indent_size = 2
+
+[*.sln]
+charset = utf-8-bom
+indent_style = tab
+insert_final_newline = true
+
+[*.cs]
+indent_size = 4
+insert_final_newline = false
+max_line_length = 195
 
 # Microsoft .NET properties
 csharp_new_line_before_members_in_object_initializers = false

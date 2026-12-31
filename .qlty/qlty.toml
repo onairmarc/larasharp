@@ -29,7 +29,7 @@ default = true
 
 [[plugin]]
 name = "actionlint"
-version = "1.7.9"
+version = "1.7.12"
 
 [[plugin]]
 name = "editorconfig-checker"
