@@ -31,7 +31,7 @@ public sealed class AccountRoutes : IRouteDefinition
     private static IResult ShowLoginForm(HttpContext context, IAntiforgery antiforgery)
     {
         var returnUrl = context.Request.Query["ReturnUrl"].ToString();
-        return AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl);
+        return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl);
     }
 
     private static async Task<IResult> LoginAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
@@ -51,7 +51,7 @@ public sealed class AccountRoutes : IRouteDefinition
         if (!result.Succeeded)
         {
             var failure = new AccountViews.FailedLogin(email, remember);
-            return AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl, failure);
+            return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl, failure);
         }
 
         return Results.LocalRedirect(RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/profile");

@@ -7,7 +7,7 @@ internal static class AccountViews
 {
     public sealed record FailedLogin(string Email, bool Remember);
 
-    public static IResult Login(AntiforgeryTokenSet tokens, string returnUrl, FailedLogin? failure = null)
+    public static IResult SignInForm(AntiforgeryTokenSet tokens, string returnUrl, FailedLogin? failure = null)
     {
         var error = failure is null ? "" : "<p role=\"alert\">Sign-in failed. Check your email and password and try again.</p>";
         var email = HtmlEncoder.Default.Encode(failure?.Email ?? "");
