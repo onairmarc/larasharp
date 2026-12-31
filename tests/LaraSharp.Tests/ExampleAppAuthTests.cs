@@ -22,18 +22,12 @@ public sealed class ExampleAppAuthTests
         using var guest = await host.SendAsync("/api/user");
         Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
 
-        var token = TestContext.Current.CancellationToken;
-        using var page = await host.SendAsync("/login");
-        using var login = await host.PostFormAsync("/login", await page.Content.ReadAsStringAsync(token), new Dictionary<string, string>
-        {
-            ["email"] = BrowserAuthHost.Email,
-            ["password"] = BrowserAuthHost.Password,
-            ["remember"] = remember ? "1" : "0"
-        });
+        using var login = await host.LoginViaFormAsync(remember: remember);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        BrowserAuthHost.AssertLoginCookie(login, remember);
         using var response = await host.SendAsync("/api/user");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var user = await response.Content.ReadFromJsonAsync<JsonElement>(token);
+        var user = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
         Assert.Equal(1L, user.GetProperty("id").GetInt64());
         Assert.Equal(BrowserAuthHost.Email, user.GetProperty("email").GetString());
         Assert.Equal(2, user.GetPropertyCount());
@@ -68,6 +62,26 @@ public sealed class ExampleAppAuthTests
     }
 
     [Fact]
+    public async Task ExampleLogin_WrongPassword_RedisplaysOnlySafeFormValues()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+        const string password = "incorrect-password";
+
+        using var login = await host.LoginViaFormAsync(remember: true, returnUrl: "/private", password: password);
+        Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
+
+        var html = await login.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        Assert.Contains("role=\"alert\"", html);
+        Assert.Contains(BrowserAuthHost.Email, html);
+        Assert.Contains("value=\"/private\"", html);
+        Assert.Contains("checked", html);
+        Assert.DoesNotContain(password, html);
+
+        using var account = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.Unauthorized, account.StatusCode);
+    }
+
+    [Fact]
     public async Task ExampleLogin_NonFormPostWithValidCsrfToken_RejectsRequestAndLeavesGuestSignedOut()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
@@ -85,14 +99,7 @@ public sealed class ExampleAppAuthTests
     public async Task ExampleLogin_ValidForm_RedirectsLocallyAndShowsProfile(string intended, string expected)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
-        using var page = await host.SendAsync("/login");
-        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        using var login = await host.PostFormAsync("/login", html, new Dictionary<string, string>
-        {
-            ["email"] = BrowserAuthHost.Email,
-            ["password"] = BrowserAuthHost.Password,
-            ["ReturnUrl"] = intended
-        });
+        using var login = await host.LoginViaFormAsync(returnUrl: intended);
         Assert.Equal(expected, login.Headers.Location?.OriginalString);
         using var guest = await host.SendAsync("/login");
         Assert.Equal("/", guest.Headers.Location?.OriginalString);

@@ -70,6 +70,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     private static void MapRoutes(Application app)
     {
         app.Routes.Get("/csrf", (HttpContext context, IAntiforgery csrf) => csrf.GetAndStoreTokens(context).RequestToken!);
+        app.Routes.Post("/csrf/required", () => Results.NoContent()).WithMetadata(new RequireAntiforgeryTokenAttribute());
+        app.Routes.Post("/csrf/disabled", () => Results.NoContent()).DisableAntiforgery();
         app.Routes.Get("/guest", () => "guest").Guest();
         app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
         {
@@ -96,6 +98,38 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email)
         => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post);
 
+    internal async Task<HttpResponseMessage> LoginViaFormAsync(bool? remember = null, string? returnUrl = null, string password = Password)
+    {
+        using var page = await SendAsync("/login");
+        page.EnsureSuccessStatusCode();
+        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var fields = new Dictionary<string, string>
+        {
+            ["email"] = Email,
+            ["password"] = password
+        };
+
+        if (remember is bool rememberMe)
+        {
+            fields["remember"] = rememberMe ? "1" : "0";
+        }
+
+        if (returnUrl is not null)
+        {
+            fields["ReturnUrl"] = returnUrl;
+        }
+
+        return await PostFormAsync("/login", html, fields);
+    }
+
+    internal static void AssertLoginCookie(HttpResponseMessage login, bool remember)
+    {
+        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.Contains("Identity.Application"));
+        Assert.Equal(remember, cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
     internal Task<HttpResponseMessage> PostFormAsync(string path, string html, Dictionary<string, string> fields)
     {
         const string name = "__RequestVerificationToken";
@@ -104,10 +138,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         return SendAsync(path, HttpMethod.Post, csrf: false, form);
     }
 
-    internal Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true)
-        => SendAsync(path, method, csrf, null);
-
-    private async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method, bool csrf, HttpContent? content)
+    internal async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true, HttpContent? content = null)
     {
         var token = TestContext.Current.CancellationToken;
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path) { Content = content };

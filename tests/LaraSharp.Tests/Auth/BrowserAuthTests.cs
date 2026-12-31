@@ -102,10 +102,7 @@ public sealed class BrowserAuthTests
         await using var host = await BrowserAuthHost.StartAsync();
         using var login = await host.LoginAsync(remember, email: "ADA@example.com");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.Contains("Identity.Application"));
-        Assert.Equal(remember, cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        BrowserAuthHost.AssertLoginCookie(login, remember);
         using var profile = await host.SendAsync("/private");
         Assert.Equal($"1:{BrowserAuthHost.Email}", await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var guest = await host.SendAsync("/guest");
@@ -126,6 +123,18 @@ public sealed class BrowserAuthTests
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         using var after = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/csrf/required", false, HttpStatusCode.BadRequest)]
+    [InlineData("/csrf/required", true, HttpStatusCode.NoContent)]
+    [InlineData("/csrf/disabled", false, HttpStatusCode.NoContent)]
+    public async Task Antiforgery_ExplicitPolicy_HonorsEndpointMetadata(string path, bool includeToken, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync();
+        using var response = await host.SendAsync(path, HttpMethod.Post, csrf: includeToken);
+
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Theory]

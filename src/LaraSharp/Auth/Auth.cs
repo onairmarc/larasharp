@@ -38,23 +38,6 @@ public sealed class Auth<TUser> where TUser : Authenticatable
             ? Users.GetUserAsync(principal)
             : Task.FromResult<TUser?>(null);
 
-    private ClaimsPrincipal? ApplicationPrincipal()
-    {
-        if (!Check())
-        {
-            return null;
-        }
-
-        var principal = _signIn.Context.User;
-        if (!principal.Identities.Skip(1).Any())
-        {
-            return principal;
-        }
-
-        var identities = principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme);
-        return new ClaimsPrincipal(identities);
-    }
-
     public async Task<SignInResult> AttemptAsync(string email, string password, bool remember = false)
     {
         var user = await FindForAttemptAsync(email, password);
@@ -68,21 +51,13 @@ public sealed class Auth<TUser> where TUser : Authenticatable
     {
         var user = await FindForAttemptAsync(email, password);
 
-        return user is not null && (await _signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true)).Succeeded;
-    }
-
-    private Task<TUser?> FindForAttemptAsync(string email, string password)
-    {
-        if (string.IsNullOrWhiteSpace(email) || email.Length > Authenticatable.MaxEmailLength || string.IsNullOrEmpty(password))
+        if (user is null)
         {
-            return Task.FromResult<TUser?>(null);
+            return false;
         }
 
-        var login = email.Trim();
-
-        return _throttle.TryAcquire(Users.NormalizeEmail(login)!, _signIn.Context.Connection.RemoteIpAddress)
-            ? Users.FindByEmailAsync(login)
-            : Task.FromResult<TUser?>(null);
+        var result = await _signIn.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true);
+        return result.Succeeded;
     }
 
     /// <summary>Signs in a trusted user without checking credentials or lockout.</summary>
@@ -108,5 +83,38 @@ public sealed class Auth<TUser> where TUser : Authenticatable
     {
         await _signIn.SignOutAsync();
         _signIn.Context.User = new ClaimsPrincipal(new ClaimsIdentity());
+    }
+
+    private ClaimsPrincipal? ApplicationPrincipal()
+    {
+        if (Guest())
+        {
+            return null;
+        }
+
+        var principal = _signIn.Context.User;
+        if (!principal.Identities.Skip(1).Any())
+        {
+            return principal;
+        }
+
+        // Another scheme can supply a user ID before the application identity.
+        var identities = principal.Identities.Where(identity => identity.AuthenticationType == _signIn.AuthenticationScheme);
+        return new ClaimsPrincipal(identities);
+    }
+
+    private Task<TUser?> FindForAttemptAsync(string email, string password)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > Authenticatable.MaxEmailLength || string.IsNullOrEmpty(password))
+        {
+            return Task.FromResult<TUser?>(null);
+        }
+
+        var login = email.Trim();
+        var normalizedEmail = Users.NormalizeEmail(login)!;
+
+        return _throttle.TryAcquire(normalizedEmail, _signIn.Context.Connection.RemoteIpAddress)
+            ? Users.FindByEmailAsync(login)
+            : Task.FromResult<TUser?>(null);
     }
 }

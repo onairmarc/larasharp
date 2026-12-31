@@ -25,8 +25,7 @@ public sealed class AccountRoutes : IRouteDefinition
     private static IResult ShowLoginForm(HttpContext context, IAntiforgery antiforgery)
     {
         var returnUrl = context.Request.Query["ReturnUrl"].ToString();
-        var html = AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl);
-        return Results.Content(html, "text/html", statusCode: StatusCodes.Status200OK);
+        return AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl);
     }
 
     private static async Task<IResult> LoginAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
@@ -43,13 +42,13 @@ public sealed class AccountRoutes : IRouteDefinition
         var returnUrl = form["ReturnUrl"].ToString();
 
         var result = await auth.AttemptAsync(email, password, remember);
-        if (result.Succeeded)
+        if (!result.Succeeded)
         {
-            return Results.LocalRedirect(RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/profile");
+            var failure = new AccountViews.FailedLogin(email, remember);
+            return AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl, failure);
         }
 
-        var html = AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl, email, remember);
-        return Results.Content(html, "text/html", statusCode: StatusCodes.Status400BadRequest);
+        return Results.LocalRedirect(RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/profile");
     }
 
     private static async Task<IResult> ProfileAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
@@ -62,8 +61,7 @@ public sealed class AccountRoutes : IRouteDefinition
             return Results.LocalRedirect("/login");
         }
 
-        var html = AccountViews.Profile(antiforgery.GetAndStoreTokens(context), user.Email);
-        return Results.Content(html, "text/html");
+        return AccountViews.Profile(antiforgery.GetAndStoreTokens(context), user.Email);
     }
 
     private static async Task<IResult> LogoutAsync(Auth<User> auth)

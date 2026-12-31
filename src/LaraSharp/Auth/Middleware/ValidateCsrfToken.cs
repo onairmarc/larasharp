@@ -8,25 +8,26 @@ internal sealed class ValidateCsrfToken(RequestDelegate next)
 {
     public Task InvokeAsync(HttpContext context)
     {
-        var method = context.Request.Method;
-        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
+        if (IsReadRequest(context.Request.Method) || context.GetEndpoint() is not { } endpoint)
         {
             return next(context);
         }
 
-        var endpoint = context.GetEndpoint();
-        var metadata = endpoint?.Metadata.GetMetadata<IAntiforgeryMetadata>();
-        if (endpoint is null || metadata?.RequiresValidation == false)
-        {
-            return next(context);
-        }
+        var policy = endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>();
 
         // ASP.NET Core validates only endpoints that explicitly request it.
-        var validation = metadata is null ? null : context.Features.Get<IAntiforgeryValidationFeature>();
-        return ValidateAsync(context, validation);
+        return policy?.RequiresValidation switch
+        {
+            false => next(context),
+            true => ValidateAsync(context, context.Features.Get<IAntiforgeryValidationFeature>()),
+            null => ValidateAsync(context)
+        };
     }
 
-    private async Task ValidateAsync(HttpContext context, IAntiforgeryValidationFeature? validation)
+    private static bool IsReadRequest(string method)
+        => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    private async Task ValidateAsync(HttpContext context, IAntiforgeryValidationFeature? validation = null)
     {
         var valid = validation?.IsValid
             ?? await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
