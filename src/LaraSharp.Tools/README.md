@@ -71,6 +71,8 @@ The tool is a separate non-packable executable in `LaraSharp.sln`. The framework
 packages. It uses Octokit's REST and GraphQL clients with an origin guard. JsonSchema.Net validates the safety-critical GraphQL page shape before Octokit
 consumes it, because Octokit's Boolean deserialization accepts numeric values.
 
+[Tooling CI](../../.github/workflows/ci-tools.yml) runs on pushes to `main` and non-draft pull requests that change files under `src/LaraSharp.Tools/` or
+`tests/LaraSharp.Tools.Tests/`. It ignores Markdown files and `docs/` directories. For workflow-only changes, run the tooling tests locally.
 Build and run focused tests from the repository root:
 
 ```sh

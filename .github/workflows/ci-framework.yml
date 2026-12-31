@@ -1,11 +1,26 @@
-name: CI
+name: Framework CI
 
 on:
     push:
         branches:
             - main
+        paths: &framework_paths
+            - 'src/LaraSharp/**'
+            - 'src/LaraSharp.Analyzers/**'
+            - 'src/LaraSharp.Generators/**'
+            - 'src/LaraSharp.ExampleApp/**'
+            - 'src/LaraSharp.ExamplePackage/**'
+            - 'tests/LaraSharp.Tests/**'
+            - 'LaraSharp.sln'
+            - 'Directory.Build.*'
+            - 'Directory.Packages.props'
+            - 'NuGet.Config'
+            - '.editorconfig'
+            - '!**/*.md'
+            - '!**/docs/**'
     pull_request:
         types: [ opened, synchronize, reopened, ready_for_review ]
+        paths: *framework_paths
 
 permissions:
     contents: read
@@ -46,5 +61,3 @@ jobs:
                 run: dotnet build LaraSharp.sln --no-restore
             -   name: Test
                 run: dotnet test tests/LaraSharp.Tests/LaraSharp.Tests.csproj --no-build
-            -   name: Test GitHub tooling
-                run: dotnet test tests/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj --no-build

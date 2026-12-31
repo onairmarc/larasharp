@@ -6,7 +6,7 @@ Link here for LaraSharp versions. Update this page when the following sources ch
   framework, project references, and packages. [Shared build settings](../../Directory.Build.props) apply unless a project overrides them.
 - [Directory.Packages.props](../../Directory.Packages.props) sets package versions. [NuGet.Config](../../NuGet.Config) defines sources. No NuGet lockfile is
   checked in. Use the [dependency inventory command](./policies/dependency-licensing.md) to see the versions resolved for each project.
-- [CI](../../.github/workflows/ci.yml) selects the .NET SDK and MySQL image. The [local tool manifest](../../.config/dotnet-tools.json) pins the EF CLI.
+- [CI](../../.github/workflows/ci-framework.yml) selects the .NET SDK and MySQL image. The [local tool manifest](../../.config/dotnet-tools.json) pins the EF CLI.
 
 The [marketing site](../../site/README.md) has no build manifest yet. The solution commands below cover the .NET projects only.
 
@@ -14,7 +14,7 @@ The [marketing site](../../site/README.md) has no build manifest yet. The soluti
 
 | Technology   | Constraint                                                     | Role                                       |
 |--------------|----------------------------------------------------------------|--------------------------------------------|
-| .NET SDK     | `11.0.x` in [CI](../../.github/workflows/ci.yml)             | Build the solution |
+| .NET SDK     | `11.0.x` in [CI](../../.github/workflows/ci-framework.yml)             | Build the solution |
 | .NET         | `net11.0`                                                      | Library, examples, tooling, and tests |
 | .NET Standard | `netstandard2.0` | Analyzer and generator assemblies |
 | C#           | `latest` for the library; `preview` in shared build properties | Implementation language                    |
@@ -48,4 +48,5 @@ Both the framework and GitHub tooling use `Microsoft.Extensions.Logging`. The AS
 | dotnet format                  | `dotnet format LaraSharp.sln`             | [CI-only formatting policy](./policies/formatter-authority.md) |
 
 Run commands from the repository root. See [static analysis](./policies/static-analysis.md) for restore and build requirements and
-[testing](./policies/testing.md) for the framework and tooling commands. CI owns formatting; the current workflow runs restore, build, and both test suites.
+[testing](./policies/testing.md) for the framework and tooling commands. CI owns formatting. The framework and tooling workflows select suites by
+[changed paths](./policies/version-control.md).

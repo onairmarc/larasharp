@@ -51,7 +51,7 @@
 - **Claim marker** — a bot-authored comment prefix that records a PR's issue claim on the PR or issue so GitHub tooling can track and release it.
 - **ADR** — architecture decision record. LaraSharp keeps decisions in [maintained documentation](./decisions/README.md) and prohibits new ADR files.
 - **Roslyn** — the .NET compiler platform used by the analyzers and source generators.
-- **GitHub Actions** — the automation service that runs [CI](../../.github/workflows/ci.yml) and the repository's GitHub policy workflows.
+- **GitHub Actions** — the automation service that runs [CI](../../.github/workflows/ci-framework.yml) and the repository's GitHub policy workflows.
 - **NuGet** — the package manager used to restore dependencies and distribute the [LaraSharp package](../../src/LaraSharp/LaraSharp.csproj).
 - **EF Core** — Entity Framework Core, the .NET library LaraSharp uses for data access and provider-specific migration operations.
 - **xUnit** — the test framework used by `LaraSharp.Tests` and `LaraSharp.Tools.Tests`.
