@@ -10,26 +10,37 @@ public sealed class AccountRoutes : IRouteDefinition
 {
     public void Map(Router routes)
     {
-        routes.Get("/login", ShowLoginForm).Guest();
-        routes.Post("/login", LoginAsync).Guest().AddEndpointFilter(RequireForm);
-        routes.Get("/profile", ProfileAsync).RequireAuthorization();
-        routes.Post("/logout", LogoutAsync).RequireAuthorization();
+        routes.Get("/csrf-token", IssueCsrfToken);
+
+        routes.Group(guest =>
+        {
+            guest.Get("/login", ShowLoginForm);
+            guest.Post("/login", LoginAsync);
+        }).Guest();
+
+        routes.Group(account =>
+        {
+            account.Get("/profile", ProfileAsync);
+            account.Post("/logout", LogoutAsync);
+        }).RequireAuthorization();
     }
+
+    private static CsrfToken IssueCsrfToken(HttpContext context, IAntiforgery antiforgery)
+        => new(antiforgery.GetAndStoreTokens(context).RequestToken!);
 
     private static IResult ShowLoginForm(HttpContext context, IAntiforgery antiforgery)
     {
         var returnUrl = context.Request.Query["ReturnUrl"].ToString();
-        var html = AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl);
-        return Results.Content(html, "text/html", statusCode: StatusCodes.Status200OK);
+        return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl);
     }
-
-    private static ValueTask<object?> RequireForm(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-        => context.HttpContext.Request.HasFormContentType
-            ? next(context)
-            : ValueTask.FromResult<object?>(Results.BadRequest());
 
     private static async Task<IResult> LoginAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
     {
+        if (!context.Request.HasFormContentType)
+        {
+            return Results.BadRequest();
+        }
+
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var email = form["email"].ToString().Trim();
         var password = form["password"].ToString();
@@ -37,13 +48,13 @@ public sealed class AccountRoutes : IRouteDefinition
         var returnUrl = form["ReturnUrl"].ToString();
 
         var result = await auth.AttemptAsync(email, password, remember);
-        if (result.Succeeded)
+        if (!result.Succeeded)
         {
-            return Results.LocalRedirect(RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/profile");
+            var failure = new AccountViews.FailedLogin(email, remember);
+            return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl, failure);
         }
 
-        var html = AccountViews.Login(antiforgery.GetAndStoreTokens(context), returnUrl, email, remember);
-        return Results.Content(html, "text/html", statusCode: StatusCodes.Status400BadRequest);
+        return Results.LocalRedirect(RedirectHttpResult.IsLocalUrl(returnUrl) ? returnUrl : "/profile");
     }
 
     private static async Task<IResult> ProfileAsync(HttpContext context, Auth<User> auth, IAntiforgery antiforgery)
@@ -56,8 +67,7 @@ public sealed class AccountRoutes : IRouteDefinition
             return Results.LocalRedirect("/login");
         }
 
-        var html = AccountViews.Profile(antiforgery.GetAndStoreTokens(context), user.Email);
-        return Results.Content(html, "text/html");
+        return AccountViews.Profile(antiforgery.GetAndStoreTokens(context), user.Email);
     }
 
     private static async Task<IResult> LogoutAsync(Auth<User> auth)
@@ -65,4 +75,6 @@ public sealed class AccountRoutes : IRouteDefinition
         await auth.LogoutAsync();
         return Results.LocalRedirect("/");
     }
+
+    private sealed record CsrfToken(string Token);
 }

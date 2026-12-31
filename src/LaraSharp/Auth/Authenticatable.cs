@@ -10,7 +10,7 @@ namespace LaraSharp.Auth;
 [Index(nameof(NormalizedEmail), IsUnique = true)]
 public abstract class Authenticatable : Model
 {
-    private const int EmailLength = 256;
+    internal const int MaxEmailLength = 256;
     private const int StampLength = 36;
 
     [Key]
@@ -18,11 +18,11 @@ public abstract class Authenticatable : Model
     public long Id { get; set; }
 
     [Column("email")]
-    [MaxLength(EmailLength)]
+    [MaxLength(MaxEmailLength)]
     public string Email { get; set; } = string.Empty;
 
     [Column("normalized_email")]
-    [MaxLength(EmailLength)]
+    [MaxLength(MaxEmailLength)]
     [JsonIgnore]
     public string NormalizedEmail { get; set; } = string.Empty;
 

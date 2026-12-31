@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using LaraSharp.Auth;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,6 +95,20 @@ public sealed class BrowserAuthTests
     }
 
     [Theory]
+    [InlineData("/api", "GET", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/messages", "POST", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/settings/profile", "GET", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/anonymous", "GET", HttpStatusCode.OK)]
+    [InlineData("/api/public", "GET", HttpStatusCode.OK)]
+    public async Task RequireApiAuth_Guest_ProtectsGroupMembersUnlessAnonymous(string path, string method, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync();
+        using var response = await host.SendAsync(path, new HttpMethod(method), csrf: false);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Login_ValidCredentials_RestoresUserUntilLogout(bool remember)
@@ -101,10 +116,7 @@ public sealed class BrowserAuthTests
         await using var host = await BrowserAuthHost.StartAsync();
         using var login = await host.LoginAsync(remember, email: "ADA@example.com");
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
-        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.Contains("Identity.Application"));
-        Assert.Equal(remember, cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        BrowserAuthHost.AssertLoginCookie(login, remember);
         using var profile = await host.SendAsync("/private");
         Assert.Equal($"1:{BrowserAuthHost.Email}", await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         using var guest = await host.SendAsync("/guest");
@@ -121,10 +133,22 @@ public sealed class BrowserAuthTests
     public async Task Login_MissingToken_RejectsBeforeSignIn()
     {
         await using var host = await BrowserAuthHost.StartAsync();
-        using var login = await host.SendAsync("/attempt?email=ada@example.com&remember=false&wrong=false", HttpMethod.Post, csrf: false);
+        using var login = await host.LoginAsync(csrf: false);
         Assert.Equal(HttpStatusCode.BadRequest, login.StatusCode);
         using var after = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/csrf/required", false, HttpStatusCode.BadRequest)]
+    [InlineData("/csrf/required", true, HttpStatusCode.NoContent)]
+    [InlineData("/csrf/disabled", false, HttpStatusCode.NoContent)]
+    public async Task Antiforgery_ExplicitPolicy_HonorsEndpointMetadata(string path, bool includeToken, HttpStatusCode expected)
+    {
+        await using var host = await BrowserAuthHost.StartAsync();
+        using var response = await host.SendAsync(path, HttpMethod.Post, csrf: includeToken);
+
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Theory]
@@ -142,6 +166,22 @@ public sealed class BrowserAuthTests
         Assert.True((delete ? await users.DeleteAsync(user) : await users.UpdateSecurityStampAsync(user)).Succeeded);
         using var profile = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+    }
+
+    [Fact]
+    public async Task Authenticate_ExpiredSession_ReturnsUnauthorizedWithoutRedirect()
+    {
+        var clock = new TestClock();
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+            builder.NativeBuilder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme, options => options.TimeProvider = clock));
+        using var login = await host.LoginAsync();
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var current = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.OK, current.StatusCode);
+
+        clock.Advance(new BrowserAuthOptions().SessionLifetime + TimeSpan.FromSeconds(1));
+        using var expired = await host.SendAsync("/api");
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
     }
 
     [Fact]

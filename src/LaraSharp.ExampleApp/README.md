@@ -63,6 +63,28 @@ the database.
 Open [your profile](http://localhost:5180/profile). The app redirects guests to `/login` and returns them to a local `ReturnUrl` after sign-in. Select
 **Remember me** for a persistent cookie. Use **Sign out** on the profile page to end the session. Both forms include an antiforgery token.
 
+### Call the API from the browser
+
+After signing in through `/login`, open [GET /api/user](http://localhost:5180/api/user) in the same browser. The browser sends your sign-in cookie on
+same-origin requests. You'll see JSON like `{"id":42,"email":"alex@example.com"}`. Guests receive HTTP 401.
+
+For writes, [AccountRoutes](Routes/AccountRoutes.cs) maps `GET /csrf-token` at the site root. It returns JSON like `{"token":"..."}`. Fetch a fresh token
+after signing in or out, then send it in the `RequestVerificationToken` header. The login form's token belongs to the guest identity.
+
+For example, if you added a `POST /api/notes` endpoint that accepts JSON, you could call it from the profile page like this:
+
+```js
+const { token } = await (await fetch("/csrf-token")).json();
+await fetch("/api/notes", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    RequestVerificationToken: token,
+  },
+  body: JSON.stringify({ text: "Review the draft" }),
+});
+```
+
 ### Explicit migrations
 
 The built-in LaraSharp database provider supports Pomelo MySQL; a consumer can replace it with an implementation for its configured EF provider. With MySQL

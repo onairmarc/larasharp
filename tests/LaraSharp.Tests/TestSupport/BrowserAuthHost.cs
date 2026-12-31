@@ -1,5 +1,6 @@
 using System.Net;
 using LaraSharp.Auth;
+using LaraSharp.ExampleApp.Routes;
 using Account = LaraSharp.Auth.User;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
@@ -16,7 +17,7 @@ namespace LaraSharp.Tests.TestSupport;
 internal sealed class BrowserAuthHost : IAsyncDisposable
 {
     internal const string Email = "ada@example.com";
-    internal const string Password = "Sample-password-47!";
+    private const string Password = "Sample-password-47!";
     private readonly SqliteConnection _connection;
     private readonly CookieContainer _cookies = new();
     private readonly Application _app;
@@ -31,6 +32,9 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         _client = app.NativeApp.GetTestClient();
         _client.BaseAddress = Origin;
     }
+
+    internal static Task<BrowserAuthHost> StartWithAccountRoutesAsync()
+        => StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
 
     internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<LaraSharp.Foundation.ApplicationBuilder>? configureRoutes = null)
     {
@@ -70,6 +74,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
     private static void MapRoutes(Application app)
     {
         app.Routes.Get("/csrf", (HttpContext context, IAntiforgery csrf) => csrf.GetAndStoreTokens(context).RequestToken!);
+        app.Routes.Post("/csrf/required", () => Results.NoContent()).WithMetadata(new RequireAntiforgeryTokenAttribute());
+        app.Routes.Post("/csrf/disabled", () => Results.NoContent()).DisableAntiforgery();
         app.Routes.Get("/guest", () => "guest").Guest();
         app.Routes.Post("/attempt", async (Auth<Account> auth, string email, bool remember, bool wrong) =>
         {
@@ -77,7 +83,14 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             return result.Succeeded && auth.Check() ? Results.Ok() : Results.Unauthorized();
         }).Guest();
         app.Routes.Get("/private", async (Auth<Account> auth) => $"{auth.Id()}:{(await auth.UserAsync())?.Email}").RequireAuthorization();
-        app.Routes.Get("/api", () => "private").RequireAuthorization().DisableCookieRedirect();
+        app.Routes.Prefix("/api").Group(api =>
+        {
+            api.Get("/", () => "private");
+            api.Get("/anonymous", () => "anonymous").AllowAnonymous();
+            api.Post("/messages", (Message message) => Results.Ok(message));
+            api.Prefix("/settings").Group(settings => settings.Get("/profile", () => "profile"));
+        }).RequireApiAuth();
+        app.Routes.Get("/api/public", () => "public");
         app.Routes.Post("/validate", async (Auth<Account> auth) =>
             await auth.ValidateAsync(Email, Password) && auth.Guest() ? Results.NoContent() : Results.BadRequest());
         app.Routes.Post("/trusted", async (Auth<Account> auth) =>
@@ -89,8 +102,42 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         }).RequireAuthorization();
     }
 
-    internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email)
-        => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post);
+    internal sealed record Message(string Text);
+
+    internal Task<HttpResponseMessage> LoginAsync(bool remember = false, bool wrong = false, string email = Email, bool csrf = true)
+        => SendAsync($"/attempt?email={email}&remember={remember}&wrong={wrong}", HttpMethod.Post, csrf);
+
+    internal async Task<HttpResponseMessage> LoginViaFormAsync(bool? remember = null, string? returnUrl = null, string password = Password)
+    {
+        using var page = await SendAsync("/login");
+        page.EnsureSuccessStatusCode();
+        var html = await page.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var fields = new Dictionary<string, string>
+        {
+            ["email"] = Email,
+            ["password"] = password
+        };
+
+        if (remember is bool rememberMe)
+        {
+            fields["remember"] = rememberMe ? "1" : "0";
+        }
+
+        if (returnUrl is not null)
+        {
+            fields["ReturnUrl"] = returnUrl;
+        }
+
+        return await PostFormAsync("/login", html, fields);
+    }
+
+    internal static void AssertLoginCookie(HttpResponseMessage login, bool remember)
+    {
+        var cookie = Assert.Single(login.Headers.GetValues("Set-Cookie"), value => value.Contains("Identity.Application"));
+        Assert.Equal(remember, cookie.Contains("expires=", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+    }
 
     internal Task<HttpResponseMessage> PostFormAsync(string path, string html, Dictionary<string, string> fields)
     {
@@ -100,10 +147,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         return SendAsync(path, HttpMethod.Post, csrf: false, form);
     }
 
-    internal Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true)
-        => SendAsync(path, method, csrf, null);
-
-    private async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method, bool csrf, HttpContent? content)
+    internal async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true, HttpContent? content = null)
     {
         var token = TestContext.Current.CancellationToken;
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path) { Content = content };
@@ -112,12 +156,17 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             using var response = await SendAsync("/csrf");
             request.Headers.Add("RequestVerificationToken", await response.Content.ReadAsStringAsync(token));
         }
+        return await SendAsync(request);
+    }
+
+    internal async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    {
         var header = _cookies.GetCookieHeader(Origin);
         if (header.Length > 0)
         {
             request.Headers.Add("Cookie", header);
         }
-        var result = await _client.SendAsync(request, token);
+        var result = await _client.SendAsync(request, TestContext.Current.CancellationToken);
         if (result.Headers.TryGetValues("Set-Cookie", out var cookies))
         {
             foreach (var cookie in cookies)

@@ -5,11 +5,15 @@ namespace LaraSharp.ExampleApp.Views;
 
 internal static class AccountViews
 {
-    public static string Login(AntiforgeryTokenSet tokens, string returnUrl, string? email = null, bool remember = false)
-    {
-        var error = email is null ? "" : "<p role=\"alert\">Sign-in failed. Check your email and password and try again.</p>";
+    public sealed record FailedLogin(string Email, bool Remember);
 
-        return $"""
+    public static IResult SignInForm(AntiforgeryTokenSet tokens, string returnUrl, FailedLogin? failure = null)
+    {
+        var error = failure is null ? "" : "<p role=\"alert\">Sign-in failed. Check your email and password and try again.</p>";
+        var email = HtmlEncoder.Default.Encode(failure?.Email ?? "");
+        var remember = failure?.Remember == true ? "checked" : "";
+
+        var html = $"""
             <!doctype html>
             <html lang="en">
             <head>
@@ -23,20 +27,23 @@ internal static class AccountViews
                 <form method="post" action="/login">
                     {TokenField(tokens)}
                     <input type="hidden" name="ReturnUrl" value="{HtmlEncoder.Default.Encode(returnUrl)}">
-                    <p><label>Email <input type="email" name="email" autocomplete="username" value="{HtmlEncoder.Default.Encode(email ?? "")}" required></label></p>
+                    <p><label>Email <input type="email" name="email" autocomplete="username" value="{email}" required></label></p>
                     <p><label>Password <input type="password" name="password" autocomplete="current-password" required></label></p>
-                    <p><label><input type="checkbox" name="remember" value="1" {(remember ? "checked" : "")}> Remember me</label></p>
+                    <p><label><input type="checkbox" name="remember" value="1" {remember}> Remember me</label></p>
                     <button type="submit">Sign in</button>
                 </form>
                 <p><a href="/">Home</a></p>
             </main></body>
             </html>
             """;
+
+        var status = failure is null ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest;
+        return Results.Content(html, "text/html", statusCode: status);
     }
 
-    public static string Profile(AntiforgeryTokenSet tokens, string email)
+    public static IResult Profile(AntiforgeryTokenSet tokens, string email)
     {
-        return $"""
+        var html = $"""
             <!doctype html>
             <html lang="en">
             <head>
@@ -55,6 +62,8 @@ internal static class AccountViews
             </main></body>
             </html>
             """;
+
+        return Results.Content(html, "text/html");
     }
 
     private static string TokenField(AntiforgeryTokenSet tokens)

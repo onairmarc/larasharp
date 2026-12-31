@@ -2,41 +2,42 @@ using Microsoft.AspNetCore.Builder;
 
 namespace LaraSharp.Routing;
 
-internal sealed record ExcludedMiddleware(Type Type);
+internal abstract record MiddlewareOperation;
 
-internal sealed record RouteMiddleware(Type Type);
+internal sealed record RouteMiddleware(Type Type) : MiddlewareOperation;
 
-internal sealed record MiddlewareReplacement(Type Before, Type After);
+internal sealed record ExcludedMiddleware(Type Type) : MiddlewareOperation;
+
+internal sealed record MiddlewareReplacement(Type Before, Type After) : MiddlewareOperation;
 
 internal sealed class MiddlewarePipelineBuilt;
 
 public static class MiddlewareExtensions
 {
     public static RouteHandlerBuilder WithMiddleware<TMiddleware>(this RouteHandlerBuilder route)
-    {
-        route.Add(endpoint => endpoint.Metadata.Add(new RouteMiddleware(typeof(TMiddleware))));
-        route.Finally(BuildPipeline);
-
-        return route;
-    }
+        => route.AddMiddleware(new RouteMiddleware(typeof(TMiddleware)));
 
     public static RouteHandlerBuilder WithoutMiddleware<TMiddleware>(this RouteHandlerBuilder route)
-    {
-        route.Add(endpoint => endpoint.Metadata.Add(new ExcludedMiddleware(typeof(TMiddleware))));
-
-        return route;
-    }
+        => route.WithMetadata(new ExcludedMiddleware(typeof(TMiddleware)));
 
     public static RouteHandlerBuilder ReplaceMiddleware<TBefore, TAfter>(this RouteHandlerBuilder route)
-    {
-        route.Add(endpoint => endpoint.Metadata.Add(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter))));
+        => route.WithMetadata(new MiddlewareReplacement(typeof(TBefore), typeof(TAfter)));
 
-        return route;
+    internal static TBuilder AddMiddleware<TBuilder>(this TBuilder builder, params MiddlewareOperation[] operations)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        if (operations.Length > 0)
+        {
+            builder.WithMetadata(operations);
+        }
+
+        builder.Finally(BuildPipeline);
+        return builder;
     }
 
-    internal static void BuildPipeline(EndpointBuilder endpoint)
+    private static void BuildPipeline(EndpointBuilder endpoint)
     {
-        if (endpoint.Metadata.OfType<MiddlewarePipelineBuilt>().Any())
+        if (endpoint.Metadata.OfType<MiddlewarePipelineBuilt>().Any() || !endpoint.Metadata.OfType<RouteMiddleware>().Any())
         {
             return;
         }

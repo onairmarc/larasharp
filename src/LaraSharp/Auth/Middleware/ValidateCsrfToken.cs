@@ -6,38 +6,38 @@ namespace LaraSharp.Auth.Middleware;
 
 internal sealed class ValidateCsrfToken(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context)
+    public Task InvokeAsync(HttpContext context)
     {
-        if (!await IsValidAsync(context))
+        if (IsReadRequest(context.Request.Method) || context.GetEndpoint() is not { } endpoint)
+        {
+            return next(context);
+        }
+
+        var policy = endpoint.Metadata.GetMetadata<IAntiforgeryMetadata>();
+
+        // ASP.NET Core validates only endpoints that explicitly request it.
+        return policy?.RequiresValidation switch
+        {
+            false => next(context),
+            true => ValidateAsync(context, context.Features.Get<IAntiforgeryValidationFeature>()),
+            null => ValidateAsync(context)
+        };
+    }
+
+    private static bool IsReadRequest(string method)
+        => HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    private async Task ValidateAsync(HttpContext context, IAntiforgeryValidationFeature? validation = null)
+    {
+        var valid = validation?.IsValid
+            ?? await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
+
+        if (!valid)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
 
         await next(context);
-    }
-
-    private static async ValueTask<bool> IsValidAsync(HttpContext context)
-    {
-        var method = context.Request.Method;
-        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
-        {
-            return true;
-        }
-
-        var endpoint = context.GetEndpoint();
-        var metadata = endpoint?.Metadata.GetMetadata<IAntiforgeryMetadata>();
-        if (endpoint is null || metadata?.RequiresValidation == false)
-        {
-            return true;
-        }
-
-        // Native middleware already checked endpoints that explicitly requested validation.
-        if (metadata is not null && context.Features.Get<IAntiforgeryValidationFeature>() is { } validation)
-        {
-            return validation.IsValid;
-        }
-
-        return await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
     }
 }

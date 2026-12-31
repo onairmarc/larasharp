@@ -7,7 +7,7 @@ public sealed class Router(IEndpointRouteBuilder endpoints)
 {
     public RouteGroupBuilder Group(string prefix)
         => endpoints.MapGroup(prefix);
-    public void Group(Action<Router> callback)
+    public RouteGroupBuilder Group(Action<Router> callback)
         => new PendingRouteGroup(endpoints).Group(callback);
     public PendingRouteGroup Prefix(string prefix)
         => new PendingRouteGroup(endpoints).Prefix(prefix);
