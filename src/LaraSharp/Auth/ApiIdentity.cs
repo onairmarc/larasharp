@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth;
 
@@ -22,13 +23,13 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
     internal static PersonalAccessToken? CurrentToken(HttpContext? context)
     {
         // Authenticating a scheme doesn't guarantee that authorization selected its principal.
-        if (context?.Features.Get<ApiIdentity>() is not { } current || context.User.Identity != current.Identity
-            || context.User.Identities.Any(identity => identity.IsAuthenticated && identity != current.Identity))
+        if (context?.Features.Get<ApiIdentity>() is not { } current || context.User.Identity != current.Identity)
         {
             return null;
         }
 
-        return current.Token;
+        var mixed = context.User.Identities.Any(identity => identity.IsAuthenticated && identity != current.Identity);
+        return mixed ? null : current.Token;
     }
 
     internal static bool TokenCan(HttpContext context, string ability)
@@ -38,8 +39,14 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
     }
 
     internal static bool IsFirstPartySession(HttpContext context)
-        => context.User.Identity?.AuthenticationType == IdentityConstants.ApplicationScheme
-            && !context.User.Identities.Any(identity => identity.AuthenticationType == TokenScheme)
-            && (context.RequestServices.GetService(typeof(ApiTokenOptions)) is not ApiTokenOptions options
-                || StatefulApi.IsFirstParty(context.Request, options));
+    {
+        if (context.User.Identity?.AuthenticationType != IdentityConstants.ApplicationScheme ||
+            context.User.Identities.Any(identity => identity.AuthenticationType == TokenScheme))
+        {
+            return false;
+        }
+
+        var options = context.RequestServices.GetService<ApiTokenOptions>();
+        return options is null || StatefulApi.IsFirstParty(context.Request, options);
+    }
 }

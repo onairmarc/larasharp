@@ -1,3 +1,4 @@
+using LaraSharp.Auth.Database;
 using LaraSharp.Auth.Database.Migrations;
 using LaraSharp.Auth.Middleware;
 using Microsoft.AspNetCore.Authentication;
@@ -11,8 +12,46 @@ using Microsoft.Extensions.Hosting;
 
 namespace LaraSharp.Auth.Providers;
 
+internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceProvider
+{
+    internal AuthModels Models { get; private set; } = new(userType);
+
+    internal void RegisterTokens(Foundation.ApplicationBuilder builder, Action<ApiTokenOptions>? configure)
+    {
+        if (Models.ApiTokens)
+        {
+            throw new InvalidOperationException("API tokens have already been registered.");
+        }
+
+        var options = ApiTokenOptions.Create(configure);
+        if (options.RegisterMigrations)
+        {
+            builder.WithMigrations(CreatePersonalAccessTokens.Registration);
+        }
+
+        RegisterTokenServices(builder.NativeBuilder.Services, options);
+        Models = Models with { ApiTokens = true };
+    }
+
+    protected abstract void RegisterTokenServices(IServiceCollection services, ApiTokenOptions options);
+
+    public override void Boot(Application application)
+    {
+        var app = application.NativeApp;
+        if (Models.ApiTokens)
+        {
+            StatefulApi.Configure(app, app.Services.GetRequiredService<ApiTokenOptions>());
+        }
+
+        app.UseAuthentication()
+            .UseAuthorization()
+            .UseAntiforgery()
+            .UseMiddleware<ValidateCsrfToken>();
+    }
+}
+
 internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Func<IServiceProvider, DbContext> database)
-    : Foundation.ServiceProvider where TUser : Authenticatable
+    : AuthServiceProvider(typeof(TUser)) where TUser : Authenticatable
 {
     public override void Register(Foundation.ApplicationBuilder builder)
     {
@@ -26,14 +65,8 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     }
 
-    internal void RegisterTokens(Foundation.ApplicationBuilder builder, ApiTokenOptions tokens)
+    protected override void RegisterTokenServices(IServiceCollection services, ApiTokenOptions tokens)
     {
-        if (tokens.RegisterMigrations)
-        {
-            builder.WithMigrations(CreatePersonalAccessTokens.Registration);
-        }
-
-        var services = builder.NativeBuilder.Services;
         services.AddSingleton(tokens);
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped(provider => new ApiTokens<TUser>(database(provider), tokens,
@@ -41,20 +74,6 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, ApiAuthenticationHandler>(ApiIdentity.ApiScheme, null)
             .AddScheme<AuthenticationSchemeOptions, PersonalAccessTokenHandler<TUser>>(ApiIdentity.TokenScheme, null);
-    }
-
-    public override void Boot(Application application)
-    {
-        if (application.NativeApp.Services.GetService<ApiTokenOptions>() is { } tokens)
-        {
-            StatefulApi.Configure(application.NativeApp, tokens);
-        }
-
-        application.NativeApp
-            .UseAuthentication()
-            .UseAuthorization()
-            .UseAntiforgery()
-            .UseMiddleware<ValidateCsrfToken>();
     }
 
     private void RegisterIdentity(IServiceCollection services)

@@ -20,6 +20,27 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class ApiAuthenticationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WithApiTokens_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
+    {
+        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ => { }).WithAuth();
+        Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens(options =>
+        {
+            if (build)
+            {
+                _ = builder.BuildAsync();
+            }
+            else
+            {
+                builder.WithApiTokens();
+            }
+        }));
+
+        builder.WithApiTokens();
+    }
+
     [Fact]
     public void WithApiTokens_RegistrationOrderAndInvalidConfiguration_RejectsWithoutPartialRegistration()
     {

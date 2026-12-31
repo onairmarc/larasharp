@@ -75,4 +75,15 @@ public sealed class PersonalAccessToken
 
     public bool Can(string ability)
         => Abilities.Contains(AllAbilities) || Abilities.Contains(ability, StringComparer.Ordinal);
+
+    internal static IReadOnlyList<string> ValidateAbilities(IEnumerable<string>? abilities)
+    {
+        var grants = abilities?.ToArray() ?? [AllAbilities];
+        if (grants.Any(string.IsNullOrWhiteSpace))
+        {
+            throw new ArgumentException("Abilities must have nonblank names.", nameof(abilities));
+        }
+
+        return Array.AsReadOnly(grants);
+    }
 }

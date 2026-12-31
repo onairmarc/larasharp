@@ -1,4 +1,4 @@
-using LaraSharp.Auth;
+using LaraSharp.Auth.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -11,21 +11,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace LaraSharp.Database.Internal;
 
 internal sealed class ModelRegistryExtension(
-    IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType, Type? additionalModel, bool apiTokens) : IDbContextOptionsExtension
+    IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType, AuthModels? auth) : IDbContextOptionsExtension
 {
     public IReadOnlyList<Type> Registries { get; } = registries;
-    public Type? AdditionalModel { get; } = additionalModel;
-    public bool ApiTokens { get; } = apiTokens;
-
-    public IEnumerable<Type> Models
-    {
-        get
-        {
-            var selected = AdditionalModel is null || models.Contains(AdditionalModel) ? models : models.Append(AdditionalModel);
-
-            return ApiTokens ? selected.Prepend(typeof(PersonalAccessToken)) : selected;
-        }
-    }
+    public AuthModels? Auth { get; } = auth;
+    public IEnumerable<Type> Models { get; } = auth?.IncludeIn(models) ?? models;
 
     private Type FactoryType { get; } = factoryType;
 
@@ -33,7 +23,7 @@ internal sealed class ModelRegistryExtension(
         => new ExtensionInfo(this);
 
     internal static void Configure(
-        DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type? additionalModel, bool apiTokens = false)
+        DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, AuthModels? auth)
     {
         var replacements = GetCoreOptions(builder.Options)?.ReplacedServices;
         var specific = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)));
@@ -45,7 +35,7 @@ internal sealed class ModelRegistryExtension(
         }
 
         builder.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, additionalModel, apiTokens));
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, auth));
     }
 
     public void ApplyServices(IServiceCollection services)
@@ -111,15 +101,7 @@ internal sealed class ModelRegistryConvention(IDbContextOptions options) : IConv
         var extension = options.FindExtension<ModelRegistryExtension>();
         if (modelBuilder.Metadata.FindEntityType(typeof(HistoryRow)) is null)
         {
-            // EF discovers the key properties after model initialization.
-            if (extension is { ApiTokens: true, AdditionalModel: { } userType })
-            {
-                var user = modelBuilder.Metadata.FindEntityType(userType)!;
-                var token = modelBuilder.Metadata.FindEntityType(typeof(PersonalAccessToken))!;
-                token.Builder.HasRelationship(user, [token.FindProperty(nameof(PersonalAccessToken.UserId))!], fromDataAnnotation: true)
-                    ?.OnDelete(DeleteBehavior.Cascade, fromDataAnnotation: true);
-            }
-
+            extension?.Auth?.ConfigureRelationships(modelBuilder);
             return;
         }
 
@@ -152,7 +134,7 @@ internal sealed class ModelRegistryCacheKeyFactory(RegistryInnerCacheKeyFactory 
         var extension = context.GetService<IDbContextOptions>().FindExtension<ModelRegistryExtension>();
         var identity = string.Join("|", (extension?.Registries ?? []).Select(type => type.AssemblyQualifiedName));
 
-        return (inner.Factory.Create(context, designTime), identity, extension?.AdditionalModel, extension?.ApiTokens);
+        return (inner.Factory.Create(context, designTime), identity, extension?.Auth);
     }
 
     public object Create(DbContext context)

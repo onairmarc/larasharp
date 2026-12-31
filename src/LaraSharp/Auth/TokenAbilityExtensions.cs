@@ -1,7 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
 
 namespace LaraSharp.Auth;
 
@@ -23,18 +20,14 @@ public static class TokenAbilityExtensions
             throw new ArgumentException("Specify at least one ability and use a nonblank name for each ability.", nameof(abilities));
         }
 
-        return builder.RequireAuthorization(new AbilityAuthorization(required, requireAll));
-    }
-
-    private sealed class AbilityAuthorization(string[] required, bool requireAll) : AuthorizeAttribute, IAuthorizationRequirementData
-    {
-        public IEnumerable<IAuthorizationRequirement> GetRequirements()
+        return builder.RequireAuthorization(new ApiAuthorization(context =>
         {
-            yield return new AssertionRequirement(context =>
-                context.Resource is HttpContext request && ReferenceEquals(context.User, request.User) &&
-                (requireAll
-                    ? required.All(ability => ApiIdentity.TokenCan(request, ability))
-                    : required.Any(ability => ApiIdentity.TokenCan(request, ability))));
-        }
+            if (ApiIdentity.CurrentToken(context) is not { } token)
+            {
+                return ApiIdentity.IsFirstPartySession(context);
+            }
+
+            return requireAll ? required.All(token.Can) : required.Any(token.Can);
+        }));
     }
 }

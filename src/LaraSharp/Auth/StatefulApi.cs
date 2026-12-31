@@ -25,20 +25,26 @@ public static class StatefulApi
             return !headers.TryGetValue(FetchSiteHeader, out var site) || site.ToString() is "same-origin" or "none";
         }
 
-        if (source.Count != 1 || !Uri.TryCreate(source[0], UriKind.Absolute, out var uri) ||
-            uri.Scheme is not ("https" or "http") || !uri.IsWellFormedOriginalString() || uri.UserInfo.Length != 0 ||
-            uri.Fragment.Length != 0 || hasOrigin && uri.PathAndQuery != "/")
+        if (source.Count != 1 || !Uri.TryCreate(source[0], UriKind.Absolute, out var uri))
         {
             return false;
         }
 
-        var host = request.Host;
-        var sameOrigin = uri.Scheme.Equals(request.Scheme, StringComparison.OrdinalIgnoreCase) &&
-                         uri.Host.Equals(host.Host, StringComparison.OrdinalIgnoreCase) &&
-                         (host.Port is int port ? uri.Port == port : uri.IsDefaultPort);
+        if (uri.Scheme is not ("https" or "http") || !uri.IsWellFormedOriginalString()
+            || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || (hasOrigin && uri.PathAndQuery != "/"))
+        {
+            return false;
+        }
 
-        return sameOrigin || options.StatefulDomains.Contains(uri.Authority, StringComparer.OrdinalIgnoreCase) ||
-               uri.IsDefaultPort && options.StatefulDomains.Contains($"{uri.Host}:{uri.Port}", StringComparer.OrdinalIgnoreCase);
+        return IsSameOrigin(request, uri) || options.MatchesStatefulDomain(uri);
+    }
+
+    private static bool IsSameOrigin(HttpRequest request, Uri source)
+    {
+        var host = request.Host;
+        return source.Scheme.Equals(request.Scheme, StringComparison.OrdinalIgnoreCase)
+            && source.Host.Equals(host.Host, StringComparison.OrdinalIgnoreCase)
+            && (host.Port is int port ? source.Port == port : source.IsDefaultPort);
     }
 
     internal static void Configure(WebApplication app, ApiTokenOptions options)

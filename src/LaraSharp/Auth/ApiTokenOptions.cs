@@ -23,14 +23,9 @@ public sealed record ApiTokenOptions
         }
 
         ArgumentNullException.ThrowIfNull(options.StatefulDomains);
-        foreach (var domain in options.StatefulDomains)
+        if (!options.StatefulDomains.All(IsValidStatefulDomain))
         {
-            if (string.IsNullOrWhiteSpace(domain) || !Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri)
-                || !(uri.Authority.Equals(domain, StringComparison.OrdinalIgnoreCase)
-                    || $"{uri.Host}:{uri.Port}".Equals(domain, StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new ArgumentException("Stateful domains must be host names with an optional port.", nameof(configure));
-            }
+            throw new ArgumentException("Stateful domains must be host names with an optional port.", nameof(configure));
         }
 
         if (options.CsrfCookieDomain is { } cookieDomain && Uri.CheckHostName(cookieDomain.TrimStart('.')) != UriHostNameType.Dns)
@@ -40,4 +35,14 @@ public sealed record ApiTokenOptions
 
         return options with { StatefulDomains = [.. options.StatefulDomains] };
     }
+
+    private static bool IsValidStatefulDomain(string domain)
+        => !string.IsNullOrWhiteSpace(domain)
+            && Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri)
+            && (uri.Authority.Equals(domain, StringComparison.OrdinalIgnoreCase)
+                || $"{uri.Host}:{uri.Port}".Equals(domain, StringComparison.OrdinalIgnoreCase));
+
+    internal bool MatchesStatefulDomain(Uri source)
+        => StatefulDomains.Contains(source.Authority, StringComparer.OrdinalIgnoreCase)
+            || (source.IsDefaultPort && StatefulDomains.Contains($"{source.Host}:{source.Port}", StringComparer.OrdinalIgnoreCase));
 }

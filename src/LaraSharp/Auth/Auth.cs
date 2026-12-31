@@ -19,7 +19,10 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => _signIn.UserManager;
 
     public bool Check()
-        => CurrentAccessToken() is not null || _signIn.IsSignedIn(_signIn.Context.User);
+        => CurrentScheme() is not null;
+
+    public bool Guest()
+        => !Check();
 
     public PersonalAccessToken? CurrentAccessToken()
         => ApiIdentity.CurrentToken(_signIn.Context);
@@ -29,9 +32,6 @@ public sealed class Auth<TUser> where TUser : Authenticatable
 
     public bool TokenCant(string ability)
         => !TokenCan(ability);
-
-    public bool Guest()
-        => !Check();
 
     public long? Id()
     {
@@ -96,22 +96,30 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         _signIn.Context.User = new ClaimsPrincipal(new ClaimsIdentity());
     }
 
+    private string? CurrentScheme()
+    {
+        if (CurrentAccessToken() is not null)
+        {
+            return ApiIdentity.TokenScheme;
+        }
+
+        return _signIn.IsSignedIn(_signIn.Context.User) ? _signIn.AuthenticationScheme : null;
+    }
+
     private ClaimsPrincipal? ApplicationPrincipal()
     {
-        if (Guest())
+        if (CurrentScheme() is not { } scheme)
         {
             return null;
         }
 
         var principal = _signIn.Context.User;
-
         if (!principal.Identities.Skip(1).Any())
         {
             return principal;
         }
 
         // Another scheme can supply a user ID before the application identity.
-        var scheme = CurrentAccessToken() is null ? _signIn.AuthenticationScheme : ApiIdentity.TokenScheme;
         var identities = principal.Identities.Where(identity => identity.AuthenticationType == scheme);
 
         return new ClaimsPrincipal(identities);

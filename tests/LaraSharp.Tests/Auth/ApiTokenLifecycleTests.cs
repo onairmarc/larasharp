@@ -10,6 +10,19 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class ApiTokenLifecycleTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("42")]
+    [InlineData("42|")]
+    [InlineData("|secret")]
+    [InlineData("0|secret")]
+    [InlineData("042|secret")]
+    [InlineData("+42|secret")]
+    [InlineData("42\0|secret")]
+    [InlineData("9223372036854775808|secret")]
+    public void Parse_MalformedCredential_RejectsBeforeDatabaseLookup(string value)
+        => Assert.Null(TokenCredential.Parse(value));
+
     [Fact]
     public async Task CreateTokenAsync_NamedAbilities_StoresOnlyTheSecretHashAndRoundTripsGrants()
     {
