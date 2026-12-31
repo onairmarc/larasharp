@@ -30,8 +30,8 @@ public static class AuthorizationExtensions
                     return Results.NotFound();
                 }
 
-                var access = invocation.HttpContext.RequestServices.GetRequiredService<RequestAccess>();
-                await access.Gate().AuthorizeAsync(ability, resource);
+                var gate = invocation.HttpContext.RequestServices.GetRequiredService<IGate>();
+                await gate.AuthorizeAsync(ability, resource);
                 return await next(invocation);
             };
         });
@@ -41,7 +41,7 @@ public static class AuthorizationExtensions
     {
         ArgumentNullException.ThrowIfNull(ability);
 
-        return builder.RequireAuthorization(EndpointAuthorization.ForUser(access => access.Gate().AllowsAsync(ability)));
+        return builder.RequireAuthorization(EndpointAuthorization.ForUser<IGate>(gate => gate.AllowsAsync(ability)));
     }
 
     public static TBuilder RequireRole<TBuilder>(this TBuilder builder, RoleName role) where TBuilder : IEndpointConventionBuilder
@@ -73,6 +73,6 @@ public static class AuthorizationExtensions
         }
 
         var required = names.ToArray();
-        return builder.RequireAuthorization(EndpointAuthorization.ForUser(access => check(access.Grants(), required)));
+        return builder.RequireAuthorization(EndpointAuthorization.ForUser<IAccess>(access => check(access, required)));
     }
 }

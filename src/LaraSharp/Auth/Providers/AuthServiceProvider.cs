@@ -117,10 +117,6 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         }
 
         Authorization.Register(services);
-        services.AddScoped(provider => new RequestAccess(
-            provider.GetRequiredService<Auth<TUser>>().Check,
-            provider.GetRequiredService<IGate<TUser>>,
-            provider.GetRequiredService<IRBAC<TUser>>));
     }
 
     protected override void RegisterRBACServices(IServiceCollection services, RBACOptions options)
@@ -136,6 +132,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
             provider.GetRequiredService<IRBACStore<TUser>>(),
             provider.GetRequiredService<Auth<TUser>>().Id,
             provider.GetService<ITenantProvider>()));
+        services.TryAddScoped<IAccess>(provider => provider.GetRequiredService<IRBAC<TUser>>());
     }
 
     protected override void RegisterTokenServices(IServiceCollection services, ApiTokenSettings tokens)
@@ -156,7 +153,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         services.AddScoped(provider => new Auth<TUser>(
             provider.GetRequiredService<SignInManager<TUser>>(),
             provider.GetRequiredService<LoginThrottle>()));
-        services.AddScoped(provider => new GuestRedirect(options.AuthenticatedPath, provider.GetRequiredService<Auth<TUser>>().Guest));
+        services.AddScoped(provider => new RequestIdentity(provider.GetRequiredService<Auth<TUser>>().Check, options.AuthenticatedPath));
         services.TryAddScoped<IUserStore<TUser>>(provider => new UserStore<TUser>(database(provider)));
 
         services.AddIdentityCore<TUser>(identity => identity.User.RequireUniqueEmail = true)

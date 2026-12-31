@@ -12,11 +12,20 @@ public interface IGate
 {
     Task<AuthorizationResponse> InspectAsync(AbilityName ability, object? resource = null);
 
+    Task<AuthorizationResponse> InspectAsync<TModel>(AbilityName ability)
+        => InspectAsync(ability, typeof(TModel));
+
     async Task<bool> AllowsAsync(AbilityName ability, object? resource = null)
         => (await InspectAsync(ability, resource)).Allowed;
 
+    Task<bool> AllowsAsync<TModel>(AbilityName ability)
+        => AllowsAsync(ability, typeof(TModel));
+
     async Task<bool> DeniesAsync(AbilityName ability, object? resource = null)
         => (await InspectAsync(ability, resource)).Denied;
+
+    Task<bool> DeniesAsync<TModel>(AbilityName ability)
+        => DeniesAsync(ability, typeof(TModel));
 
     async Task<AuthorizationResponse> AuthorizeAsync(AbilityName ability, object? resource = null)
     {

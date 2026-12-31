@@ -36,6 +36,7 @@ public sealed class AuthorizationIntegrationTests
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var gate = scope.ServiceProvider.GetRequiredService<IGate<Member>>();
 
+        Assert.Same(gate, scope.ServiceProvider.GetRequiredService<IGate>());
         Assert.True(await gate.ForUser(new Member { CanExport = true }).AllowsAsync("export"));
         Assert.False(await gate.ForUser(new Member()).AllowsAsync("export"));
     }
@@ -80,6 +81,7 @@ public sealed class AuthorizationIntegrationTests
             .WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
+        Assert.Same(services.GetRequiredService<IRBAC<User>>(), services.GetRequiredService<IAccess>());
         Assert.IsType<ExternalStore>(services.GetRequiredService<IRBACStore<User>>());
         Assert.Null(services.GetRequiredService<BrowserAuthHost.Accounts>().Model.FindEntityType(typeof(Role)));
         Assert.Single(services.GetRequiredService<MigrationRegistry>());
@@ -236,7 +238,7 @@ public sealed class AuthorizationIntegrationTests
                 .RequireApiAuth()
                 .RequireAbilities("read")
                 .RequirePermission("reports.read");
-            routes.Get("/widgets/{quantity:int}", async (int quantity, IGate<User> gate) =>
+            routes.Get("/widgets/{quantity:int}", async (int quantity, IGate gate) =>
             {
                 await gate.AuthorizeAsync(Ability.View, new Widget { Quantity = quantity });
                 return "widget";

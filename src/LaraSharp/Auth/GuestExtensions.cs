@@ -4,8 +4,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth;
 
-internal sealed record GuestRedirect(string Path, Func<bool> IsGuest);
-
 public static class GuestExtensions
 {
     public static TBuilder Guest<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
@@ -16,11 +14,11 @@ public static class GuestExtensions
             var next = endpoint.RequestDelegate!;
             endpoint.RequestDelegate = context =>
             {
-                var redirect = context.RequestServices.GetRequiredService<GuestRedirect>();
+                var identity = context.RequestServices.GetRequiredService<RequestIdentity>();
 
-                return redirect.IsGuest()
-                    ? next(context)
-                    : Results.LocalRedirect(redirect.Path).ExecuteAsync(context);
+                return identity.SignedIn()
+                    ? Results.LocalRedirect(identity.AuthenticatedPath).ExecuteAsync(context)
+                    : next(context);
             };
         });
 

@@ -17,11 +17,18 @@ internal sealed class PolicyActions
         foreach (var method in policy.GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
             var parameters = method.GetParameters();
+            var acceptsUser = !method.ContainsGenericParameters && parameters is [var account, ..] && account.ParameterType == user;
+
             if (method.Name == "BeforeAsync")
             {
-                if (_before is not null || method.ContainsGenericParameters || parameters.Length is < 1 or > 3
-                    || parameters[0].ParameterType != user || (parameters.Length >= 2 && parameters[1].ParameterType != typeof(string))
-                    || (parameters.Length == 3 && parameters[2].ParameterType != model))
+                var validParameters = parameters switch
+                {
+                    [_] => true,
+                    [_, var ability] => ability.ParameterType == typeof(string),
+                    [_, var ability, var resource] => ability.ParameterType == typeof(string) && resource.ParameterType == model,
+                    _ => false
+                };
+                if (_before is not null || !acceptsUser || !validParameters)
                 {
                     throw new InvalidOperationException($"Expected one {policy}.BeforeAsync accepting the user, optional ability name, and optional model.");
                 }
@@ -31,15 +38,23 @@ internal sealed class PolicyActions
                 continue;
             }
 
-            if (method.IsSpecialName || method.ContainsGenericParameters || method.DeclaringType == typeof(object)
-                || parameters.Length is not (1 or 2) || parameters[0].ParameterType != user
-                || (parameters.Length == 2 && parameters[1].ParameterType != model))
+            if (method.IsSpecialName || !acceptsUser || method.DeclaringType == typeof(object))
+            {
+                continue;
+            }
+
+            var actions = parameters switch
+            {
+                [_] => _classActions,
+                [_, var resource] when resource.ParameterType == model => _instanceActions,
+                _ => null
+            };
+            if (actions is null)
             {
                 continue;
             }
 
             var name = method.Name.EndsWith("Async", StringComparison.Ordinal) ? method.Name[..^5] : method.Name;
-            var actions = parameters.Length == 1 ? _classActions : _instanceActions;
             if (!actions.TryAdd(name, new AuthorizationMethod(method)))
             {
                 throw new InvalidOperationException($"Ambiguous policy action {policy}.{name}.");

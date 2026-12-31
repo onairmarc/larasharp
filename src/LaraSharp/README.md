@@ -186,7 +186,7 @@ indicates a different origin. Configure each development origin, including its p
 ### Authorization
 
 Authorization decides what a user may do. Use `WithAuthorization()` to define named gates or select policies explicitly. Add `WithRBAC()` for stored grants.
-`WithAuthentication()` already registers the scoped `IGate<User>` from `LaraSharp.Auth.Access` and enables policy discovery.
+`WithAuthentication()` registers `IGate` from `LaraSharp.Auth.Access` and enables policy discovery.
 Import `LaraSharp.Auth` for endpoint extensions.
 
 ```csharp
@@ -206,7 +206,10 @@ Class gates and policies opt into guest access with a nullable user parameter on
 
 #### Roles and permissions
 
-Inject `IRBAC<User>` from `LaraSharp.Auth.RBAC`. A role groups permissions. A user can receive the same permission directly and through multiple roles.
+Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current user's global roles and permissions. Use `IRBAC<User>` to select a team, user, or role
+and manage assignments. Both interfaces resolve to the same scoped service by default.
+
+A role groups permissions. A user can receive the same permission directly and through multiple roles.
 Removing one grant leaves the others in effect. Names are case-sensitive. Use strings or enums. `[RBACName("widgets.view")]` on an enum member keeps the
 stored name stable through renames. Without the attribute, the member name is the stored value. Enum aliases and undefined values are invalid.
 
@@ -241,12 +244,20 @@ on their next lookup. Cookies and tokens don't carry a copy of these grants.
 
 #### Gates and resource policies
 
-`gate.AllowsAsync("verified")` and `gate.DeniesAsync("verified")` return booleans. Use `gate.ForUser(user)` to check another account without changing the
-request identity. `InspectAsync` returns an `AuthorizationResponse` with a decision, message, and HTTP status. `AuthorizeAsync` throws on denial. Before a
-response starts, LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`. It keeps the message out of the HTTP body.
+Inject `IGate` to check the current user. Inject `IGate<User>` when you need `gate.ForUser(user)` to check another account without changing the request identity.
 
-Define public actions on `Policy<User, Widget>` with the user first. Use a nullable user parameter to admit guests. For a class action, take just the user
-and call `gate.AuthorizeAsync<Widget>(Ability.Create)`. For a resource action, take the user and the model and call
+```csharp
+bool verified = await gate.AllowsAsync("verified");
+bool canCreate = await gate.AllowsAsync<Widget>(Ability.Create);
+bool canView = await gate.AllowsAsync(Ability.View, widget);
+```
+
+`DeniesAsync` returns the opposite decision. `InspectAsync` returns an `AuthorizationResponse` with a decision, message, and HTTP status.
+`AuthorizeAsync` throws on denial. Before a response starts, LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`.
+It keeps the message out of the HTTP body.
+
+Define public actions on `Policy<User, Widget>` with the user first. Use a nullable user parameter to admit guests. The `canCreate` check above requires
+a `Create(User user)` action. For a resource action, take the user and the model and call
 `gate.AuthorizeAsync(Ability.View, widget)`. See [WidgetPolicy](../LaraSharp.ExampleApp/Policies/WidgetPolicy.cs). Use `Ability` for standard actions and strings
 or enums for custom actions. Return `bool` or `AuthorizationResponse` directly or asynchronously.
 

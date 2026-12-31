@@ -59,6 +59,7 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
         services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
         services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
             () => provider.GetRequiredService<Auth<TUser>>().UserAsync()));
+        services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
     }
 }
 

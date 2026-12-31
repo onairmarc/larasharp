@@ -1,5 +1,3 @@
-using LaraSharp.Auth.Access;
-using LaraSharp.Auth.RBAC;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Http;
@@ -12,9 +10,9 @@ internal sealed class EndpointAuthorization(Func<HttpContext, Task<bool>> allows
 {
     internal EndpointAuthorization(Func<HttpContext, bool> allows) : this(context => Task.FromResult(allows(context))) { }
 
-    internal static EndpointAuthorization ForUser(Func<RequestAccess, Task<bool>> check)
-        => new(context => context.RequestServices.GetService<RequestAccess>() is { } access && access.SignedIn()
-            ? check(access)
+    internal static EndpointAuthorization ForUser<TService>(Func<TService, Task<bool>> check) where TService : class
+        => new(context => context.RequestServices.GetService<RequestIdentity>()?.SignedIn() == true
+            ? check(context.RequestServices.GetRequiredService<TService>())
             : Task.FromResult(false));
 
     public IEnumerable<IAuthorizationRequirement> GetRequirements()
@@ -26,4 +24,4 @@ internal sealed class EndpointAuthorization(Func<HttpContext, Task<bool>> allows
     }
 }
 
-internal sealed record RequestAccess(Func<bool> SignedIn, Func<IGate> Gate, Func<IAccess> Grants);
+internal sealed record RequestIdentity(Func<bool> SignedIn, string AuthenticatedPath);

@@ -27,8 +27,8 @@ public sealed class GateTests
         first.ServiceProvider.GetRequiredService<Editor>().UserId = alice.Id;
         var editor = gate.ForUser(alice);
 
-        Assert.True(await editor.AllowsAsync(Ability.Create, typeof(Document)));
-        Assert.True(await editor.ForUser(new User { Id = 2 }).DeniesAsync(Ability.Create, typeof(Document)));
+        Assert.True(await editor.AllowsAsync<Document>(Ability.Create));
+        Assert.True(await editor.ForUser(new User { Id = 2 }).DeniesAsync<Document>(Ability.Create));
         Assert.True(await editor.AllowsAsync(CustomAbility.Publish, new Document(1)));
         Assert.True(await editor.DeniesAsync("publish", new Document(2)));
         Assert.True(await second.ServiceProvider.GetRequiredService<IGate<User>>().ForUser(alice).DeniesAsync("create", typeof(Document)));
@@ -48,7 +48,9 @@ public sealed class GateTests
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
-        var response = await gate.InspectAsync(name, classAction ? typeof(Document) : new Document(0));
+        var response = classAction
+            ? await gate.InspectAsync<Document>(name)
+            : await gate.InspectAsync(name, new Document(0));
 
         Assert.True(response.Denied);
         Assert.Equal(StatusCodes.Status403Forbidden, response.StatusCode);
@@ -201,6 +203,7 @@ public sealed class GateTests
         var owner = guest.ForUser(new User { Id = 7 });
         var document = new Document(7);
 
+        Assert.Same(guest, provider.GetRequiredService<IGate>());
         Assert.True(await owner.AllowsAsync(Ability.View, document));
         Assert.True(await guest.DeniesAsync(Ability.View, document));
         var denied = await Assert.ThrowsAsync<AuthorizationException>(() => guest.AuthorizeAsync(Ability.View, document));
