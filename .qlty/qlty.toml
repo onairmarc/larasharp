@@ -29,7 +29,12 @@ default = true
 
 [[plugin]]
 name = "actionlint"
-version = "1.7.12"
+version = "1.17.1"
+
+# This fork validates concurrency.queue, including conflicts with cancel-in-progress.
+[plugins.releases.actionlint]
+github = "kjanat/actionlint"
+download_type = "targz"
 
 [[plugin]]
 name = "editorconfig-checker"

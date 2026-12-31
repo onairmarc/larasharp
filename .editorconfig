@@ -16,10 +16,14 @@ indent_size = 4
 [.config/dotnet-tools.json]
 indent_size = 2
 
+[.editorconfig]
+max_line_length = 195
+
 [*.sln]
 charset = utf-8-bom
 indent_style = tab
 insert_final_newline = true
+max_line_length = 195
 
 [*.cs]
 indent_size = 4
