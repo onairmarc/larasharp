@@ -34,6 +34,7 @@ public sealed class TokenRoutes : IRouteDefinition
 
     private sealed record TokenResponse(string Token)
     {
-        public override string ToString() => nameof(TokenResponse);
+        public override string ToString()
+            => nameof(TokenResponse);
     }
 }

@@ -43,6 +43,7 @@ public sealed class TokenAbilityTests
                 options.Events.OnRedirectToAccessDenied = context =>
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
+
                     return Task.CompletedTask;
                 });
             builder.WithApiTokens().WithRoutes<MixedRoutes>();
@@ -65,6 +66,7 @@ public sealed class TokenAbilityTests
         public Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
         {
             var clone = new ClaimsPrincipal(principal.Identities.Select(identity => identity.Clone()));
+
             if (mixed)
             {
                 clone.AddIdentity(OtherUser());

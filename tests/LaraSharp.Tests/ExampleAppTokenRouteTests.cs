@@ -16,6 +16,7 @@ public sealed class ExampleAppTokenRouteTests
     public async Task Issue_MissingSessionOrCsrf_RejectsWithoutCreatingToken(bool signedIn, bool includeCsrf, HttpStatusCode expected)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<TokenRoutes>());
+
         if (signedIn)
         {
             using var login = await host.LoginAsync();

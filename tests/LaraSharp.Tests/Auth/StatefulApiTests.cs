@@ -200,6 +200,7 @@ public sealed class StatefulApiTests
                 options.Expiration = null;
                 Array.Fill(options.StatefulDomains, "attacker.test");
                 options.CsrfCookieDomain = null;
+
                 return Results.NoContent();
             });
         }
