@@ -8,6 +8,7 @@ internal sealed record AuthModels(Type UserType, bool ApiTokens = false)
     internal IEnumerable<Type> IncludeIn(IReadOnlyList<Type> models)
     {
         var selected = models.Contains(UserType) ? models : models.Append(UserType);
+
         return ApiTokens ? selected.Prepend(typeof(PersonalAccessToken)) : selected;
     }
 

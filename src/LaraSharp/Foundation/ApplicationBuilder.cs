@@ -116,15 +116,18 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private ApplicationBuilder ConfigureAuthentication(Action register)
     {
         ThrowIfUnavailable();
+
         if (_configuringAuth)
         {
             throw new InvalidOperationException("Authentication registration is already in progress.");
         }
 
         _configuringAuth = true;
+
         try
         {
             register();
+
             return this;
         }
         finally

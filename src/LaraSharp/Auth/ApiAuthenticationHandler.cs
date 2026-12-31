@@ -8,15 +8,18 @@ using Microsoft.Extensions.Options;
 
 namespace LaraSharp.Auth;
 
-internal sealed class ApiAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options,
-    ILoggerFactory logger, UrlEncoder encoder, ApiTokenOptions tokens)
+internal sealed class ApiAuthenticationHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    ApiTokenOptions tokens)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         // A token-only endpoint can inherit the combined scheme from its group.
         if (Context.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
-            .Any(data => data.AuthenticationSchemes == ApiIdentity.TokenScheme) == true)
+                .Any(data => data.AuthenticationSchemes == ApiIdentity.TokenScheme) == true)
         {
             return AuthenticateResult.NoResult();
         }
@@ -24,6 +27,7 @@ internal sealed class ApiAuthenticationHandler(IOptionsMonitor<AuthenticationSch
         if (StatefulApi.IsFirstParty(Request, tokens))
         {
             var session = await Context.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+
             if (session.Succeeded)
             {
                 return session;

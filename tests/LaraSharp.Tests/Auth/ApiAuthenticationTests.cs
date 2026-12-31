@@ -25,7 +25,9 @@ public sealed class ApiAuthenticationTests
     [InlineData(true)]
     public void WithApiTokens_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
     {
-        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ => { }).WithAuth();
+        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
+        {
+        }).WithAuth();
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens(options =>
         {
             if (build)
@@ -44,7 +46,9 @@ public sealed class ApiAuthenticationTests
     [Fact]
     public void WithApiTokens_RegistrationOrderAndInvalidConfiguration_RejectsWithoutPartialRegistration()
     {
-        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ => { });
+        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
+        {
+        });
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens());
         builder.WithAuth();
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.WithApiTokens(options => options.Expiration = TimeSpan.Zero));
@@ -141,6 +145,7 @@ public sealed class ApiAuthenticationTests
     {
         using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+
         return await host.SendAsync(request);
     }
 

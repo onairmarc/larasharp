@@ -24,6 +24,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
         }
 
         var options = ApiTokenOptions.Create(configure);
+
         if (options.RegisterMigrations)
         {
             builder.WithMigrations(CreatePersonalAccessTokens.Registration);
@@ -38,6 +39,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
     public override void Boot(Application application)
     {
         var app = application.NativeApp;
+
         if (Models.ApiTokens)
         {
             StatefulApi.Configure(app, app.Services.GetRequiredService<ApiTokenOptions>());

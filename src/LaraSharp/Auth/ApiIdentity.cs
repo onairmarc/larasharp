@@ -17,6 +17,7 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
         var identity = new ClaimsIdentity(principal.Claims, TokenScheme,
             signIn.Options.ClaimsIdentity.UserNameClaimType, signIn.Options.ClaimsIdentity.RoleClaimType);
         context.Features.Set(new ApiIdentity(identity, token));
+
         return new ClaimsPrincipal(identity);
     }
 
@@ -29,12 +30,14 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
         }
 
         var mixed = context.User.Identities.Any(identity => identity.IsAuthenticated && identity != current.Identity);
+
         return mixed ? null : current.Token;
     }
 
     internal static bool TokenCan(HttpContext context, string ability)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ability);
+
         return CurrentToken(context)?.Can(ability) ?? IsFirstPartySession(context);
     }
 
@@ -47,6 +50,7 @@ internal sealed record ApiIdentity(ClaimsIdentity Identity, PersonalAccessToken 
         }
 
         var options = context.RequestServices.GetService<ApiTokenOptions>();
+
         return options is null || StatefulApi.IsFirstParty(context.Request, options);
     }
 }

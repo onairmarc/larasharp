@@ -104,8 +104,8 @@ routes.Prefix("/api").Group(api =>
 }).RequireApiAuth();
 ```
 
-Without API tokens, `RequireApiAuth()` combines `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention separately
-when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
+Without API tokens, `RequireApiAuth()` combines `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention
+separately when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
 
 Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app maps in `AccountRoutes`. Send the `token` field from the JSON response in the
 `RequestVerificationToken` header. See the [example request](../LaraSharp.ExampleApp/README.md#call-the-api-from-the-browser).
@@ -127,8 +127,8 @@ var builder = LaraSharp.Application.Configure(args)
     });
 ```
 
-Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on
-a session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs).
+Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
+session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs).
 
 ```csharp
 var issued = await tokens.CreateTokenAsync(user, "Reports", abilities: ["reports:read"],
@@ -148,8 +148,8 @@ api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:rea
 - `RequireApiAuth()` checks a trusted first-party session first, then a bearer token. `RequireApiToken()` accepts only bearer credentials, even inside a
   `RequireApiAuth()` group. Ordinary `RequireAuthorization()` routes keep the application's default scheme. Missing credentials return 401 and missing abilities
   return 403. Only a selected bearer identity skips default CSRF checks. Explicit antiforgery requirements still apply.
-- `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant`
-  check the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
+- `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
+  the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
 - `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict
   deletion to that owner. `RevokeCurrentTokenAsync()` revokes the requesting token. Browser logout and security stamp changes leave tokens valid.
 - Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs.
@@ -337,10 +337,10 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections, the `WithAuth` user type, API token registration, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
-in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider`
-because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets
-and snapshots remain separate from the runner.
+caching distinguishes registry selections, the `WithAuth` user type, API token registration, and design-time models. Configure custom `IModelCacheKeyFactory`
+replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support
+`UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design
+time. Native EF migration sets and snapshots remain separate from the runner.
 
 ### Service providers
 

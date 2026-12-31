@@ -31,7 +31,7 @@ public static class StatefulApi
         }
 
         if (uri.Scheme is not ("https" or "http") || !uri.IsWellFormedOriginalString()
-            || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || (hasOrigin && uri.PathAndQuery != "/"))
+                                                  || uri.UserInfo.Length != 0 || uri.Fragment.Length != 0 || (hasOrigin && uri.PathAndQuery != "/"))
         {
             return false;
         }
@@ -42,9 +42,10 @@ public static class StatefulApi
     private static bool IsSameOrigin(HttpRequest request, Uri source)
     {
         var host = request.Host;
+
         return source.Scheme.Equals(request.Scheme, StringComparison.OrdinalIgnoreCase)
-            && source.Host.Equals(host.Host, StringComparison.OrdinalIgnoreCase)
-            && (host.Port is int port ? source.Port == port : source.IsDefaultPort);
+               && source.Host.Equals(host.Host, StringComparison.OrdinalIgnoreCase)
+               && (host.Port is int port ? source.Port == port : source.IsDefaultPort);
     }
 
     internal static void Configure(WebApplication app, ApiTokenOptions options)

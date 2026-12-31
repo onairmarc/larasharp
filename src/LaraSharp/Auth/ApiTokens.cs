@@ -20,7 +20,8 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         _accessor = accessor;
     }
 
-    private DbSet<PersonalAccessToken> Tokens => _database.Set<PersonalAccessToken>();
+    private DbSet<PersonalAccessToken> Tokens
+        => _database.Set<PersonalAccessToken>();
 
     /// <summary>Omit abilities to grant all abilities. Pass an empty collection to grant none.</summary>
     public async Task<NewAccessToken> CreateTokenAsync(TUser user, string name, IEnumerable<string>? abilities = null,
@@ -71,6 +72,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     public Task<bool> RevokeTokenAsync(TUser user, long id, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
+
         return RevokeAsync(user.Id, id, cancellationToken);
     }
 
@@ -100,6 +102,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         var match = Tokens.Where(token => token.Id == id);
         var token = await match.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
+
         if (token is null || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
         {
             return null;
@@ -130,6 +133,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     private async Task SaveTokenAsync(PersonalAccessToken token, CancellationToken cancellationToken)
     {
         var entry = Tokens.Add(token);
+
         try
         {
             await _database.SaveChangesAsync(cancellationToken);

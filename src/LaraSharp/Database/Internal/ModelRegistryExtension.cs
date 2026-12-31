@@ -11,7 +11,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace LaraSharp.Database.Internal;
 
 internal sealed class ModelRegistryExtension(
-    IReadOnlyList<Type> registries, IReadOnlyList<Type> models, Type factoryType, AuthModels? auth) : IDbContextOptionsExtension
+    IReadOnlyList<Type> registries,
+    IReadOnlyList<Type> models,
+    Type factoryType,
+    AuthModels? auth) : IDbContextOptionsExtension
 {
     public IReadOnlyList<Type> Registries { get; } = registries;
     public AuthModels? Auth { get; } = auth;
@@ -99,9 +102,11 @@ internal sealed class ModelRegistryConvention(IDbContextOptions options) : IConv
     public void ProcessModelFinalizing(IConventionModelBuilder modelBuilder, IConventionContext<IConventionModelBuilder> context)
     {
         var extension = options.FindExtension<ModelRegistryExtension>();
+
         if (modelBuilder.Metadata.FindEntityType(typeof(HistoryRow)) is null)
         {
             extension?.Auth?.ConfigureRelationships(modelBuilder);
+
             return;
         }
 

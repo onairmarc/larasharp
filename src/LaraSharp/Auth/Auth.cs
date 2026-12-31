@@ -114,6 +114,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         }
 
         var principal = _signIn.Context.User;
+
         if (!principal.Identities.Skip(1).Any())
         {
             return principal;

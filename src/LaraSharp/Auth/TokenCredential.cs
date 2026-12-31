@@ -19,12 +19,14 @@ internal sealed class TokenCredential(string secret)
     internal static (long Id, TokenCredential Credential)? Parse(string value)
     {
         var separator = value.IndexOf(Separator);
+
         if (separator <= 0 || separator == value.Length - 1 || value[0] == '0')
         {
             return null;
         }
 
         var digits = value.AsSpan(0, separator);
+
         if (digits.ContainsAnyExceptInRange('0', '9') || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
         {
             return null;

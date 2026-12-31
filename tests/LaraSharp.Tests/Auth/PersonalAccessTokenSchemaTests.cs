@@ -110,7 +110,7 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
 
             Assert.Equal(1, await runner.RollbackAsync(cancellation));
             Assert.Equal(0, await db.Database.SqlQueryRaw<int>(
-                "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'personal_access_tokens'")
+                    "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'personal_access_tokens'")
                 .SingleAsync(cancellation));
             Assert.True(await db.Set<User>().AnyAsync(user => user.Id == owner.Id, cancellation));
         });

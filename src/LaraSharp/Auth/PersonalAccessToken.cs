@@ -16,7 +16,9 @@ public sealed class PersonalAccessToken
     internal const int HashLength = 64;
     internal const string AllAbilities = "*";
 
-    internal PersonalAccessToken() { }
+    internal PersonalAccessToken()
+    {
+    }
 
     [Key]
     [Column("id")]
@@ -79,6 +81,7 @@ public sealed class PersonalAccessToken
     internal static IReadOnlyList<string> ValidateAbilities(IEnumerable<string>? abilities)
     {
         var grants = abilities?.ToArray() ?? [AllAbilities];
+
         if (grants.Any(string.IsNullOrWhiteSpace))
         {
             throw new ArgumentException("Abilities must have nonblank names.", nameof(abilities));

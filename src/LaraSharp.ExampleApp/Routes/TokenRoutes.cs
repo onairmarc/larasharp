@@ -21,12 +21,14 @@ public sealed class TokenRoutes : IRouteDefinition
 
         var token = await tokens.CreateTokenAsync(user, "Profile client", abilities: ["profile:read"], cancellationToken: context.RequestAborted);
         context.Response.Headers.CacheControl = "no-store";
+
         return Results.Ok(new { token = token.PlainTextToken });
     }
 
     private static async Task<IResult> RevokeAsync(ApiTokens<User> tokens, CancellationToken cancellationToken)
     {
         await tokens.RevokeCurrentTokenAsync(cancellationToken);
+
         return Results.NoContent();
     }
 }

@@ -12,6 +12,7 @@ public sealed record ApiTokenOptions
     {
         var options = new ApiTokenOptions();
         configure?.Invoke(options);
+
         if (options.Expiration is { } lifetime && lifetime <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(configure), "Use a positive token lifetime.");
@@ -23,6 +24,7 @@ public sealed record ApiTokenOptions
         }
 
         ArgumentNullException.ThrowIfNull(options.StatefulDomains);
+
         if (!options.StatefulDomains.All(IsValidStatefulDomain))
         {
             throw new ArgumentException("Stateful domains must be host names with an optional port.", nameof(configure));
@@ -38,11 +40,11 @@ public sealed record ApiTokenOptions
 
     private static bool IsValidStatefulDomain(string domain)
         => !string.IsNullOrWhiteSpace(domain)
-            && Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri)
-            && (uri.Authority.Equals(domain, StringComparison.OrdinalIgnoreCase)
-                || $"{uri.Host}:{uri.Port}".Equals(domain, StringComparison.OrdinalIgnoreCase));
+           && Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri)
+           && (uri.Authority.Equals(domain, StringComparison.OrdinalIgnoreCase)
+               || $"{uri.Host}:{uri.Port}".Equals(domain, StringComparison.OrdinalIgnoreCase));
 
     internal bool MatchesStatefulDomain(Uri source)
         => StatefulDomains.Contains(source.Authority, StringComparer.OrdinalIgnoreCase)
-            || (source.IsDefaultPort && StatefulDomains.Contains($"{source.Host}:{source.Port}", StringComparer.OrdinalIgnoreCase));
+           || (source.IsDefaultPort && StatefulDomains.Contains($"{source.Host}:{source.Port}", StringComparer.OrdinalIgnoreCase));
 }
