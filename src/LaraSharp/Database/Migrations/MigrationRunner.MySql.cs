@@ -18,14 +18,16 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
     {
     }
 
-    public string EfProviderName => "Pomelo.EntityFrameworkCore.MySql";
+    public string EfProviderName
+        => "Pomelo.EntityFrameworkCore.MySql";
 
     public async Task<bool> HistoryExistsAsync(DbContext context, CancellationToken cancellationToken)
     {
         await using var command = CreateCommand(context, """
-            SELECT COUNT(*) FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name = 'migrations'
-            """);
+                                                         SELECT COUNT(*) FROM information_schema.tables
+                                                         WHERE table_schema = DATABASE() AND table_name = 'migrations'
+                                                         """);
+
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken)) != 0;
     }
 
@@ -45,11 +47,12 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         DbContext context, IReadOnlyList<(string Name, Migration Migration)> migrations, bool up, CancellationToken cancellationToken)
     {
         await using var command = CreateCommand(context, """
-            SELECT routine_name FROM information_schema.routines
-            WHERE routine_schema = DATABASE() AND routine_type = 'PROCEDURE'
-              AND routine_name IN ('POMELO_BEFORE_DROP_PRIMARY_KEY', 'POMELO_AFTER_ADD_PRIMARY_KEY')
-            """);
+                                                         SELECT routine_name FROM information_schema.routines
+                                                         WHERE routine_schema = DATABASE() AND routine_type = 'PROCEDURE'
+                                                           AND routine_name IN ('POMELO_BEFORE_DROP_PRIMARY_KEY', 'POMELO_AFTER_ADD_PRIMARY_KEY')
+                                                         """);
         var collisions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
@@ -66,6 +69,7 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         foreach (var (name, migration) in migrations)
         {
             var operations = GetOperations(name, migration, up);
+
             foreach (var operation in operations)
             {
                 var procedureName = operation switch
@@ -74,6 +78,7 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
                     AddPrimaryKeyOperation => "POMELO_AFTER_ADD_PRIMARY_KEY",
                     _ => null
                 };
+
                 if (procedureName is not null && collisions.Contains(procedureName))
                 {
                     throw new InvalidOperationException(
@@ -88,6 +93,7 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         try
         {
             migration.ActiveProvider = EfProviderName;
+
             return up ? migration.UpOperations : migration.DownOperations;
         }
         catch (OperationCanceledException)
@@ -114,17 +120,20 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         var createdDropKey = false;
         var createdAddKey = false;
         Exception? failure = null;
+
         try
         {
             if (dropKey || addKey)
             {
                 await ExecuteSqlAsync(context, "SET @larasharp_identity_columns = JSON_ARRAY()", cancellationToken);
             }
+
             if (dropKey)
             {
                 await ExecuteSqlAsync(context, DropPrimaryKeyProcedure, cancellationToken);
                 createdDropKey = true;
             }
+
             if (addKey)
             {
                 await ExecuteSqlAsync(context, AddPrimaryKeyProcedure, cancellationToken);
@@ -132,6 +141,7 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
             }
 
             var connection = context.GetService<IRelationalConnection>();
+
             foreach (var command in commands)
             {
                 await command.ExecuteNonQueryAsync(connection, cancellationToken: cancellationToken);
@@ -172,37 +182,42 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
     private static IReadOnlyList<MigrationOperation> AddIdentityTrackingOperations(DbContext context, IReadOnlyList<MigrationOperation> operations)
     {
         var strings = context.GetService<IRelationalTypeMappingSource>().GetMapping(typeof(string));
-        string Literal(string? value) => value is null ? "NULL" : strings.GenerateSqlLiteral(value);
+
+        string Literal(string? value)
+            => value is null ? "NULL" : strings.GenerateSqlLiteral(value);
+
         var result = new List<MigrationOperation>();
+
         foreach (var operation in operations)
         {
             result.Add(operation);
             string? sql = operation switch
             {
                 RenameColumnOperation column => $"""
-                    SET @larasharp_identity_columns = (
-                        SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(schema_name, table_name,
-                            IF(schema_name = COALESCE({Literal(column.Schema)}, DATABASE()) AND table_name = {Literal(column.Table)}
-                               AND column_name = {Literal(column.Name)}, {Literal(column.NewName)}, column_name))), JSON_ARRAY())
-                        FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
-                            schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
-                            column_name VARCHAR(255) PATH '$[2]')) AS identities)
-                    """,
+                                                 SET @larasharp_identity_columns = (
+                                                     SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(schema_name, table_name,
+                                                         IF(schema_name = COALESCE({Literal(column.Schema)}, DATABASE()) AND table_name = {Literal(column.Table)}
+                                                            AND column_name = {Literal(column.Name)}, {Literal(column.NewName)}, column_name))), JSON_ARRAY())
+                                                     FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
+                                                         schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
+                                                         column_name VARCHAR(255) PATH '$[2]')) AS identities)
+                                                 """,
                 RenameTableOperation table => $"""
-                    SET @larasharp_identity_columns = (
-                        SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(
-                            IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
-                               COALESCE({Literal(table.NewSchema)}, schema_name), schema_name),
-                            IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
-                               COALESCE({Literal(table.NewName)}, table_name), table_name), column_name)), JSON_ARRAY())
-                        FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
-                            schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
-                            column_name VARCHAR(255) PATH '$[2]')) AS identities)
-                    """,
+                                               SET @larasharp_identity_columns = (
+                                                   SELECT COALESCE(JSON_ARRAYAGG(JSON_ARRAY(
+                                                       IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
+                                                          COALESCE({Literal(table.NewSchema)}, schema_name), schema_name),
+                                                       IF(schema_name = COALESCE({Literal(table.Schema)}, DATABASE()) AND table_name = {Literal(table.Name)},
+                                                          COALESCE({Literal(table.NewName)}, table_name), table_name), column_name)), JSON_ARRAY())
+                                                   FROM JSON_TABLE(@larasharp_identity_columns, '$[*]' COLUMNS(
+                                                       schema_name VARCHAR(255) PATH '$[0]', table_name VARCHAR(255) PATH '$[1]',
+                                                       column_name VARCHAR(255) PATH '$[2]')) AS identities)
+                                               """,
                 AddPrimaryKeyOperation key when key.Columns.Length > 1 => string.Join("\n", key.Columns.Select(column =>
                     $"CALL POMELO_AFTER_ADD_PRIMARY_KEY({Literal(key.Schema)}, {Literal(key.Table)}, {Literal(column)});")),
                 _ => null
             };
+
             if (sql is not null)
             {
                 result.Add(new SqlOperation { Sql = sql });
@@ -234,51 +249,52 @@ public sealed class MySqlDatabaseProvider(ILogger<MySqlDatabaseProvider> logger)
         var command = context.Database.GetDbConnection().CreateCommand();
         command.CommandText = sql;
         command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+
         return command;
     }
 
     private const string DropPrimaryKeyProcedure = """
-        CREATE PROCEDURE `POMELO_BEFORE_DROP_PRIMARY_KEY`(IN schema_name_arg VARCHAR(255), IN table_name_arg VARCHAR(255))
-        BEGIN
-            DECLARE column_name_value VARCHAR(255);
-            DECLARE column_type_value VARCHAR(255);
-            DECLARE column_comment_value TEXT;
-            DECLARE column_extra_value VARCHAR(255);
-            SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_name_value, column_type_value, column_comment_value, column_extra_value
-            FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
-              AND LOCATE('auto_increment', EXTRA) > 0 AND COLUMN_KEY = 'PRI' LIMIT 1;
-            IF column_name_value IS NOT NULL THEN
-                SET @larasharp_identity_columns = JSON_ARRAY_APPEND(@larasharp_identity_columns, '$',
-                    JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_value));
-                SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
-                    REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_value, '`', '``'), '` ', column_type_value,
-                    ' NOT NULL', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
-                PREPARE migration_statement FROM @migration_sql;
-                EXECUTE migration_statement;
-                DEALLOCATE PREPARE migration_statement;
-            END IF;
-        END
-        """;
+                                                   CREATE PROCEDURE `POMELO_BEFORE_DROP_PRIMARY_KEY`(IN schema_name_arg VARCHAR(255), IN table_name_arg VARCHAR(255))
+                                                   BEGIN
+                                                       DECLARE column_name_value VARCHAR(255);
+                                                       DECLARE column_type_value VARCHAR(255);
+                                                       DECLARE column_comment_value TEXT;
+                                                       DECLARE column_extra_value VARCHAR(255);
+                                                       SELECT COLUMN_NAME, COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_name_value, column_type_value, column_comment_value, column_extra_value
+                                                       FROM information_schema.COLUMNS
+                                                       WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
+                                                         AND LOCATE('auto_increment', EXTRA) > 0 AND COLUMN_KEY = 'PRI' LIMIT 1;
+                                                       IF column_name_value IS NOT NULL THEN
+                                                           SET @larasharp_identity_columns = JSON_ARRAY_APPEND(@larasharp_identity_columns, '$',
+                                                               JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_value));
+                                                           SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
+                                                               REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_value, '`', '``'), '` ', column_type_value,
+                                                               ' NOT NULL', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
+                                                           PREPARE migration_statement FROM @migration_sql;
+                                                           EXECUTE migration_statement;
+                                                           DEALLOCATE PREPARE migration_statement;
+                                                       END IF;
+                                                   END
+                                                   """;
 
     private const string AddPrimaryKeyProcedure = """
-        CREATE PROCEDURE `POMELO_AFTER_ADD_PRIMARY_KEY`(IN schema_name_arg VARCHAR(255), IN table_name_arg VARCHAR(255), IN column_name_arg VARCHAR(255))
-        BEGIN
-            DECLARE column_type_value VARCHAR(255);
-            DECLARE column_comment_value TEXT;
-            DECLARE column_extra_value VARCHAR(255);
-            SELECT COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_type_value, column_comment_value, column_extra_value FROM information_schema.COLUMNS
-            WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
-              AND COLUMN_NAME = column_name_arg AND COLUMN_TYPE LIKE '%int%' AND COLUMN_KEY = 'PRI' LIMIT 1;
-            IF column_type_value IS NOT NULL AND JSON_CONTAINS(@larasharp_identity_columns,
-                JSON_ARRAY(JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_arg))) THEN
-                SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
-                    REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_arg, '`', '``'), '` ', column_type_value,
-                    ' NOT NULL AUTO_INCREMENT', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
-                PREPARE migration_statement FROM @migration_sql;
-                EXECUTE migration_statement;
-                DEALLOCATE PREPARE migration_statement;
-            END IF;
-        END
-        """;
+                                                  CREATE PROCEDURE `POMELO_AFTER_ADD_PRIMARY_KEY`(IN schema_name_arg VARCHAR(255), IN table_name_arg VARCHAR(255), IN column_name_arg VARCHAR(255))
+                                                  BEGIN
+                                                      DECLARE column_type_value VARCHAR(255);
+                                                      DECLARE column_comment_value TEXT;
+                                                      DECLARE column_extra_value VARCHAR(255);
+                                                      SELECT COLUMN_TYPE, COLUMN_COMMENT, EXTRA INTO column_type_value, column_comment_value, column_extra_value FROM information_schema.COLUMNS
+                                                      WHERE TABLE_SCHEMA = IFNULL(schema_name_arg, DATABASE()) AND TABLE_NAME = table_name_arg
+                                                        AND COLUMN_NAME = column_name_arg AND COLUMN_TYPE LIKE '%int%' AND COLUMN_KEY = 'PRI' LIMIT 1;
+                                                      IF column_type_value IS NOT NULL AND JSON_CONTAINS(@larasharp_identity_columns,
+                                                          JSON_ARRAY(JSON_ARRAY(IFNULL(schema_name_arg, DATABASE()), table_name_arg, column_name_arg))) THEN
+                                                          SET @migration_sql = CONCAT('ALTER TABLE `', REPLACE(IFNULL(schema_name_arg, DATABASE()), '`', '``'), '`.`',
+                                                              REPLACE(table_name_arg, '`', '``'), '` MODIFY COLUMN `', REPLACE(column_name_arg, '`', '``'), '` ', column_type_value,
+                                                              ' NOT NULL AUTO_INCREMENT', IF(column_extra_value LIKE '%INVISIBLE%', ' INVISIBLE', ''), ' COMMENT ', QUOTE(column_comment_value));
+                                                          PREPARE migration_statement FROM @migration_sql;
+                                                          EXECUTE migration_statement;
+                                                          DEALLOCATE PREPARE migration_statement;
+                                                      END IF;
+                                                  END
+                                                  """;
 }

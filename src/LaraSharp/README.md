@@ -39,12 +39,12 @@ var builder = LaraSharp.Application.Configure(args)
 
 Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
 returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect`
-after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests). Access denied returns
-403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks
-and user lookups use the application identity even when another authentication scheme adds an identity to the request.
+after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests). Access denied returns 403.
+Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups use
+the application identity even when another authentication scheme adds an identity to the request.
 
-Group routes by who can use them. In [AccountRoutes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs), anyone can request a CSRF token, guests can sign in,
-and signed-in users can view their profile or sign out:
+Group routes by who can use them. In [AccountRoutes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs), anyone can request a CSRF token, guests can sign in, and
+signed-in users can view their profile or sign out:
 
 ```csharp
 routes.Get("/csrf-token", IssueCsrfToken);
@@ -104,8 +104,8 @@ routes.Prefix("/api").Group(api =>
 }).RequireApiAuth();
 ```
 
-`RequireApiAuth()` combines the native calls `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention
-separately when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
+`RequireApiAuth()` combines the native calls `.RequireAuthorization().DisableCookieRedirect()` and preserves the builder type. Use either convention separately
+when you need only one. `.DisableCookieRedirect()` alone doesn't require authorization.
 
 Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app maps in `AccountRoutes`. Send the `token` field from the JSON response in the
 `RequestVerificationToken` header. See the [example request](../LaraSharp.ExampleApp/README.md#call-the-api-from-the-browser).
@@ -332,8 +332,8 @@ contains the operation error first and disposal error second.
 
 Route definitions receive a `Router` and map handlers with `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, `Query`, `Match`, or `Any`. These methods return
 `RouteHandlerBuilder`. `Group("/api")`, `Router.Group(Action<Router>)`, and `PendingRouteGroup.Group(Action<Router>)` return `RouteGroupBuilder`. Use native
-`MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters on those builders. `Match` forwards its method list to `MapMethods`, and
-`Any` forwards to `Map`.
+`MapGroup`, `MapGet`, `WithName`, authorization conventions, and endpoint filters on those builders. `Match` forwards its method list to `MapMethods`, and `Any`
+forwards to `Map`.
 
 ASP.NET Core owns matching, method semantics, binding, service resolution, middleware, and request error reporting. `app.Routes` and unprefixed route
 definitions share one root router. Use `routes.Prefix("/api").WithMiddleware<T>().Group(api => { ... })` to map member endpoints and nested groups with an

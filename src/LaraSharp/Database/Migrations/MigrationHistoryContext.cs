@@ -35,23 +35,28 @@ internal sealed class HistorySnapshot
         const int pageSize = 256;
         var history = new HistorySnapshot();
         long? lastId = null;
+
         while (true)
         {
             var query = historyContext.Set<HistoryEntry>().AsNoTracking();
+
             if (lastId.HasValue)
             {
                 query = query.Where(row => row.Id > lastId.Value);
             }
 
             var page = await query.OrderBy(row => row.Id).Take(pageSize).ToListAsync(cancellationToken);
+
             foreach (var row in page)
             {
                 history.Names.Add(row.Name);
+
                 if (history.MaximumBatch is null || row.Batch > history.MaximumBatch)
                 {
                     history.MaximumBatch = row.Batch;
                     history.Latest.Clear();
                 }
+
                 if (row.Batch == history.MaximumBatch)
                 {
                     history.Latest.Add(row);
@@ -62,6 +67,7 @@ internal sealed class HistorySnapshot
             {
                 return history;
             }
+
             lastId = page[^1].Id;
         }
     }

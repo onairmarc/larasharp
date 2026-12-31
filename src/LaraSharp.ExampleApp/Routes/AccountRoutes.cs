@@ -31,6 +31,7 @@ public sealed class AccountRoutes : IRouteDefinition
     private static IResult ShowLoginForm(HttpContext context, IAntiforgery antiforgery)
     {
         var returnUrl = context.Request.Query["ReturnUrl"].ToString();
+
         return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl);
     }
 
@@ -48,9 +49,11 @@ public sealed class AccountRoutes : IRouteDefinition
         var returnUrl = form["ReturnUrl"].ToString();
 
         var result = await auth.AttemptAsync(email, password, remember);
+
         if (!result.Succeeded)
         {
             var failure = new AccountViews.FailedLogin(email, remember);
+
             return AccountViews.SignInForm(antiforgery.GetAndStoreTokens(context), returnUrl, failure);
         }
 
@@ -64,6 +67,7 @@ public sealed class AccountRoutes : IRouteDefinition
         if (user is null)
         {
             await auth.LogoutAsync();
+
             return Results.LocalRedirect("/login");
         }
 
@@ -73,6 +77,7 @@ public sealed class AccountRoutes : IRouteDefinition
     private static async Task<IResult> LogoutAsync(Auth<User> auth)
     {
         await auth.LogoutAsync();
+
         return Results.LocalRedirect("/");
     }
 

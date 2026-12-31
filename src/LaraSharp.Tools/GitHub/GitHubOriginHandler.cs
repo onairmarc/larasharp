@@ -16,6 +16,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
     {
         var previous = _visitedPages.Value;
         _visitedPages.Value = [];
+
         return new PageScope(_visitedPages, previous);
     }
 
@@ -23,6 +24,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
     {
         var previous = _visitedGraphRequests.Value;
         _visitedGraphRequests.Value = [];
+
         return new CursorScope(_visitedGraphRequests, previous);
     }
 
@@ -30,15 +32,19 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
     {
         var uri = request.RequestUri ?? throw new InvalidOperationException("Missing GitHub request target.");
         ValidateOrigin(uri);
+
         if (request.Method == HttpMethod.Get && _visitedPages.Value is { } visited && !visited.Add(uri))
         {
             throw new InvalidOperationException("GitHub pagination target repeated.");
         }
+
         var graphSubquery = false;
+
         if (request.Method == HttpMethod.Post && _visitedGraphRequests.Value is { } requests && request.Content is not null)
         {
             var redirected = request.Options.TryGetValue(new HttpRequestOptionsKey<int>(HttpClientAdapter.RedirectCountKey), out var redirectCount) &&
-                redirectCount > 0;
+                             redirectCount > 0;
+
             if (!redirected && !requests.Add(await request.Content.ReadAsStringAsync(cancellationToken)))
             {
                 throw new InvalidOperationException("GitHub GraphQL request repeated.");
@@ -46,6 +52,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
 
             graphSubquery = requests.Count > 1;
         }
+
         var response = await base.SendAsync(request, cancellationToken);
 
         if (request.Method == HttpMethod.Post && _visitedGraphRequests.Value is not null && response.IsSuccessStatusCode)
@@ -53,6 +60,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
             try
             {
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+
                 if (!(graphSubquery ? NextGraphPage : FirstGraphPage).Evaluate(document.RootElement).IsValid)
                 {
                     throw new InvalidOperationException("Invalid GitHub GraphQL page.");
@@ -61,6 +69,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
             catch
             {
                 response.Dispose();
+
                 throw;
             }
         }
@@ -83,12 +92,14 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
             catch
             {
                 response.Dispose();
+
                 throw;
             }
         }
         else if ((int)response.StatusCode is >= 300 and < 400)
         {
             response.Dispose();
+
             throw new InvalidOperationException("Unsupported GitHub redirect response.");
         }
 
@@ -115,6 +126,7 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
             .Type(SchemaValueType.Object)
             .Properties(("nodes", new JsonSchemaBuilder().Type(SchemaValueType.Array)), ("pageInfo", pageInfo))
             .Required("nodes", "pageInfo");
+
         foreach (var name in path.Reverse())
         {
             schema = new JsonSchemaBuilder().Type(SchemaValueType.Object).Properties((name, schema)).Required(name);
@@ -125,11 +137,13 @@ internal sealed class GitHubOriginHandler(Uri origin) : DelegatingHandler(HttpMe
 
     private sealed class PageScope(AsyncLocal<HashSet<Uri>?> current, HashSet<Uri>? previous) : IDisposable
     {
-        public void Dispose() => current.Value = previous;
+        public void Dispose()
+            => current.Value = previous;
     }
 
     private sealed class CursorScope(AsyncLocal<HashSet<string>?> current, HashSet<string>? previous) : IDisposable
     {
-        public void Dispose() => current.Value = previous;
+        public void Dispose()
+            => current.Value = previous;
     }
 }

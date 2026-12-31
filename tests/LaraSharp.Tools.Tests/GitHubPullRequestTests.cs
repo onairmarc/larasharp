@@ -10,23 +10,29 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
 {
     private const string Event = """{"action":"synchronize","pull_request":{"number":42}}""";
     private const string Pull = """{"number":42,"state":"open","merged":false,"changed_files":1,"user":{"login":"alice","type":"User"},"author_association":"NONE","base":{"ref":"main"}}""";
-    private const string Graph = """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}},"node":{"__typename":"PullRequest","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""";
+    private const string Graph =
+        """{"data":{"repository":{"pullRequest":{"id":"PR_42","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}},"node":{"__typename":"PullRequest","closingIssuesReferences":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}}""";
 
     [Fact]
     public async Task MergedPull_ReleasesClaimWithoutRunningGate()
     {
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
-            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}"
-                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull.Replace("\"merged\":false", "\"merged\":true,\"merged_at\":\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal)
-                : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
-                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
-                : request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph
-                : request.Path.EndsWith("/issues/7", StringComparison.Ordinal) ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
-                : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
-                    ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]"""
-                : request.Path.EndsWith("/issues/7/events", StringComparison.Ordinal)
-                    ? """[{"event":"assigned","assignee":{"login":"alice"},"assigner":{"login":"github-actions[bot]"},"created_at":"2026-01-01T00:00:00Z"}]""" : "[]";
+            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                    ? Pull.Replace("\"merged\":false", "\"merged\":true,\"merged_at\":\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal)
+                    : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                        ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
+                        : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                            ? Graph
+                            : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                                ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                                : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
+                                    ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]"""
+                                    : request.Path.EndsWith("/issues/7/events", StringComparison.Ordinal)
+                                        ? """[{"event":"assigned","assignee":{"login":"alice"},"assigner":{"login":"github-actions[bot]"},"created_at":"2026-01-01T00:00:00Z"}]"""
+                                        : "[]";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
@@ -47,9 +53,13 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         {
             var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
                 ? Pull.Replace("\"changed_files\":1", $"\"changed_files\":{changedFiles}", StringComparison.Ordinal)
-                : request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"docs/a.md"}]"""
-                : request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph
-                : request.Method == "GET" ? "[]" : "{}";
+                : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                    ? """[{"filename":"docs/a.md"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? Graph
+                        : request.Method == "GET"
+                            ? "[]"
+                            : "{}";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
@@ -65,29 +75,39 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 if (context.Request.Query["page"] == "2")
                 {
                     await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                     return;
                 }
+
                 context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}/repos/owner/repo/pulls/42/files?per_page=100&page=2>; rel=\"next\"";
                 await JsonAsync(context, """[{"filename":"docs/a.md"}]""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Graph);
+
                 return;
             }
+
             if (request.Method == "GET")
             {
                 await JsonAsync(context, "[]");
+
                 return;
             }
+
             await JsonAsync(context, "{}");
         });
         var result = await RunAsync(server.Address);
@@ -111,40 +131,54 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 using var document = JsonDocument.Parse(request.Body);
                 posted = document.RootElement.GetProperty("body").GetString();
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Method == "PATCH")
             {
                 closes++;
                 if (closes == 1) context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Graph);
+
                 return;
             }
+
             if (request.Path.EndsWith("/events", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"event":"closed","created_at":"2026-01-01T00:00:00Z"},{"event":"reopened","created_at":"2026-01-02T00:00:00Z"}]""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/comments", StringComparison.Ordinal) && posted is not null)
             {
                 await JsonAsync(context, JsonSerializer.Serialize(new[] { new { user = new { login = "github-actions[bot]" }, body = posted, created_at = "2026-01-03T00:00:00Z" } }));
+
                 return;
             }
+
             await JsonAsync(context, "[]");
         });
         var first = await RunAsync(server.Address);
@@ -157,7 +191,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var second = await RunAsync(server.Address);
         Assert.True(second.ExitCode == 0, second.Output);
         var writes = server.Requests.Where(request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
+                                                      request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
         Assert.Equal(new[] { "POST", "PATCH", "PATCH" }, writes.Select(request => request.Method));
         Assert.Equal(2, closes);
     }
@@ -174,27 +208,36 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             var failRead = scenario == "read" && request.Path.EndsWith("/issues/42/events", StringComparison.Ordinal);
             var failWrite = scenario == "write" && request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal);
             var failGraph = scenario == "graphql" && request.Path.EndsWith("/graphql", StringComparison.Ordinal);
+
             if (failRead || failWrite || failGraph)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, $$"""{"message":"{{sensitive}}"}""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Graph);
+
                 return;
             }
+
             await JsonAsync(context, "[]");
         });
         var result = await RunAsync(server.Address);
@@ -225,25 +268,33 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.Headers.Link = $"<{destination.Address}next>; rel=\"next\"";
                 await JsonAsync(context, "[]");
+
                 return;
             }
+
             if (scenario == "rest-redirect" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ||
                 scenario == "graphql-redirect" && request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 context.Response.StatusCode = 307;
                 context.Response.Headers.Location = destination.Address.ToString();
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             await JsonAsync(context, "[]");
         });
         var result = await RunAsync(server.Address);
@@ -270,26 +321,35 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 var variables = document.RootElement.GetProperty("variables");
                 var cursor = variables.TryGetProperty("__after", out var after) ? after.GetString() : null;
                 cursors.Add(cursor);
+
                 if (cursor is null)
                 {
                     checks.Add(DateTimeOffset.UtcNow);
                     await JsonAsync(context, Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
                         "\"hasNextPage\":true,\"endCursor\":\"same\"", StringComparison.Ordinal));
+
                     return;
                 }
+
                 await JsonAsync(context, Graph);
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             await JsonAsync(context, "[]");
         });
         var eventJson = """{"action":"opened","pull_request":{"number":42}}""";
@@ -316,6 +376,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = status;
                 context.Response.Headers.Location = "/redirected/graphql";
+
                 return;
             }
 
@@ -343,15 +404,18 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path == "/graphql")
             {
                 using var document = JsonDocument.Parse(request.Body);
+
                 if (document.RootElement.GetProperty("variables").TryGetProperty("__after", out _))
                 {
                     context.Response.StatusCode = 307;
                     context.Response.Headers.Location = "/redirected/graphql";
+
                     return;
                 }
 
                 await JsonAsync(context, Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
                     "\"hasNextPage\":true,\"endCursor\":\"next\"", StringComparison.Ordinal));
+
                 return;
             }
 
@@ -382,38 +446,50 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 var variables = document.RootElement.GetProperty("variables");
                 var cursor = variables.TryGetProperty("__after", out var after) ? after.GetString() : null;
                 cursors.Add(cursor);
+
                 if (cursor is null)
                 {
                     await JsonAsync(context, Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
                         "\"hasNextPage\":true,\"endCursor\":\"next\"", StringComparison.Ordinal));
+
                     return;
                 }
+
                 await JsonAsync(context, Graph.Replace("\"nodes\":[]",
                     "\"nodes\":[{\"number\":7,\"repository\":{\"name\":\"repo\",\"owner\":{\"login\":\"owner\"}}}]", StringComparison.Ordinal));
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             if (request.Method == "GET" && request.Path.EndsWith("/issues/7", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""");
+
                 return;
             }
+
             await JsonAsync(context, request.Method == "GET" ? "[]" : "{}");
         });
         var result = await RunAsync(server.Address);
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.Equal(new string?[] { null, "next" }, cursors);
         Assert.Contains(server.Requests, request => request.Method == "POST" &&
-            request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && request.Body.Contains("pr-gate:claim pr=42", StringComparison.Ordinal));
+                                                    request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) &&
+                                                    request.Body.Contains("pr-gate:claim pr=42", StringComparison.Ordinal));
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" && request.Path.EndsWith("/pulls/42", StringComparison.Ordinal));
     }
 
@@ -435,7 +511,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var result = await RunAsync(server.Address);
         Assert.True(result.ExitCode != 0, scenario);
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+                                                          request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -460,6 +536,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                         _ => Graph.Replace("\"hasNextPage\":false", "\"hasNextPage\":0", StringComparison.Ordinal)
                     };
                 await JsonAsync(context, page);
+
                 return;
             }
 
@@ -471,7 +548,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         Assert.NotEqual(0, result.ExitCode);
         Assert.Equal(2, graphRequests);
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+                                                          request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -488,7 +565,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var result = await RunAsync(server.Address);
         Assert.NotEqual(0, result.ExitCode);
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+                                                          request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
         Assert.DoesNotContain("test-secret", result.Output);
     }
 
@@ -499,7 +576,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         {
             var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
                 request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph : request.Method == "GET" ? "[]" : "{}";
+                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph :
+                request.Method == "GET" ? "[]" : "{}";
             await JsonAsync(context, body);
         });
         var pullEvent = """{"action":"synchronize","pull_request":{"number":42,"author_association":"OWNER"}}""";
@@ -521,8 +599,10 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 var body = Pull;
                 if (scenario == "merged") body = body.Replace("\"merged\":false", "\"merged\":true,\"merged_at\":\"2026-01-01T00:00:00Z\"", StringComparison.Ordinal);
                 if (scenario == "closed") body = body.Replace("\"state\":\"open\"", "\"state\":\"closed\"", StringComparison.Ordinal);
+
                 return JsonAsync(context, body);
             }
+
             return JsonAsync(context, "[]");
         });
         var eventJson = Event;
@@ -546,43 +626,59 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             {
                 await JsonAsync(context, graph);
+
                 return;
             }
+
             if (request.Path.EndsWith("/files", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"filename":"src/a.cs"}]""");
+
                 return;
             }
+
             if (request.Path.EndsWith("/issues/7", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""");
+
                 return;
             }
+
             if (attempt == 1 && request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]""");
+
                 return;
             }
+
             if (attempt == 1 && request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal))
             {
                 await JsonAsync(context, """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]""");
+
                 return;
             }
+
             await JsonAsync(context, "[]");
         });
         var first = await RunAsync(server.Address);
@@ -603,12 +699,15 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Pull);
+
                 return;
             }
+
             if (request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal))
             {
                 context.Response.Headers.Link = "</repos/owner/repo/issues/42/comments?per_page=100>; rel=\"next\"";
             }
+
             await JsonAsync(context, "[]");
         });
         var result = await RunAsync(server.Address);
@@ -636,42 +735,57 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Method == "PATCH" && request.Path.EndsWith("/issues/7", StringComparison.Ordinal))
             {
                 removals++;
                 if (scenario == "failure" || scenario == "retry" && removals == 1) context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}" :
-                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull.Replace("\"base\":", "\"labels\":[{\"name\":\"claimed\"}],\"base\":", StringComparison.Ordinal) :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/issues/42", StringComparison.Ordinal) ? scenario == "alreadyset" ? """{"milestone":{"number":5}}""" : "{}" :
-                request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
-                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]""" :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}],"milestone":{"number":5}}""" :
-                request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
-                    ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]""" : "[]";
+
+            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                    ? Pull.Replace("\"base\":", "\"labels\":[{\"name\":\"claimed\"}],\"base\":", StringComparison.Ordinal)
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? graph
+                        : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                            ? """[{"filename":"src/a.cs"}]"""
+                            : request.Path.EndsWith("/issues/42", StringComparison.Ordinal)
+                                ? scenario == "alreadyset" ? """{"milestone":{"number":5}}""" : "{}"
+                                : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
+                                    : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                                        ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}],"milestone":{"number":5}}"""
+                                        : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
+                                            ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]"""
+                                            : "[]";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
         var writes = server.Requests.Where(request => request.Method == "PATCH").ToArray();
+
         if (scenario == "readfailure")
         {
             Assert.NotEqual(0, result.ExitCode);
             Assert.DoesNotContain(server.Requests, request => request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal));
+
             return;
         }
+
         Assert.Equal(scenario is "success" or "retry" or "alreadyset", result.ExitCode == 0);
+
         if (scenario != "alreadyset")
         {
             Assert.EndsWith("/issues/42", writes[0].Path);
             Assert.Equal(5, JsonDocument.Parse(writes[0].Body).RootElement.GetProperty("milestone").GetInt32());
         }
+
         Assert.Equal(scenario == "failure" ? 3 : scenario == "retry" ? 2 : scenario == "setfailure" ? 0 : 1, removals);
         Assert.All(writes.Where(request => request.Path.EndsWith("/issues/7", StringComparison.Ordinal)),
             request => Assert.Equal(JsonValueKind.Null, JsonDocument.Parse(request.Body).RootElement.GetProperty("milestone").ValueKind));
@@ -692,24 +806,31 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 using var document = JsonDocument.Parse(request.Body);
                 issueClaim = document.RootElement.GetProperty("body").GetString() ?? "";
             }
+
             if (request.Method == "POST" && request.Path.EndsWith("/issues/7/assignees", StringComparison.Ordinal))
             {
                 assigned = true;
             }
 
-            var response = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}" :
-                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/pulls/43", StringComparison.Ordinal)
-                    ? Pull.Replace("\"number\":42", "\"number\":43", StringComparison.Ordinal)
-                        .Replace("\"alice\"", "\"bob\"", StringComparison.Ordinal) :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? assigned ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
-                        : """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""" :
-                request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && issueClaim != ""
-                    ? JsonSerializer.Serialize(new[] { new { id = 20, user = new { login = "github-actions[bot]" }, body = issueClaim } }) :
-                request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal) ? """{"name":"claimed","color":"0e8a16"}""" : "[]";
+            var response = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                    ? Pull
+                    : request.Path.EndsWith("/pulls/43", StringComparison.Ordinal)
+                        ? Pull.Replace("\"number\":42", "\"number\":43", StringComparison.Ordinal)
+                            .Replace("\"alice\"", "\"bob\"", StringComparison.Ordinal)
+                        : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                            ? graph
+                            : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                                ? """[{"filename":"src/a.cs"}]"""
+                                : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                                    ? assigned ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                                        : """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}"""
+                                    : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && issueClaim != ""
+                                        ? JsonSerializer.Serialize(new[] { new { id = 20, user = new { login = "github-actions[bot]" }, body = issueClaim } })
+                                        : request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal)
+                                            ? """{"name":"claimed","color":"0e8a16"}"""
+                                            : "[]";
             await JsonAsync(context, response);
         });
 
@@ -742,51 +863,68 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 404;
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (scenario == "readfailure" && request.Method == "GET" && request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal) ||
                 scenario == "failure" && request.Method == "POST" && request.Path.EndsWith("/issues/7/assignees", StringComparison.Ordinal))
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}" :
-                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? scenario == "human" ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"help wanted"}]}"""
-                    : """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""" :
-                request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && scenario == "competing"
-                    ? """[{"id":21,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=43 author=bob -->"}]""" :
-                request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal) ? """{"name":"claimed","color":"0e8a16"}""" : "[]";
+
+            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                    ? Pull
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? graph
+                        : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                            ? """[{"filename":"src/a.cs"}]"""
+                            : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                                ? scenario == "human" ? """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"help wanted"}]}"""
+                                    : """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}"""
+                                : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal) && scenario == "competing"
+                                    ? """[{"id":21,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=43 author=bob -->"}]"""
+                                    : request.Path.EndsWith("/labels/claimed", StringComparison.Ordinal)
+                                        ? """{"name":"claimed","color":"0e8a16"}"""
+                                        : "[]";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
         var writes = server.Requests.Where(request => request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)).ToArray();
         var prefix = "/repos/owner/repo";
+
         if (scenario == "readfailure")
         {
             Assert.NotEqual(0, result.ExitCode);
             Assert.Empty(writes);
+
             return;
         }
+
         if (scenario == "competing")
         {
             Assert.True(result.ExitCode == 0, result.Output);
             Assert.Equal(new[] { $"POST {prefix}/issues/42/comments", $"PATCH {prefix}/pulls/42" },
                 writes.Select(request => $"{request.Method} {request.Path}"));
+
             return;
         }
+
         Assert.Equal(scenario != "failure", result.ExitCode == 0);
         var expected = new List<string> { $"POST {prefix}/issues/42/comments", $"POST {prefix}/issues/7/comments" };
         if (scenario == "missinglabel") expected.Add($"POST {prefix}/labels");
         if (scenario != "human") expected.Add($"POST {prefix}/issues/7/assignees");
+
         if (scenario != "failure")
         {
             expected.AddRange([$"POST {prefix}/issues/7/labels", $"DELETE {prefix}/issues/7/labels/help%20wanted", $"POST {prefix}/issues/42/labels"]);
         }
+
         Assert.Equal(expected, writes.Select(request => $"{request.Method} {request.Path}"));
         Assert.Contains("<!-- pr-gate:claim issue=repo#7 author=alice -->", writes[0].Body);
         Assert.Contains("<!-- pr-gate:claim pr=42 author=alice -->", writes[1].Body);
@@ -811,25 +949,32 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? "{}" :
-                request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
-                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? scenario == "denied" ? """{"state":"closed","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
-                    : scenario is "remaining" or "unassigned" ? """{"state":"open","assignees":[],"labels":[{"name":"claimed"}]}"""
-                    : """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}""" :
-                request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
-                    ? scenario == "remaining"
-                        ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"},{"id":21,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=43 author=bob -->"}]"""
-                        : """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]""" :
-                request.Path.EndsWith("/issues/7/events", StringComparison.Ordinal)
-                    ? scenario is "remaining" or "unassigned" ? "[]"
-                    : $$"""[{"event":"assigned","assignee":{"login":"alice"},"assigner":{"login":"{{assigner}}"},"created_at":"2026-01-01T00:00:00Z"}]""" : "[]";
+
+            var body = request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                ? "{}"
+                : request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                    ? Pull
+                    : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                        ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
+                        : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                            ? graph
+                            : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                                ? """[{"filename":"src/a.cs"}]"""
+                                : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                                    ? scenario == "denied" ? """{"state":"closed","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                                    : scenario is "remaining" or "unassigned" ? """{"state":"open","assignees":[],"labels":[{"name":"claimed"}]}"""
+                                    : """{"state":"open","assignees":[{"login":"alice"}],"labels":[{"name":"claimed"}]}"""
+                                    : request.Path.EndsWith("/issues/7/comments", StringComparison.Ordinal)
+                                        ? scenario == "remaining"
+                                            ? """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"},{"id":21,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=43 author=bob -->"}]"""
+                                            : """[{"id":20,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=42 author=alice -->"}]"""
+                                        : request.Path.EndsWith("/issues/7/events", StringComparison.Ordinal)
+                                            ? scenario is "remaining" or "unassigned" ? "[]"
+                                                : $$"""[{"event":"assigned","assignee":{"login":"alice"},"assigner":{"login":"{{assigner}}"},"created_at":"2026-01-01T00:00:00Z"}]"""
+                                            : "[]";
             await JsonAsync(context, body);
         });
 
@@ -837,32 +982,47 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var writes = server.Requests.Where(request => request.Method != "GET" && !request.Path.EndsWith("/graphql", StringComparison.Ordinal))
             .Select(request => $"{request.Method} {request.Path}").ToArray();
         var prefix = "/repos/owner/repo";
+
         if (scenario == "retained")
         {
             Assert.True(result.ExitCode == 0, result.Output);
             Assert.Equal(new[] { $"POST {prefix}/issues/42/labels" }, writes);
+
             return;
         }
+
         if (scenario == "failure")
         {
             Assert.NotEqual(0, result.ExitCode);
             Assert.Equal(new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed" }, writes);
+
             return;
         }
+
         Assert.True(result.ExitCode == 0, result.Output);
+
         if (scenario is "remaining" or "unassigned")
         {
             var expected = scenario == "remaining"
                 ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" }
-                : new[] { $"DELETE {prefix}/issues/comments/20", $"POST {prefix}/issues/7/labels",
-                    $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" };
+                : new[]
+                {
+                    $"DELETE {prefix}/issues/comments/20", $"POST {prefix}/issues/7/labels",
+                    $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10"
+                };
             Assert.Equal(expected.Concat(new[] { $"POST {prefix}/issues/42/comments", $"PATCH {prefix}/pulls/42" }), writes);
+
             return;
         }
+
         var release = scenario == "human"
             ? new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" }
-            : new[] { $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/7/assignees",
-                $"POST {prefix}/issues/7/labels", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10" };
+            : new[]
+            {
+                $"DELETE {prefix}/issues/comments/20", $"DELETE {prefix}/issues/7/labels/claimed", $"DELETE {prefix}/issues/7/assignees",
+                $"POST {prefix}/issues/7/labels", $"DELETE {prefix}/issues/42/labels/claimed", $"DELETE {prefix}/issues/comments/10"
+            };
+
         if (scenario == "denied")
         {
             release = [.. release.Take(3), .. release.Skip(4)];
@@ -883,14 +1043,19 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
-                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? """{"state":"open","assignees":[],"labels":[]}""" : "[]";
+
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                ? Pull
+                : request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                    ? """[{"id":10,"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#7 author=alice -->"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? Graph
+                        : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                            ? """{"state":"open","assignees":[],"labels":[]}"""
+                            : "[]";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
@@ -909,15 +1074,18 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
-                ? Pull.Replace("\"state\":\"open\"", "\"state\":\"closed\"", StringComparison.Ordinal) :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
-                    ? """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""" :
-                request.Method == "GET" && request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
-                    ? """[{"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:closed -->","created_at":"2026-01-01T00:00:00Z"}]""" :
-                request.Path.EndsWith("/issues/42/events", StringComparison.Ordinal)
-                    ? """[{"event":"closed","actor":{"login":"github-actions[bot]"},"created_at":"2026-01-02T00:00:00Z"}]""" : "[]";
+                ? Pull.Replace("\"state\":\"open\"", "\"state\":\"closed\"", StringComparison.Ordinal)
+                : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                    ? """[{"filename":"src/a.cs"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? graph
+                        : request.Path.EndsWith("/issues/7", StringComparison.Ordinal)
+                            ? """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}"""
+                            : request.Method == "GET" && request.Path.EndsWith("/issues/42/comments", StringComparison.Ordinal)
+                                ? """[{"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:closed -->","created_at":"2026-01-01T00:00:00Z"}]"""
+                                : request.Path.EndsWith("/issues/42/events", StringComparison.Ordinal)
+                                    ? """[{"event":"closed","actor":{"login":"github-actions[bot]"},"created_at":"2026-01-02T00:00:00Z"}]"""
+                                    : "[]";
             await JsonAsync(context, body);
         });
         var result = await tool.ExecuteAsync(
@@ -926,7 +1094,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
 
         Assert.True(result.ExitCode == 0, result.Output);
         var writes = server.Requests.Where(request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
+                                                      request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
         Assert.Equal(new[] { "PATCH", "POST", "POST", "POST" }, writes.Select(request => request.Method));
         Assert.Contains("references approved issue repo#7", writes[1].Body);
     }
@@ -943,19 +1111,25 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"docs/a.md"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/issues/1", StringComparison.Ordinal)
-                    ? """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}""" : "[]";
+
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                ? Pull
+                : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                    ? """[{"filename":"docs/a.md"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? graph
+                        : request.Path.EndsWith("/issues/1", StringComparison.Ordinal)
+                            ? """{"state":"open","assignees":[],"labels":[{"name":"help wanted"}]}"""
+                            : "[]";
             await JsonAsync(context, body);
         });
         var result = await RunAsync(server.Address);
         Assert.NotEqual(0, result.ExitCode);
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+                                                          request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -970,14 +1144,19 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
 
-            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? graph :
-                request.Path.EndsWith("/issues/1", StringComparison.Ordinal)
-                    ? """{"state":"open","assignees":[],"labels":[]}""" : "[]";
+            var body = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                ? Pull
+                : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                    ? """[{"filename":"src/a.cs"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? graph
+                        : request.Path.EndsWith("/issues/1", StringComparison.Ordinal)
+                            ? """{"state":"open","assignees":[],"labels":[]}"""
+                            : "[]";
             await JsonAsync(context, body);
         });
 
@@ -1037,8 +1216,10 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
                 var cursor = twoCursors && count == 2 ? "b" : "a";
                 await JsonAsync(context, Graph.Replace("\"hasNextPage\":false,\"endCursor\":null",
                     $"\"hasNextPage\":true,\"endCursor\":\"{cursor}\"", StringComparison.Ordinal));
+
                 return;
             }
+
             await JsonAsync(context, request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
                 request.Path.EndsWith("/comments", StringComparison.Ordinal) ? "[]" : Pull);
         });
@@ -1057,7 +1238,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             }
         });
         Assert.DoesNotContain(server.Requests, request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
+                                                          request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal));
         Assert.DoesNotContain("test-secret", result.Output);
     }
 
@@ -1072,21 +1253,28 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 body = JsonDocument.Parse(request.Body).RootElement.GetProperty("body").GetString();
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Method == "PATCH")
             {
                 closes++;
                 if (closes == 1) context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
-            var response = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
-                request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
-                request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph :
-                request.Path.EndsWith("/comments", StringComparison.Ordinal) && body is not null
-                    ? JsonSerializer.Serialize(new[] { new { user = new { login = "github-actions[bot]" }, body, created_at = "2026-01-02T00:00:00Z" } })
-                    : "[]";
+
+            var response = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
+                ? Pull
+                : request.Path.EndsWith("/files", StringComparison.Ordinal)
+                    ? """[{"filename":"src/a.cs"}]"""
+                    : request.Path.EndsWith("/graphql", StringComparison.Ordinal)
+                        ? Graph
+                        : request.Path.EndsWith("/comments", StringComparison.Ordinal) && body is not null
+                            ? JsonSerializer.Serialize(new[] { new { user = new { login = "github-actions[bot]" }, body, created_at = "2026-01-02T00:00:00Z" } })
+                            : "[]";
             await JsonAsync(context, response);
         });
         var first = await RunAsync(server.Address);
@@ -1112,13 +1300,17 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 body = JsonDocument.Parse(request.Body).RootElement.GetProperty("body").GetString();
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             if (request.Method == "PATCH")
             {
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             var response = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal)
                 ? Pull.Replace("\"main\"", run == 1 && scenario == "changed" ? "\"other\"" : "\"develop\"", StringComparison.Ordinal)
                 : request.Path.EndsWith("/comments", StringComparison.Ordinal) && body is not null
@@ -1134,7 +1326,7 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         var second = await RunAsync(server.Address);
         Assert.True(second.ExitCode == 0, second.Output);
         var writes = server.Requests.Where(request => request.Method == "PATCH" ||
-            request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
+                                                      request.Method == "POST" && request.Path.EndsWith("/comments", StringComparison.Ordinal)).ToArray();
         Assert.Equal(new[] { "POST", "PATCH", "POST", "PATCH" }, writes.Select(request => request.Method));
         if (scenario == "changed") Assert.Contains("`other`", writes[2].Body);
     }
@@ -1151,8 +1343,10 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, "{}");
+
                 return;
             }
+
             var response = request.Path.EndsWith("/pulls/42", StringComparison.Ordinal) ? Pull :
                 request.Path.EndsWith("/files", StringComparison.Ordinal) ? """[{"filename":"src/a.cs"}]""" :
                 request.Path.EndsWith("/graphql", StringComparison.Ordinal) ? Graph : "[]";
@@ -1165,8 +1359,8 @@ public sealed class GitHubPullRequestTests(GitHubToolFixture tool)
         Assert.DoesNotContain("test-secret", result.Output);
     }
 
-    private Task<(int ExitCode, string Output)> RunAsync(Uri api) =>
-        tool.ExecuteAsync(Event, api, TestContext.Current.CancellationToken, command: "pr");
+    private Task<(int ExitCode, string Output)> RunAsync(Uri api)
+        => tool.ExecuteAsync(Event, api, TestContext.Current.CancellationToken, command: "pr");
 
     private static async Task JsonAsync(HttpContext context, string json)
     {

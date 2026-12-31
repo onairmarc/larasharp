@@ -14,6 +14,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
+
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "LaraSharp.sln")))
         {
             root = root.Parent;
@@ -27,6 +28,7 @@ public sealed class GitHubToolFixture : IAsyncLifetime
         start.ArgumentList.Add("--disable-build-servers");
         start.ArgumentList.Add("-p:UseSharedCompilation=false");
         var result = await RunAsync(start, CancellationToken.None);
+
         if (result.ExitCode != 0)
         {
             throw new InvalidOperationException(result.Output);
@@ -41,23 +43,29 @@ public sealed class GitHubToolFixture : IAsyncLifetime
     {
         var eventPath = Path.Combine(Path.GetTempPath(), $"larasharp-event-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(eventPath, json, cancellation);
+
         try
         {
             var start = CreateStart();
             start.ArgumentList.Add(_tool);
+
             if (command is not ("pr" or "release-sync"))
             {
                 start.ArgumentList.Add("issue");
             }
+
             start.ArgumentList.Add(command);
+
             foreach (var argument in arguments ?? [])
             {
                 start.ArgumentList.Add(argument);
             }
+
             start.Environment["GITHUB_REPOSITORY"] = repository;
             start.Environment["GITHUB_TOKEN"] = token;
             start.Environment["GITHUB_EVENT_PATH"] = command == "release-sync" ? null : eventPath;
             start.Environment["GITHUB_API_URL"] = api.ToString();
+
             return await RunAsync(start, cancellation);
         }
         finally
@@ -66,14 +74,16 @@ public sealed class GitHubToolFixture : IAsyncLifetime
         }
     }
 
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    public ValueTask DisposeAsync()
+        => ValueTask.CompletedTask;
 
-    private static ProcessStartInfo CreateStart() => new("dotnet")
-    {
-        RedirectStandardOutput = true,
-        RedirectStandardError = true,
-        UseShellExecute = false
-    };
+    private static ProcessStartInfo CreateStart()
+        => new("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false
+        };
 
     private static async Task<(int ExitCode, string Output)> RunAsync(ProcessStartInfo start, CancellationToken cancellation)
     {
@@ -82,9 +92,11 @@ public sealed class GitHubToolFixture : IAsyncLifetime
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Failed to start dotnet.");
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
         var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+
         try
         {
             await process.WaitForExitAsync(timeout.Token);
+
             return (process.ExitCode, await stdout + await stderr);
         }
         catch (OperationCanceledException)

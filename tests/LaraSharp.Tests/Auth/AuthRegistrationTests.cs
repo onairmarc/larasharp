@@ -24,6 +24,7 @@ public sealed class AuthRegistrationTests
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+
         foreach (var model in new[] { db.Model, db.GetService<IDesignTimeModel>().Model })
         {
             Assert.Equivalent(new[] { typeof(Member), typeof(Team) }, model.GetEntityTypes().Select(entity => entity.ClrType), strict: true);
@@ -82,7 +83,8 @@ public sealed class AuthRegistrationTests
 
     private sealed class MemberRegistry : IGeneratedModelRegistry
     {
-        public static IReadOnlyList<Type> Models => [typeof(Member), typeof(Team)];
+        public static IReadOnlyList<Type> Models
+            => [typeof(Member), typeof(Team)];
     }
 
     private sealed class Team : Model

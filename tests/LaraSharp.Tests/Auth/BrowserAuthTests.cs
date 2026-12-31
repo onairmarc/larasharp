@@ -18,6 +18,7 @@ public sealed class BrowserAuthTests
     public async Task Guest_MultipleIdentities_FollowsApplicationSignIn(bool signedIn, HttpStatusCode expected)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithProvider<ExtraIdentityProvider>());
+
         if (signedIn)
         {
             using var login = await host.LoginAsync();
@@ -39,6 +40,7 @@ public sealed class BrowserAuthTests
                 var extra = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "42")],
                     context.User.Identity?.IsAuthenticated == true ? null : "Other");
                 context.User = new ClaimsPrincipal([extra, .. context.User.Identities]);
+
                 return next(context);
             }));
         }
@@ -49,7 +51,9 @@ public sealed class BrowserAuthTests
     [InlineData(false)]
     public void WithAuth_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
     {
-        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ => { });
+        var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
+        {
+        });
 
         Assert.Throws<InvalidOperationException>(() => builder.WithAuth<User>(options =>
         {
@@ -88,6 +92,7 @@ public sealed class BrowserAuthTests
         await using var host = await BrowserAuthHost.StartAsync(login);
         using var response = await host.SendAsync(path);
         Assert.Equal(expected, response.StatusCode);
+
         if (expected == HttpStatusCode.Redirect)
         {
             Assert.Equal("/login?ReturnUrl=/private?tab=1", Uri.UnescapeDataString(response.Headers.Location!.PathAndQuery));
@@ -193,11 +198,13 @@ public sealed class BrowserAuthTests
         var user = await users.FindByEmailAsync(BrowserAuthHost.Email);
         Assert.NotNull(user);
         Assert.True((await users.SetLockoutEnabledAsync(user, false)).Succeeded);
+
         for (var attempt = 0; attempt < 5; attempt++)
         {
             using var denied = await host.LoginAsync(wrong: true);
             Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
         }
+
         using var limited = await host.LoginAsync(email: "ADA@example.com");
         Assert.Equal(HttpStatusCode.Unauthorized, limited.StatusCode);
     }

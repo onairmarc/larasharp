@@ -98,7 +98,8 @@ public sealed class PortableProofContext(DbContextOptions<PortableProofContext> 
         }
     }
 
-    protected override void OnModelCreating(ModelBuilder builder) => ConfigureModel(builder);
+    protected override void OnModelCreating(ModelBuilder builder)
+        => ConfigureModel(builder);
 
     public static void ConfigureModel(ModelBuilder builder)
     {

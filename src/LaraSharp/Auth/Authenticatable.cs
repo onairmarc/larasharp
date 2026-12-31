@@ -65,10 +65,11 @@ public abstract class Authenticatable : Model
     public int AccessFailedCount { get; set; }
 
     // Database providers can return stored UTC values without their DateTimeKind.
-    private static DateTime? AsUtc(DateTime? value) => value switch
-    {
-        { Kind: DateTimeKind.Unspecified } date => DateTime.SpecifyKind(date, DateTimeKind.Utc),
-        { Kind: DateTimeKind.Local } date => date.ToUniversalTime(),
-        _ => value
-    };
+    private static DateTime? AsUtc(DateTime? value)
+        => value switch
+        {
+            { Kind: DateTimeKind.Unspecified } date => DateTime.SpecifyKind(date, DateTimeKind.Utc),
+            { Kind: DateTimeKind.Local } date => date.ToUniversalTime(),
+            _ => value
+        };
 }

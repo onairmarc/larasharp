@@ -87,7 +87,10 @@ public class MigrationRegistrationTests
         var builder = Application.Configure([]).WithMigrations(new MigrationRegistration("package", () => new TestMigration()));
         Assert.Throws<InvalidOperationException>(() => builder.WithProvider<MigrationProvider>());
         Assert.Throws<InvalidOperationException>(() => builder.WithMigrations());
-        Assert.Throws<InvalidOperationException>(() => { _ = builder.BuildAsync(); });
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            _ = builder.BuildAsync();
+        });
     }
 
     public sealed class MigrationProvider : ServiceProvider

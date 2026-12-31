@@ -33,6 +33,7 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync((context, _) =>
         {
             context.Response.StatusCode = missing ? 404 : 200;
+
             return JsonAsync(context, """{"number":42,"assignees":[],"labels":[{"name":"help wanted"},{"name":"claimed"}]}""");
         });
         var result = await RunAsync(Assigned, server.Address);
@@ -70,6 +71,7 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
                 await JsonAsync(context, Issue);
             }
         });
+
         await using (server)
         {
             var api = enterprise ? new Uri(server.Address, "enterprise/api/v3/") : server.Address;
@@ -80,6 +82,7 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
             var removal = Assert.Single(requests, request => request.Method == "DELETE");
             Assert.EndsWith("/help wanted", Uri.UnescapeDataString(removal.Path));
             Assert.Equal("DELETE", requests[^1].Method);
+
             if (enterprise)
             {
                 Assert.All(requests, request => Assert.StartsWith("/enterprise/api/v3/", request.Path));
@@ -91,13 +94,13 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
     public async Task Assignment_ForgedAndUnrelatedMarkers_DoNotRemoveClaimed()
     {
         const string comments = """
-            [
-              {"user":{"login":"person"},"body":"<!-- pr-gate:claim pr=1 author=bob -->"},
-              {"user":{"login":"github-actions[bot]"},"body":"text\n<!-- pr-gate:claim pr=2 author=bob -->"},
-              {"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=0 author=bob -->"},
-              {"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#42 author=bob -->"}
-            ]
-            """;
+                                [
+                                  {"user":{"login":"person"},"body":"<!-- pr-gate:claim pr=1 author=bob -->"},
+                                  {"user":{"login":"github-actions[bot]"},"body":"text\n<!-- pr-gate:claim pr=2 author=bob -->"},
+                                  {"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim pr=0 author=bob -->"},
+                                  {"user":{"login":"github-actions[bot]"},"body":"<!-- pr-gate:claim issue=repo#42 author=bob -->"}
+                                ]
+                                """;
         await using var server = await GitHubLoopbackServer.StartAsync((context, request) =>
             JsonAsync(context, request.Method == "DELETE" ? "[]" : request.Path.EndsWith("/comments", StringComparison.Ordinal) ? comments : Issue));
         var result = await RunAsync(Assigned, server.Address);
@@ -121,6 +124,7 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
                 {
                     context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?per_page=100&page=2>; rel=\"next\"";
                 }
+
                 await JsonAsync(context, Stale);
             }
             else
@@ -148,8 +152,10 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 500;
                 await JsonAsync(context, """{"message":"failure"}""");
+
                 return;
             }
+
             await JsonAsync(context, Issue);
         });
         var result = await RunAsync(Assigned, server.Address);
@@ -167,8 +173,10 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
             {
                 context.Response.StatusCode = 404;
                 await JsonAsync(context, """{"message":"not found"}""");
+
                 return;
             }
+
             await JsonAsync(context, request.Path.EndsWith("/comments", StringComparison.Ordinal) ? Stale : Issue);
         });
         var result = await RunAsync(Assigned, server.Address);
@@ -186,22 +194,29 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
             if (request.Method == "DELETE")
             {
                 var label = Uri.UnescapeDataString(request.Path.Split('/').Last());
+
                 if (label == "claimed" && fail)
                 {
                     fail = false;
                     context.Response.StatusCode = 500;
                     await JsonAsync(context, """{"message":"failure"}""");
+
                     return;
                 }
+
                 labels.Remove(label);
                 await JsonAsync(context, "[]");
+
                 return;
             }
+
             if (request.Path.EndsWith("/comments", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Stale);
+
                 return;
             }
+
             await JsonAsync(context, JsonSerializer.Serialize(new
             {
                 number = 42,
@@ -232,8 +247,10 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
             if (!request.Path.EndsWith("/comments", StringComparison.Ordinal))
             {
                 await JsonAsync(context, Issue);
+
                 return;
             }
+
             var first = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?per_page=100";
             var next = kind switch
             {
@@ -253,8 +270,8 @@ public sealed class GitHubIssueAssignmentTests(GitHubToolFixture tool)
         Assert.DoesNotContain(other.Address.ToString(), result.Output);
     }
 
-    private Task<(int ExitCode, string Output)> RunAsync(string json, Uri api) =>
-        tool.ExecuteAsync(json, api, TestContext.Current.CancellationToken, command: "assignment");
+    private Task<(int ExitCode, string Output)> RunAsync(string json, Uri api)
+        => tool.ExecuteAsync(json, api, TestContext.Current.CancellationToken, command: "assignment");
 
     private static async Task JsonAsync(HttpContext context, string json)
     {

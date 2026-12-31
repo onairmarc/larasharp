@@ -135,4 +135,3 @@ internal sealed class IssueTriage(ToolSettings settings, GitHubClient client, Cl
 
     }
 }
-

@@ -30,6 +30,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var cleanup = new InvalidOperationException("history disposal failed");
             using var observer = new HistoryDisposalFailureObserver(context.Database.GetDbConnection(), cleanup);
             observer.Start();
+
             try
             {
                 var runner = new MigrationRunner(context, new MigrationRegistry([]));
@@ -57,6 +58,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                     mysql.ExecutionStrategy(dependencies =>
                     {
                         factoryCalls++;
+
                         return new NonRetryingExecutionStrategy(dependencies);
                     })).Options;
             await using var context = new MySqlFailureContext(options);
@@ -90,12 +92,12 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             insert.CommandText = $"INSERT INTO migrations (id, migration, batch) VALUES {values}";
             await insert.ExecuteNonQueryAsync(token);
             Assert.Equal(3, await context.Database.SqlQueryRaw<int>("""
-                SELECT COUNT(*) AS Value FROM information_schema.columns
-                WHERE table_schema = DATABASE() AND table_name = 'migrations'
-                  AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment' AND is_nullable = 'NO')
-                    OR (column_name = 'migration' AND data_type = 'longtext' AND is_nullable = 'NO')
-                    OR (column_name = 'batch' AND data_type = 'int' AND is_nullable = 'NO'))
-                """).SingleAsync(token));
+                                                                    SELECT COUNT(*) AS Value FROM information_schema.columns
+                                                                    WHERE table_schema = DATABASE() AND table_name = 'migrations'
+                                                                      AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment' AND is_nullable = 'NO')
+                                                                        OR (column_name = 'migration' AND data_type = 'longtext' AND is_nullable = 'NO')
+                                                                        OR (column_name = 'batch' AND data_type = 'int' AND is_nullable = 'NO'))
+                                                                    """).SingleAsync(token));
             var registrations = Enumerable.Range(-260, 520)
                 .Select(id => new MigrationRegistration($"entry_{id}", () => new EmptyMigration()))
                 .Append(new MigrationRegistration("ENTRY_-260", () => new EmptyMigration()));
@@ -174,12 +176,12 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT COUNT(*) FROM information_schema.columns
-                WHERE table_schema = DATABASE() AND table_name = 'migrations'
-                  AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment' AND is_nullable = 'NO')
-                    OR (column_name = 'migration' AND data_type = 'longtext' AND is_nullable = 'NO')
-                    OR (column_name = 'batch' AND data_type = 'int' AND is_nullable = 'NO'))
-                """;
+                                  SELECT COUNT(*) FROM information_schema.columns
+                                  WHERE table_schema = DATABASE() AND table_name = 'migrations'
+                                    AND ((column_name = 'id' AND column_type = 'bigint' AND column_key = 'PRI' AND extra = 'auto_increment' AND is_nullable = 'NO')
+                                      OR (column_name = 'migration' AND data_type = 'longtext' AND is_nullable = 'NO')
+                                      OR (column_name = 'batch' AND data_type = 'int' AND is_nullable = 'NO'))
+                                  """;
             Assert.Equal(3L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
             command.CommandText = "SELECT COUNT(*) FROM migrations WHERE BINARY migration IN (BINARY 'A', BINARY 'a')";
             Assert.Equal(2L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
@@ -250,9 +252,9 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await connection.OpenAsync(token);
             await using var command = connection.CreateCommand();
             command.CommandText = """
-                SELECT COUNT(*) FROM information_schema.statistics
-                WHERE table_schema = DATABASE() AND table_name = 'renamed_widgets' AND index_name = 'AK_widgets_quantity' AND non_unique = 0
-                """;
+                                  SELECT COUNT(*) FROM information_schema.statistics
+                                  WHERE table_schema = DATABASE() AND table_name = 'renamed_widgets' AND index_name = 'AK_widgets_quantity' AND non_unique = 0
+                                  """;
             Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
             Assert.Equal(2, await runner.RollbackAsync(token));
             Assert.Equal(2, await runner.MigrateAsync(token));
@@ -318,6 +320,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await using var command = connection.CreateCommand();
 
             Assert.Equal(1, await runner.MigrateAsync(token));
+
             for (var pass = 0; pass < 2; pass++)
             {
                 command.CommandText = "SELECT extra FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'";
@@ -326,12 +329,14 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
                 command.CommandText = "SELECT column_comment FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'";
                 Assert.Equal("preserved", await command.ExecuteScalarAsync(token));
+
                 if (identity)
                 {
                     command.CommandText = "INSERT INTO items () VALUES ()";
                     await command.ExecuteNonQueryAsync(token);
                     Assert.True(command.LastInsertedId > 42);
                 }
+
                 if (pass == 0)
                 {
                     Assert.Equal(1, await runner.RollbackAsync(token));
@@ -360,9 +365,10 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var table = rename ? "renamed_items" : "items";
             var column = rename ? "renamed_id" : "id";
             var extra = await context.Database.SqlQuery<string>(
-                $"SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = {table} AND column_name = {column}")
+                    $"SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = {table} AND column_name = {column}")
                 .SingleAsync(token);
             Assert.Equal(identity ? "auto_increment" : "", extra);
+
             if (identity)
             {
                 await context.Database.ExecuteSqlRawAsync(rename
@@ -370,9 +376,10 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 Assert.True(await context.Database.SqlQueryRaw<long>(rename
                     ? "SELECT MAX(renamed_id) AS Value FROM renamed_items" : "SELECT MAX(id) AS Value FROM items").SingleAsync(token) > 42);
             }
+
             Assert.Equal(1, await runner.RollbackAsync(token));
             extra = await context.Database.SqlQueryRaw<string>(
-                "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
+                    "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
                 .SingleAsync(token);
             Assert.Equal(identity ? "auto_increment" : "", extra);
         });
@@ -390,16 +397,18 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await context.Database.ExecuteSqlRawAsync("INSERT INTO items (id) VALUES (42)", token);
             var runner = new MigrationRunner(context, new MigrationRegistry([new("key", () => new ChangePrimaryKey())]));
             Assert.Equal(1, await runner.MigrateAsync(token));
+
             for (var pass = 0; pass < 2; pass++)
             {
                 var extra = await context.Database.SqlQueryRaw<string>(
-                    "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
+                        "SELECT extra AS Value FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id'")
                     .SingleAsync(token);
                 Assert.Contains("auto_increment", extra);
                 Assert.Contains("INVISIBLE", extra);
                 Assert.Equal(1, await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM items WHERE id = 42").SingleAsync(token));
                 await context.Database.ExecuteSqlRawAsync("INSERT INTO items (value) VALUES (1)", token);
                 Assert.True(await context.Database.SqlQueryRaw<long>("SELECT MAX(id) AS Value FROM items").SingleAsync(token) > 42);
+
                 if (pass == 0)
                 {
                     Assert.Equal(1, await runner.RollbackAsync(token));
@@ -469,7 +478,8 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             Assert.Equal(123, Convert.ToInt32(await command.ExecuteScalarAsync(token)));
             command.CommandText = "SELECT COUNT(*) FROM migrations";
             Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
-            command.CommandText = "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id' AND column_key = 'PRI' AND extra = ''";
+            command.CommandText =
+                "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'items' AND column_name = 'id' AND column_key = 'PRI' AND extra = ''";
             Assert.Equal(1L, Convert.ToInt64(await command.ExecuteScalarAsync(token)));
         });
 
@@ -490,10 +500,12 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             command.CommandText = "SELECT COUNT(*) FROM information_schema.processlist WHERE db = DATABASE() AND info = 'SELECT SLEEP(30)'";
+
             while (Convert.ToInt64(await command.ExecuteScalarAsync(timeout.Token)) == 0)
             {
                 await Task.Delay(20, timeout.Token);
             }
+
             await cancellation.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => migration);
             command.CommandText = "SELECT COUNT(*) FROM migrations";
@@ -574,6 +586,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
                 {
                     var instance = new ProviderMigration();
                     instances.Add(instance);
+
                     return instance;
                 }),
             ]));
@@ -613,9 +626,9 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             var empty = new MigrationRunner(context, new MigrationRegistry([]));
             Assert.Equal(0, await empty.MigrateAsync(token));
             await context.Database.ExecuteSqlRawAsync("""
-                CREATE TRIGGER reject_migration BEFORE INSERT ON migrations FOR EACH ROW
-                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'history rejected'
-                """, token);
+                                                      CREATE TRIGGER reject_migration BEFORE INSERT ON migrations FOR EACH ROW
+                                                      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'history rejected'
+                                                      """, token);
             var runner = new MigrationRunner(context, new MigrationRegistry([new("create", () => new CreateItems())]));
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.MigrateAsync(token));
             Assert.Contains("create", error.Message);
@@ -726,12 +739,15 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         {
             var token = TestContext.Current.CancellationToken;
             var builder = Application.Configure([]);
+
             if (registerBefore)
             {
                 builder.NativeBuilder.Services.AddScoped<IDatabaseProvider, RecordingDatabaseProvider>();
             }
+
             builder.WithDatabase<MySqlFailureContext>(options => options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 0))))
                 .WithMigrations(new MigrationRegistry([new("create", () => new CreateItems())]));
+
             if (!registerBefore)
             {
                 builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<IDatabaseProvider, RecordingDatabaseProvider>());
@@ -825,11 +841,14 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         await using var context = new MySqlFailureContext(options);
         var factoryCalls = 0;
         var provider = new RecordingDatabaseProvider();
-        var runner = new MigrationRunner(context, new MigrationRegistry([new("create", () =>
-        {
-            factoryCalls++;
-            return new CreateItems();
-        })]), provider);
+        var runner = new MigrationRunner(context, new MigrationRegistry([
+            new("create", () =>
+            {
+                factoryCalls++;
+
+                return new CreateItems();
+            })
+        ]), provider);
         var token = TestContext.Current.CancellationToken;
         await Assert.ThrowsAsync<NotSupportedException>(() => up ? runner.MigrateAsync(token) : runner.RollbackAsync(token));
         Assert.Equal(0, factoryCalls);
@@ -853,31 +872,41 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
 
     public sealed class CreateItems : Migration
     {
-        protected override void Up(Schema schema) => schema.Create("items", table => table.Id());
-        public override void Down(Schema schema) => schema.Drop("items");
+        protected override void Up(Schema schema)
+            => schema.Create("items", table => table.Id());
+        public override void Down(Schema schema)
+            => schema.Drop("items");
     }
 
     public sealed class AnnotatedColumnMigration : Migration
     {
-        protected override void Up(Schema schema) => schema.Create("annotated", table =>
-        {
-            table.Long("sequence").Annotation("MySql:ValueGenerationStrategy", 1);
-            table.NativeOperation.PrimaryKey = new AddPrimaryKeyOperation { Name = "PK_annotated", Table = "annotated", Columns = ["sequence"] };
-        });
+        protected override void Up(Schema schema)
+            => schema.Create("annotated", table =>
+            {
+                table.Long("sequence").Annotation("MySql:ValueGenerationStrategy", 1);
+                table.NativeOperation.PrimaryKey = new AddPrimaryKeyOperation { Name = "PK_annotated", Table = "annotated", Columns = ["sequence"] };
+            });
 
-        public override void Down(Schema schema) => schema.Drop("annotated");
+        public override void Down(Schema schema)
+            => schema.Drop("annotated");
     }
 
     public sealed class RenameItems : Migration
     {
-        protected override void Up(Schema schema) => schema.Rename("items", "renamed");
-        public override void Down(Schema schema) => schema.Rename("renamed", "items");
+        protected override void Up(Schema schema)
+            => schema.Rename("items", "renamed");
+        public override void Down(Schema schema)
+            => schema.Rename("renamed", "items");
     }
 
     public sealed class EmptyMigration : Migration
     {
-        protected override void Up(Schema schema) { }
-        public override void Down(Schema schema) { }
+        protected override void Up(Schema schema)
+        {
+        }
+        public override void Down(Schema schema)
+        {
+        }
     }
 
     public sealed class FailureMigration : Migration
@@ -891,20 +920,26 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
 
     public sealed class FailureDown : Migration
     {
-        protected override void Up(Schema schema) { }
-        public override void Down(Schema schema) => throw new NotSupportedException("Rollback is unavailable.");
+        protected override void Up(Schema schema)
+        {
+        }
+        public override void Down(Schema schema)
+            => throw new NotSupportedException("Rollback is unavailable.");
     }
 
     public sealed class NoDownMigration : Migration
     {
-        protected override void Up(Schema schema) => schema.Create("retained", table => table.Id());
+        protected override void Up(Schema schema)
+            => schema.Create("retained", table => table.Id());
     }
 
     public sealed class ProviderMigration : Migration
     {
         public string? Provider { get; private set; }
-        protected override void Up(Schema schema) => Provider = schema.NativeBuilder.ActiveProvider;
-        public override void Down(Schema schema) => Provider = schema.NativeBuilder.ActiveProvider;
+        protected override void Up(Schema schema)
+            => Provider = schema.NativeBuilder.ActiveProvider;
+        public override void Down(Schema schema)
+            => Provider = schema.NativeBuilder.ActiveProvider;
     }
 
     public sealed class DisconnectMigration : Migration
@@ -921,11 +956,13 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         protected override void Up(Schema schema)
         {
             schema.Table("items", table => table.DropPrimaryKey("PK_items"));
+
             if (rename)
             {
                 schema.Table("items", table => table.RenameColumn("id", "renamed_id"));
                 schema.Rename("items", "renamed_items");
             }
+
             schema.Table(rename ? "renamed_items" : "items",
                 table => table.PrimaryKey("PK_items", [rename ? "renamed_id" : "id", "other"]));
         }
@@ -933,11 +970,13 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
         public override void Down(Schema schema)
         {
             schema.Table(rename ? "renamed_items" : "items", table => table.DropPrimaryKey("PK_items"));
+
             if (rename)
             {
                 schema.Rename("renamed_items", "items");
                 schema.Table("items", table => table.RenameColumn("renamed_id", "id"));
             }
+
             schema.Table("items", table => table.PrimaryKey("PK_items", ["id"]));
         }
     }
@@ -953,12 +992,14 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             });
         }
 
-        public override void Down(Schema schema) => Up(schema);
+        public override void Down(Schema schema)
+            => Up(schema);
     }
 
     public sealed class SlowMigration : Migration
     {
-        protected override void Up(Schema schema) => schema.NativeBuilder.Sql("SELECT SLEEP(30)");
+        protected override void Up(Schema schema)
+            => schema.NativeBuilder.Sql("SELECT SLEEP(30)");
     }
 
     public sealed class ChangeSchema : Migration

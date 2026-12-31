@@ -8,7 +8,11 @@ using Comment = Octokit.IssueComment;
 namespace LaraSharp.Tools.PullRequestGate;
 
 internal sealed partial class PullRequestGate(
-    ToolSettings settings, GitHubClient github, ClosingIssueReader closingIssues, GitHubOriginHandler originHandler, ILogger<PullRequestGate> logger)
+    ToolSettings settings,
+    GitHubClient github,
+    ClosingIssueReader closingIssues,
+    GitHubOriginHandler originHandler,
+    ILogger<PullRequestGate> logger)
 {
     private const string Marker = "<!-- pr-gate:closed -->";
 
@@ -73,6 +77,7 @@ internal sealed partial class PullRequestGate(
             {
                 var mergedRelease = await CollectReleaseAsync(number, value => operation = value);
                 await ApplyReleaseAsync(PlanRelease(mergedRelease, "closed", pull.Base.Ref, null, number), mergedRelease, number, value => operation = value);
+
                 return;
             }
 
@@ -107,16 +112,20 @@ internal sealed partial class PullRequestGate(
         var claimDecision = ProjectReleasedIssue(plan.Approval, release, before.Count > 0 ? before : after);
         var claim = afterState == "open" && baseRef == "main"
             ? await CollectClaimAsync(pull, claimDecision, claimRecord, number, setOperation) : null;
+
         if (claim is not null && (before.Count > 0 || after.Count > 0))
         {
             claim = claim with { PullHasLabel = false };
         }
+
         MilestonePlan? milestone = null;
+
         if (afterState == "open" && baseRef == "main")
         {
             var milestoneRelease = claimRecord is null ? null : release;
             milestone = await CollectMilestoneAsync(claim, milestoneRelease, number, setOperation);
         }
+
         await ApplyReleaseAsync(before, release, number, setOperation);
         await ApplyGateAsync(plan, number, setOperation);
         await ApplyReleaseAsync(after, release, number, setOperation);
@@ -127,9 +136,11 @@ internal sealed partial class PullRequestGate(
     private async Task<GatePlan> PlanBypassAsync(PullRequest pull, ReleaseSnapshot? release, int number, Action<string> setOperation)
     {
         if (pull.Base?.Ref != "main" || pull.State != ItemState.Open) return new GatePlan(GateAction.None);
+
         setOperation("read linked issues");
         var links = release?.Links ?? await closingIssues.ReadAsync(number, CancellationToken.None);
         var (approved, denial, issue, comments) = await CheckLinkedIssuesAsync(links, number, pull.User!.Login!);
+
         return new GatePlan(GateAction.None, Approval: new ApprovalDecision(approved, denial, links, issue, comments));
     }
 
@@ -150,11 +161,13 @@ internal sealed partial class PullRequestGate(
         if (baseRef == "main")
         {
             setOperation("read changed files");
+
             using (originHandler.TrackPages())
             {
                 var files = await github.PullRequest.Files(settings.Owner, settings.Repository, number, new ApiOptions { PageSize = 100 });
                 exempt = files.Count > 0 && files.Count == pull.ChangedFiles && files.All(IsExemptChange);
             }
+
             setOperation("read linked issues");
             decision = await FindApprovalAsync(number, author, pullEvent, exempt);
         }
@@ -238,6 +251,7 @@ internal sealed partial class PullRequestGate(
         var link = $"[README.md#contributing](https://github.com/{settings.Owner}/{settings.Repository}/blob/main/README.md#contributing)";
         var prefix = $"Thanks for the PR, @{pull.User!.Login}! ";
         string reason;
+
         if (pull.Base!.Ref != "main")
         {
             reason = $"Pull requests go into `main`, not `{pull.Base.Ref}`, so this one is closed. Please open a new pull request against `main`.";
@@ -248,16 +262,26 @@ internal sealed partial class PullRequestGate(
         }
         else
         {
-            reason = "LaraSharp takes pull requests only for issues a maintainer has approved, so this one is closed. Edit the description to link an approved issue using `Fixes #NNN` or `Closes #NNN`, then save it to reopen automatically.";
+            reason =
+                "LaraSharp takes pull requests only for issues a maintainer has approved, so this one is closed. Edit the description to link an approved issue using `Fixes #NNN` or `Closes #NNN`, then save it to reopen automatically.";
         }
 
         return $"{prefix}{reason} See {link}.\n\n{Marker}";
     }
 
-    private enum GateAction { None, Close, Reopen }
+    private enum GateAction
+    {
+        None,
+        Close,
+        Reopen
+    }
 
-    private sealed record ApprovalDecision(ClosingIssue? Approved, string? Denial, IReadOnlyList<ClosingIssue>? Links = null,
-        IssueSnapshot? Issue = null, List<Comment>? Comments = null);
+    private sealed record ApprovalDecision(
+        ClosingIssue? Approved,
+        string? Denial,
+        IReadOnlyList<ClosingIssue>? Links = null,
+        IssueSnapshot? Issue = null,
+        List<Comment>? Comments = null);
 
     private sealed record GatePlan(GateAction Action, string? Comment = null, ApprovalDecision? Approval = null);
 }

@@ -1,0 +1,7 @@
+{
+    "default": false,
+    "MD005": true,
+    "MD007": {
+        "indent": 4
+    }
+}

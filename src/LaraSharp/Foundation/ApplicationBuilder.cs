@@ -46,6 +46,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     {
         ThrowIfUnavailable();
         _migrateOnStartup = true;
+
         return this;
     }
 
@@ -94,6 +95,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
     {
         ThrowIfUnavailable();
+
         if (_configuringAuth || _auth is not null)
         {
             throw new InvalidOperationException("Browser authentication has already been registered.");
@@ -101,6 +103,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
         _configuringAuth = true;
+
         try
         {
             var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
@@ -119,6 +122,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     {
         var provider = NativeBuilder.Configuration["Database:Provider"] ?? "sqlite";
         var connectionString = NativeBuilder.Configuration.GetConnectionString("DefaultConnection");
+
         if (connectionString is null && string.Equals(provider, "sqlite", StringComparison.OrdinalIgnoreCase))
         {
             connectionString = defaultConnectionString;
@@ -133,9 +137,11 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             return options => options.UseSqlite(connectionString);
         }
+
         if (string.Equals(provider, "mysql", StringComparison.OrdinalIgnoreCase))
         {
             var versionValue = NativeBuilder.Configuration["Database:MySqlServerVersion"] ?? "8.0.0";
+
             if (!Version.TryParse(versionValue, out var version) || version.Major < 1 || version.Minor < 0)
             {
                 throw new InvalidOperationException("Database:MySqlServerVersion must be a valid MySQL version.");
@@ -344,11 +350,13 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
             BootProviders(application);
             app.MapRouteDefinitions(application.Routes, NativeBuilder.Services, _routePrefixes);
+
             return application;
         }
         catch (Exception buildError)
         {
             await DisposeAfterFailureAsync(app, buildError);
+
             throw;
         }
     }
@@ -356,6 +364,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private static async Task RunMigrationsAsync(IServiceProvider services)
     {
         var scope = services.CreateAsyncScope();
+
         try
         {
             await scope.ServiceProvider.GetRequiredService<MigrationRunner>().MigrateAsync();
@@ -363,6 +372,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         catch (Exception migrationError)
         {
             await DisposeAfterFailureAsync(scope, migrationError);
+
             throw;
         }
 

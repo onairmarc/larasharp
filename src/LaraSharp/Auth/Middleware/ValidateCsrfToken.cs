@@ -30,11 +30,12 @@ internal sealed class ValidateCsrfToken(RequestDelegate next)
     private async Task ValidateAsync(HttpContext context, IAntiforgeryValidationFeature? validation = null)
     {
         var valid = validation?.IsValid
-            ?? await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
+                    ?? await context.RequestServices.GetRequiredService<IAntiforgery>().IsRequestValidAsync(context);
 
         if (!valid)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
+
             return;
         }
 

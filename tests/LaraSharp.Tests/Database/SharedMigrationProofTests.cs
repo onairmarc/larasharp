@@ -20,6 +20,7 @@ public class SharedMigrationProofTests
     public void ProjectedPackageHistory_MatchesHistoricalRelationalModel(bool upgraded, bool mysql)
     {
         var options = new DbContextOptionsBuilder<SharedMigrationProofContext>();
+
         if (mysql)
         {
             options.UseMySql("Server=localhost;Database=unused;User ID=root;Password=unused", new MySqlServerVersion(new Version(8, 0, 0)));
@@ -28,6 +29,7 @@ public class SharedMigrationProofTests
         {
             options.UseSqlite("Data Source=:memory:");
         }
+
         using var context = new SharedMigrationProofContext(options.Options);
         var projected = new ModelBuilder();
         SharedMigrationProofProjection.Build(projected, context.Database.ProviderName ?? throw new InvalidOperationException(), upgraded, upgraded);
@@ -40,7 +42,8 @@ public class SharedMigrationProofTests
         var differences = differ.GetDifferences(expectedModel.GetRelationalModel(), projectedModel.GetRelationalModel());
         Assert.True(differences.Count == 0, string.Join(", ", differences.OfType<AlterColumnOperation>()
             .Select(column => $"{column.Table}.{column.Name}: {string.Join(";", column.OldColumn.GetAnnotations().Select(a => $"{a.Name}={a.Value}"))} -> "
-                + string.Join(";", column.GetAnnotations().Select(a => $"{a.Name}={a.Value}")))));
+                              + string.Join(";", column.GetAnnotations().Select(a => $"{a.Name}={a.Value}")))));
+
         if (upgraded)
         {
             var migration = new SharedMigrationProofUpgrade { ActiveProvider = context.Database.ProviderName ?? throw new InvalidOperationException() };
@@ -106,10 +109,12 @@ public static class SharedMigrationProofModels
         modelBuilder.Entity("HostRow", entity =>
         {
             entity.Property<long>("Id").ValueGeneratedNever();
+
             if (upgraded)
             {
                 entity.Property<string>("Status");
             }
+
             entity.HasKey("Id");
             entity.ToTable("host_rows");
         });
@@ -143,6 +148,7 @@ public sealed class SharedMigrationProofInitial : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         var migration = new PortableProofInitial { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
+
         foreach (var operation in migration.UpOperations)
         {
             migrationBuilder.Operations.Add(operation);
@@ -152,6 +158,7 @@ public sealed class SharedMigrationProofInitial : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         var migration = new PortableProofInitial { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
+
         foreach (var operation in migration.DownOperations)
         {
             migrationBuilder.Operations.Add(operation);
@@ -179,6 +186,7 @@ public sealed class SharedMigrationProofHostUpgrade : Migration
             var previous = new SharedMigrationProofInitial { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
             var model = (IMutableModel)previous.TargetModel;
             model.FindEntityType("HostRow")!.AddProperty("Status", typeof(string));
+
             return (IModel)model;
         }
     }
@@ -191,6 +199,7 @@ public sealed class SharedMigrationProofUpgrade : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         var migration = new PortableProofUpgrade { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
+
         foreach (var operation in migration.UpOperations)
         {
             migrationBuilder.Operations.Add(operation);
@@ -200,6 +209,7 @@ public sealed class SharedMigrationProofUpgrade : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         var migration = new PortableProofUpgrade { ActiveProvider = ActiveProvider ?? throw new InvalidOperationException() };
+
         foreach (var operation in migration.DownOperations)
         {
             migrationBuilder.Operations.Add(operation);
@@ -214,6 +224,7 @@ public sealed class SharedMigrationProofUpgrade : Migration
             var previous = new SharedMigrationProofHostUpgrade { ActiveProvider = provider };
             var model = (IMutableModel)previous.TargetModel;
             var migration = new PortableProofUpgrade { ActiveProvider = provider };
+
             foreach (var operation in migration.UpOperations)
             {
                 switch (operation)
@@ -222,14 +233,17 @@ public sealed class SharedMigrationProofUpgrade : Migration
                         var property = model.FindEntityType(column.Table)!.AddProperty(column.Name, column.ClrType);
                         property.IsNullable = column.IsNullable;
                         property.SetMaxLength(column.MaxLength);
+
                         break;
                     case AddCheckConstraintOperation check:
                         model.FindEntityType(check.Table)!.AddCheckConstraint(check.Name, check.Sql);
+
                         break;
                     default:
                         throw new NotSupportedException(operation.GetType().Name);
                 }
             }
+
             return (IModel)model;
         }
     }
@@ -242,30 +256,37 @@ public static class SharedMigrationProofProjection
         modelBuilder.Entity("HostRow", entity =>
         {
             entity.Property<long>("Id").ValueGeneratedNever();
+
             if (hostUpgraded)
             {
                 entity.Property<string>("Status");
             }
+
             entity.HasKey("Id");
             entity.ToTable("host_rows");
         });
 
         var initial = new PortableProofInitial { ActiveProvider = provider };
+
         if (initial.UpOperations.Any(operation => operation is not CreateTableOperation))
         {
             throw new NotSupportedException("The proof only projects create-table operations in the initial migration.");
         }
+
         var tables = initial.UpOperations.OfType<CreateTableOperation>().ToDictionary(table => table.Name);
         var checks = new Dictionary<string, List<AddCheckConstraintOperation>>();
+
         if (upgraded)
         {
             var upgrade = new PortableProofUpgrade { ActiveProvider = provider };
+
             foreach (var operation in upgrade.UpOperations)
             {
                 switch (operation)
                 {
                     case AddColumnOperation column:
                         tables[column.Table].Columns.Add(column);
+
                         break;
                     case AddCheckConstraintOperation check:
                         if (!checks.TryGetValue(check.Table, out var tableChecks))
@@ -273,7 +294,9 @@ public static class SharedMigrationProofProjection
                             tableChecks = [];
                             checks.Add(check.Table, tableChecks);
                         }
+
                         tableChecks.Add(check);
+
                         break;
                     default:
                         throw new NotSupportedException(operation.GetType().Name);
@@ -289,23 +312,28 @@ public static class SharedMigrationProofProjection
                 {
                     var property = entity.Property(column.ClrType, column.Name).HasColumnName(column.Name);
                     property.IsRequired(!column.IsNullable);
+
                     if (column.MaxLength is { } maxLength)
                     {
                         property.HasMaxLength(maxLength);
                     }
+
                     if (column["Sqlite:Autoincrement"] as bool? == true || column["MySql:ValueGenerationStrategy"] is 1)
                     {
                         property.ValueGeneratedOnAdd();
                     }
+
                     foreach (var annotation in column.GetAnnotations())
                     {
                         property.HasAnnotation(annotation.Name, annotation.Value);
                     }
                 }
+
                 if (table.PrimaryKey is { } primaryKey)
                 {
                     entity.HasKey(primaryKey.Columns).HasName(primaryKey.Name);
                 }
+
                 entity.ToTable(table.Name, mapped =>
                 {
                     if (checks.TryGetValue(table.Name, out var tableChecks))

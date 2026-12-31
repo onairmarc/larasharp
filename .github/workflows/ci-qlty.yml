@@ -1,0 +1,51 @@
+name: Qlty CI
+
+on:
+    pull_request:
+        types: [ opened, reopened, synchronize, ready_for_review ]
+
+permissions:
+    contents: read
+
+jobs:
+    qlty:
+        name: Qlty
+        if: github.event.pull_request.draft == false
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@v7
+                with:
+                    persist-credentials: false
+                    fetch-depth: 0
+            # CleanupCode targets .NET 10 and otherwise rolls forward to the runner's newest runtime.
+            -   uses: actions/setup-dotnet@v6
+                env:
+                    DOTNET_INSTALL_DIR: ${{ runner.temp }}/qlty-dotnet
+                with:
+                    dotnet-version: 10.0.x
+            -   name: Install Qlty and JetBrains CleanupCode
+                working-directory: ${{ runner.temp }}
+                shell: bash
+                #language=bash
+                run: |
+                    archive=qlty-x86_64-unknown-linux-gnu.tar.xz
+                    curl -fsSLO "https://github.com/qltysh/qlty/releases/download/v0.682.1/$archive"
+                    echo "d4197573e10b85c9b470f06fa090cb20a23a90a420eecbc02a6860461ece72bd  $archive" | sha256sum --check
+                    mkdir tools
+                    tar -xJf "$archive" -C tools --strip-components=1 qlty-x86_64-unknown-linux-gnu/qlty
+                    dotnet tool install JetBrains.ReSharper.GlobalTools --version 2026.3.1 --tool-path tools
+                    echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+            -   name: Check all files
+                shell: bash
+                env:
+                    QLTY_NO_CLOUD_CONFIG: "true"
+                    NO_COLOR: "1"
+                #language=bash
+                run: |
+                    report="$RUNNER_TEMP/qlty.log"
+                    qlty check --all --no-fix --no-progress --no-upgrade-check </dev/null 2>&1 | tee "$report"
+                    # Qlty can print "No issues" before reporting unformatted files.
+                    if [[ "$(tail -n 1 "$report")" != "✔ No issues" ]]; then
+                        echo "::error::Qlty did not finish with a clean report."
+                        exit 1
+                    fi

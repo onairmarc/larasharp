@@ -32,6 +32,7 @@ public static class MiddlewareExtensions
         }
 
         builder.Finally(BuildPipeline);
+
         return builder;
     }
 

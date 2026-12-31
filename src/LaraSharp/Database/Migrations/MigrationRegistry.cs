@@ -33,7 +33,8 @@ public sealed class MigrationRegistry : IReadOnlyCollection<MigrationRegistratio
 
     public ReadOnlyCollection<MigrationRegistration> Registrations { get; }
 
-    public int Count => Registrations.Count;
+    public int Count
+        => Registrations.Count;
 
     public IEnumerator<MigrationRegistration> GetEnumerator()
         => Registrations.GetEnumerator();

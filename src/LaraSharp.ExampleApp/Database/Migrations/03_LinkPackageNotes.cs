@@ -6,7 +6,8 @@ namespace LaraSharp.ExampleApp.Database.Migrations;
 
 public sealed class LinkPackageNotes : Migration
 {
-    public static MigrationRegistration Registration => new("202612190004_link_package_notes", () => new LinkPackageNotes());
+    public static MigrationRegistration Registration
+        => new("202612190004_link_package_notes", () => new LinkPackageNotes());
 
     protected override void Up(Schema schema)
     {

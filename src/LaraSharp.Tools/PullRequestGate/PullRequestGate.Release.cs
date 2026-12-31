@@ -97,6 +97,7 @@ internal sealed partial class PullRequestGate
             if (change.Kind == ReleaseKind.DeleteRecord)
             {
                 setOperation("remove claimed pull request label");
+
                 try
                 {
                     await github.Issue.Labels.RemoveFromIssue(settings.Owner, settings.Repository, number, "claimed");
@@ -212,7 +213,14 @@ internal sealed partial class PullRequestGate
         return new ReleaseSnapshot(record, links, issue, claims, assignment);
     }
 
-    private enum ReleaseKind { DeleteClaim, DeleteRecord, AddHelpWanted, RemoveClaimed, RemoveAssignee }
+    private enum ReleaseKind
+    {
+        DeleteClaim,
+        DeleteRecord,
+        AddHelpWanted,
+        RemoveClaimed,
+        RemoveAssignee
+    }
 
     private sealed record ReleaseChange(ReleaseKind Kind, long CommentId = 0);
 }

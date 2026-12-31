@@ -29,12 +29,14 @@ internal static class AuthCookie<TUser> where TUser : Authenticatable
     private static Task Respond(HttpResponse response, int status)
     {
         response.StatusCode = status;
+
         return Task.CompletedTask;
     }
 
     private static Task SetRememberLifetime(CookieSigningInContext context, TimeSpan lifetime)
     {
         var ticket = context.Properties;
+
         if (ticket.IsPersistent)
         {
             ticket.AllowRefresh = false;
@@ -47,6 +49,7 @@ internal static class AuthCookie<TUser> where TUser : Authenticatable
     private static async Task ValidatePrincipalAsync(CookieValidatePrincipalContext context)
     {
         var manager = context.HttpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
+
         if (await manager.ValidateSecurityStampAsync(context.Principal) is null)
         {
             context.RejectPrincipal();

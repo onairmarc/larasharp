@@ -31,6 +31,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Method == "PATCH") json = "{}";
             else if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"number":7,"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
@@ -47,10 +48,17 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             }
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
             {
-                json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z",
-                    merge_commit_sha = Sha, @base = new { @ref = "main" } } });
+                json = JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        number = 3, merged_at = "2025-01-01T00:00:00Z",
+                        merge_commit_sha = Sha, @base = new { @ref = "main" }
+                    }
+                });
             }
             else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -58,7 +66,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             command: "release-sync", arguments: ["42", "7"]);
         Assert.True(result.ExitCode == 0, result.Output);
         Assert.Contains(server.Requests, request => request.Path.Contains($"/compare/{baseRef}...", StringComparison.Ordinal) ||
-            request.Path.Contains($"/compare/{Uri.EscapeDataString(baseRef)}...", StringComparison.Ordinal));
+                                                    request.Path.Contains($"/compare/{Uri.EscapeDataString(baseRef)}...", StringComparison.Ordinal));
         Assert.Equal(new[] { "/repos/owner/repo/issues/42", "/repos/owner/repo/issues/3" },
             server.Requests.Where(request => request.Method == "PATCH").Select(request => request.Path));
     }
@@ -82,19 +90,30 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Method == "PATCH") json = "{}";
             else if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
-                json = JsonSerializer.Serialize(new { number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))" });
+                json = JsonSerializer.Serialize(new
+                {
+                    number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
+                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                });
             }
             else if (request.Path.Contains("/compare/", StringComparison.Ordinal))
                 json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha = Sha } } });
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
-                json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
-                    @base = new { @ref = "main" } } });
+                json = JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
+                        @base = new { @ref = "main" }
+                    }
+                });
             else json = JsonSerializer.Serialize(new[] { new { filename, previous_filename = previous } });
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -117,6 +136,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
@@ -133,6 +153,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 json = JsonSerializer.Serialize(new { status, commits = new[] { new { sha = commit } } });
             }
             else json = "[]";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -153,30 +174,43 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Method == "PATCH")
             {
                 var number = int.Parse(request.Path.Split('/')[^1]);
+
                 if (number == 3 && fail)
                 {
                     fail = false;
                     context.Response.StatusCode = 500;
                 }
                 else applied.Add(number);
+
                 json = "{}";
             }
             else if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
-                json = JsonSerializer.Serialize(new { number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
+                json = JsonSerializer.Serialize(new
+                {
+                    number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
                     milestone = applied.Contains(42) ? new { number = 7 } : null,
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))" });
+                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                });
             }
             else if (request.Path.Contains("/compare/", StringComparison.Ordinal))
                 json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha = Sha } } });
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
-                json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
-                    milestone = applied.Contains(3) ? new { number = 7 } : null, @base = new { @ref = "main" } } });
+                json = JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
+                        milestone = applied.Contains(3) ? new { number = 7 } : null, @base = new { @ref = "main" }
+                    }
+                });
             else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -200,11 +234,15 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
-                json = JsonSerializer.Serialize(new { number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))" });
+                json = JsonSerializer.Serialize(new
+                {
+                    number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
+                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                });
             }
             else
             {
@@ -213,6 +251,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 context.Response.Headers.Link = $"<{next}>; rel=\"next\"";
                 json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha = Sha } } });
             }
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -232,6 +271,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         {
             string json;
             var page = context.Request.Query.ContainsKey("page");
+
             if (request.Method == "PATCH") json = "{}";
             else if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
@@ -254,8 +294,15 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                     context.Response.Headers.Link = $"<{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=2>; rel=\"next\"";
                     json = "[]";
                 }
-                else json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z",
-                    merge_commit_sha = Sha, @base = new { @ref = "main" } } });
+                else
+                    json = JsonSerializer.Serialize(new[]
+                    {
+                        new
+                        {
+                            number = 3, merged_at = "2025-01-01T00:00:00Z",
+                            merge_commit_sha = Sha, @base = new { @ref = "main" }
+                        }
+                    });
             }
             else if (!page)
             {
@@ -263,6 +310,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
                 json = "[]";
             }
             else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -282,20 +330,28 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         await using var server = await GitHubLoopbackServer.StartAsync(async (context, request) =>
         {
             string json;
+
             if (request.Method == "PATCH") json = "{}";
             else if (request.Path.EndsWith("/milestones/7", StringComparison.Ordinal)) json = """{"state":"open"}""";
             else if (request.Path.EndsWith("/pulls/42", StringComparison.Ordinal))
             {
-                json = JsonSerializer.Serialize(new { number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
+                json = JsonSerializer.Serialize(new
+                {
+                    number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
                     milestone = new { number = 8 },
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))" });
+                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                });
             }
             else if (request.Path.Contains("/compare/", StringComparison.Ordinal))
                 json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha = Sha } } });
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal))
-                json = JsonSerializer.Serialize(new[] { 12, 3, 9, 3 }.Select(number => new { number, merged_at = "2025-01-01T00:00:00Z",
-                    merge_commit_sha = Sha, @base = new { @ref = "main" }, milestone = new { number = number == 9 ? 7 : 8 } }));
+                json = JsonSerializer.Serialize(new[] { 12, 3, 9, 3 }.Select(number => new
+                {
+                    number, merged_at = "2025-01-01T00:00:00Z",
+                    merge_commit_sha = Sha, @base = new { @ref = "main" }, milestone = new { number = number == 9 ? 7 : 8 }
+                }));
             else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });
@@ -305,6 +361,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
         var writes = server.Requests.Where(request => request.Method == "PATCH").ToArray();
         Assert.Equal(new[] { "/repos/owner/repo/issues/42", "/repos/owner/repo/issues/3", "/repos/owner/repo/issues/12" },
             writes.Select(request => request.Path));
+
         foreach (var write in writes)
         {
             using var body = JsonDocument.Parse(write.Body);
@@ -328,6 +385,7 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             else if (request.Path.Contains("/compare/", StringComparison.Ordinal)) stage = "comparison";
             else if (request.Path.EndsWith("/pulls", StringComparison.Ordinal)) stage = "candidates";
             string json;
+
             if (stage == failure)
             {
                 context.Response.StatusCode = 500;
@@ -335,14 +393,24 @@ public sealed class GitHubReleaseSyncTests(GitHubToolFixture tool)
             }
             else if (stage == "milestone") json = """{"state":"open"}""";
             else if (stage == "release")
-                json = JsonSerializer.Serialize(new { number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
-                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))" });
+                json = JsonSerializer.Serialize(new
+                {
+                    number = 42, state = "open", @base = new { @ref = "main", sha = Sha },
+                    body = $"https://github.com/owner/repo/compare/v1...v2 ([aaaa](https://github.com/owner/repo/commit/{Sha}))"
+                });
             else if (stage == "comparison")
                 json = JsonSerializer.Serialize(new { status = "ahead", commits = new[] { new { sha = Sha } } });
             else if (stage == "candidates")
-                json = JsonSerializer.Serialize(new[] { new { number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
-                    @base = new { @ref = "main" } } });
+                json = JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        number = 3, merged_at = "2025-01-01T00:00:00Z", merge_commit_sha = Sha,
+                        @base = new { @ref = "main" }
+                    }
+                });
             else json = """[{"filename":"src/LaraSharp/Runtime.cs"}]""";
+
             context.Response.ContentType = "application/json";
             await context.Response.WriteAsync(json);
         });

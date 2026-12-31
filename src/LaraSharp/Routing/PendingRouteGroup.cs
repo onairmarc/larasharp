@@ -42,6 +42,7 @@ public sealed class PendingRouteGroup
     private PendingRouteGroup Add(MiddlewareOperation operation)
     {
         _middleware.Add(operation);
+
         return this;
     }
 }
