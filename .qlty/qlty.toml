@@ -35,6 +35,11 @@ version = "1.7.12"
 name = "editorconfig-checker"
 mode = "comment"
 
+# JetBrains understands C# continuation alignment and raw string indentation.
+[[exclude]]
+plugins = ["editorconfig-checker"]
+file_patterns = ["**/*.cs"]
+
 [[plugin]]
 name = "jb-cleanupcode"
 version = "2026.3.1"
