@@ -22,7 +22,7 @@ public sealed class TokenRoutes : IRouteDefinition
         var token = await tokens.CreateTokenAsync(user, "Profile client", abilities: ["profile:read"], cancellationToken: context.RequestAborted);
         context.Response.Headers.CacheControl = "no-store";
 
-        return Results.Ok(new { token = token.PlainTextToken });
+        return Results.Ok(new TokenResponse(token.PlainTextToken));
     }
 
     private static async Task<IResult> RevokeAsync(ApiTokens<User> tokens, CancellationToken cancellationToken)
@@ -30,5 +30,10 @@ public sealed class TokenRoutes : IRouteDefinition
         await tokens.RevokeCurrentTokenAsync(cancellationToken);
 
         return Results.NoContent();
+    }
+
+    private sealed record TokenResponse(string Token)
+    {
+        public override string ToString() => nameof(TokenResponse);
     }
 }

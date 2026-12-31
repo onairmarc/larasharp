@@ -8,7 +8,7 @@ public sealed record ApiTokenOptions
     public string? CsrfCookieDomain { get; set; }
     public bool RegisterMigrations { get; set; } = true;
 
-    internal static ApiTokenOptions Create(Action<ApiTokenOptions>? configure)
+    internal static ApiTokenSettings Create(Action<ApiTokenOptions>? configure)
     {
         var options = new ApiTokenOptions();
         configure?.Invoke(options);
@@ -35,7 +35,7 @@ public sealed record ApiTokenOptions
             throw new ArgumentException("Use a DNS name for the CSRF cookie domain.", nameof(configure));
         }
 
-        return options with { StatefulDomains = [.. options.StatefulDomains] };
+        return new ApiTokenSettings(options);
     }
 
     private static bool IsValidStatefulDomain(string domain)
@@ -43,8 +43,4 @@ public sealed record ApiTokenOptions
            && Uri.TryCreate($"https://{domain}", UriKind.Absolute, out var uri)
            && (uri.Authority.Equals(domain, StringComparison.OrdinalIgnoreCase)
                || $"{uri.Host}:{uri.Port}".Equals(domain, StringComparison.OrdinalIgnoreCase));
-
-    internal bool MatchesStatefulDomain(Uri source)
-        => StatefulDomains.Contains(source.Authority, StringComparer.OrdinalIgnoreCase)
-           || (source.IsDefaultPort && StatefulDomains.Contains($"{source.Host}:{source.Port}", StringComparer.OrdinalIgnoreCase));
 }

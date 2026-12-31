@@ -11,7 +11,7 @@ public static class ApiAuthExtensions
     {
         builder.Add(endpoint =>
         {
-            endpoint.Metadata.Add(endpoint.ApplicationServices.GetService<ApiTokenOptions>() is null
+            endpoint.Metadata.Add(endpoint.ApplicationServices.GetService<ApiTokenSettings>() is null
                 ? new AuthorizeAttribute()
                 : new ApiAuthorization(HasApiCredentials) { AuthenticationSchemes = ApiIdentity.ApiScheme });
         });

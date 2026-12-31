@@ -34,7 +34,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
         Models = Models with { ApiTokens = true };
     }
 
-    protected abstract void RegisterTokenServices(IServiceCollection services, ApiTokenOptions options);
+    protected abstract void RegisterTokenServices(IServiceCollection services, ApiTokenSettings options);
 
     public override void Boot(Application application)
     {
@@ -42,7 +42,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
 
         if (Models.ApiTokens)
         {
-            StatefulApi.Configure(app, app.Services.GetRequiredService<ApiTokenOptions>());
+            StatefulApi.Configure(app, app.Services.GetRequiredService<ApiTokenSettings>());
         }
 
         app.UseAuthentication()
@@ -67,9 +67,10 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     }
 
-    protected override void RegisterTokenServices(IServiceCollection services, ApiTokenOptions tokens)
+    protected override void RegisterTokenServices(IServiceCollection services, ApiTokenSettings tokens)
     {
         services.AddSingleton(tokens);
+        services.AddTransient(_ => tokens.CreateOptions());
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped(provider => new ApiTokens<TUser>(database(provider), tokens,
             provider.GetRequiredService<TimeProvider>(), provider.GetRequiredService<IHttpContextAccessor>()));

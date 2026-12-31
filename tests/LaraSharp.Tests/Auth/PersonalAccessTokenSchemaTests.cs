@@ -66,7 +66,7 @@ public sealed class PersonalAccessTokenSchemaTests
         Assert.True((await apiScope.ServiceProvider.GetRequiredService<UserManager<Member>>().CreateAsync(ownerAccount)).Succeeded);
         var tokens = apiScope.ServiceProvider.GetRequiredService<ApiTokens<Member>>();
         var issued = await tokens.CreateTokenAsync(ownerAccount, "phone", cancellationToken: cancellation);
-        Assert.Equal(ownerAccount.Id, (await tokens.AuthenticateAsync(issued.PlainTextToken, cancellation))?.UserId);
+        Assert.Equal(ownerAccount.Id, (await tokens.VerifyCredentialAsync(issued.PlainTextToken, cancellation))?.UserId);
     }
 
     private sealed class Member : Authenticatable;
@@ -105,7 +105,7 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             Assert.Contains("token:0", indexes);
 
             var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
-            var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(1));
+            var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(7));
             var issued = await tokens.CreateTokenAsync(owner, "phone", ["read"], expiry, cancellation);
             var saved = await db.Set<PersonalAccessToken>().AsNoTracking().SingleAsync(cancellation);
             Assert.True(saved.Id > 0);
@@ -119,7 +119,9 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             Assert.Equal(DateTimeKind.Utc, saved.ExpiresAt?.Kind);
             Assert.Equal(DateTimeKind.Utc, saved.CreatedAt.Kind);
             Assert.Equal(DateTimeKind.Utc, saved.UpdatedAt.Kind);
-            Assert.NotNull(await tokens.AuthenticateAsync(issued.PlainTextToken, cancellation));
+            var verified = await tokens.VerifyCredentialAsync(issued.PlainTextToken, cancellation);
+            Assert.NotNull(verified);
+            Assert.NotNull(await tokens.RecordUsageAsync(verified, cancellation));
             var used = Assert.Single(await tokens.GetTokensAsync(owner, cancellationToken: cancellation));
             Assert.Equal(DateTimeKind.Utc, used.LastUsedAt?.Kind);
 

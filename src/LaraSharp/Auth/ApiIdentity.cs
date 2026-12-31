@@ -15,15 +15,23 @@ internal sealed record ApiIdentity(string UserIdClaimType, PersonalAccessToken T
     // Claims transformations can clone an identity, so bind the token to a request-specific claim.
     private readonly string _binding = Guid.NewGuid().ToString("N");
 
-    internal static async Task<ClaimsPrincipal> CreateAsync<TUser>(HttpContext context, SignInManager<TUser> signIn,
-        TUser user, PersonalAccessToken token) where TUser : Authenticatable
+    internal static async Task<ClaimsIdentity?> CreateAsync<TUser>(SignInManager<TUser> signIn, TUser user) where TUser : Authenticatable
     {
         var principal = await signIn.CreateUserPrincipalAsync(user);
+        if (SelectedIdentity(principal) is not { } selected)
+        {
+            return null;
+        }
+
         var claims = signIn.Options.ClaimsIdentity;
-        var current = new ApiIdentity(claims.UserIdClaimType, token);
-        var identity = new ClaimsIdentity(principal.Claims, TokenScheme, claims.UserNameClaimType, claims.RoleClaimType);
-        identity.AddClaim(new Claim(BindingClaim, current._binding));
-        context.Features.Set(current);
+
+        return new ClaimsIdentity(selected.Claims, TokenScheme, claims.UserNameClaimType, claims.RoleClaimType);
+    }
+
+    internal ClaimsPrincipal Bind(HttpContext context, ClaimsIdentity identity)
+    {
+        identity.AddClaim(new Claim(BindingClaim, _binding));
+        context.Features.Set(this);
 
         return new ClaimsPrincipal(identity);
     }
@@ -57,15 +65,16 @@ internal sealed record ApiIdentity(string UserIdClaimType, PersonalAccessToken T
             return false;
         }
 
-        var options = context.RequestServices.GetService<ApiTokenOptions>();
+        var options = context.RequestServices.GetService<ApiTokenSettings>();
 
         return options is null || StatefulApi.IsFirstParty(context.Request, options);
     }
 
-    private static ClaimsIdentity? SelectedIdentity(ClaimsPrincipal principal, string scheme)
+    private static ClaimsIdentity? SelectedIdentity(ClaimsPrincipal principal, string? scheme = null)
     {
         // ASP.NET Core merges identities from all successful policy schemes.
-        if (principal.Identity is not ClaimsIdentity selected || selected.AuthenticationType != scheme)
+        if (principal.Identity is not ClaimsIdentity { IsAuthenticated: true } selected ||
+            (scheme is not null && selected.AuthenticationType != scheme))
         {
             return null;
         }

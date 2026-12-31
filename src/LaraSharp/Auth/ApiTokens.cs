@@ -8,11 +8,11 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     private const int DefaultPageSize = 25;
     private const int MaxPageSize = 100;
     private readonly DbContext _database;
-    private readonly ApiTokenOptions _options;
+    private readonly ApiTokenSettings _options;
     private readonly TimeProvider _clock;
     private readonly IHttpContextAccessor _accessor;
 
-    internal ApiTokens(DbContext database, ApiTokenOptions options, TimeProvider clock, IHttpContextAccessor accessor)
+    internal ApiTokens(DbContext database, ApiTokenSettings options, TimeProvider clock, IHttpContextAccessor accessor)
     {
         _database = database;
         _options = options;
@@ -93,7 +93,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    internal async Task<PersonalAccessToken?> AuthenticateAsync(string bearer, CancellationToken cancellationToken)
+    internal async Task<PersonalAccessToken?> VerifyCredentialAsync(string bearer, CancellationToken cancellationToken)
     {
         if (TokenCredential.Parse(bearer) is not (var id, var credential))
         {
@@ -108,16 +108,12 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             return null;
         }
 
-        if (!credential.Matches(token.TokenHash))
-        {
-            return null;
-        }
-
-        return await RecordUsageAsync(token, now, cancellationToken);
+        return credential.Matches(token.TokenHash) ? token : null;
     }
 
-    private async Task<PersonalAccessToken?> RecordUsageAsync(PersonalAccessToken token, DateTime now, CancellationToken cancellationToken)
+    internal async Task<PersonalAccessToken?> RecordUsageAsync(PersonalAccessToken token, CancellationToken cancellationToken)
     {
+        var now = _clock.GetUtcNow().UtcDateTime;
         var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash);
         var updated = await verified
             .Where(row => row.LastUsedAt == null || row.LastUsedAt < now)

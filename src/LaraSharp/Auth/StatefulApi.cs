@@ -15,7 +15,7 @@ public static class StatefulApi
     private const string XsrfHeader = "X-XSRF-TOKEN";
     private const string XsrfCookie = "XSRF-TOKEN";
 
-    internal static bool IsFirstParty(HttpRequest request, ApiTokenOptions options)
+    internal static bool IsFirstParty(HttpRequest request, ApiTokenSettings options)
     {
         var headers = request.Headers;
         var hasOrigin = headers.TryGetValue(HeaderNames.Origin, out var source);
@@ -52,7 +52,7 @@ public static class StatefulApi
                && (host.Port is int port ? source.Port == port : source.IsDefaultPort);
     }
 
-    internal static void Configure(WebApplication app, ApiTokenOptions options)
+    internal static void Configure(WebApplication app, ApiTokenSettings options)
     {
         if (options.StatefulDomains.Length > 0 && app.Services.GetService<ICorsService>() is not null)
         {
@@ -77,7 +77,7 @@ public static class StatefulApi
     public static RouteHandlerBuilder MapCsrfCookie(this Router routes, string path = "/csrf-cookie")
         => routes.Get(path, IssueCookie).AllowAnonymous();
 
-    private static IResult IssueCookie(HttpContext context, ApiTokenOptions options, IAntiforgery csrf, IOptions<AntiforgeryOptions> antiforgery)
+    private static IResult IssueCookie(HttpContext context, ApiTokenSettings options, IAntiforgery csrf, IOptions<AntiforgeryOptions> antiforgery)
     {
         if (!IsFirstParty(context.Request, options))
         {

@@ -50,6 +50,38 @@ public sealed class ApiTokenLifecycleTests
         Assert.Equal(saved.CreatedAt, saved.UpdatedAt);
     }
 
+    [Theory]
+    [InlineData(0L, "desktop", "read", "user")]
+    [InlineData(2L, "desktop", "read", "user")]
+    [InlineData(1L, " ", "read", "name")]
+    [InlineData(1L, "desktop", " ", "abilities")]
+    public async Task CreateTokenAsync_InvalidInput_RejectsWithoutSavingToken(long ownerId, string name, string ability, string parameter)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
+        await using var scope = host.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var user = new User { Id = ownerId };
+
+        await Assert.ThrowsAsync<ArgumentException>(parameter, () => tokens.CreateTokenAsync(user, name, [ability], cancellationToken: ct));
+        Assert.False(await database.Set<PersonalAccessToken>().AnyAsync(ct));
+    }
+
+    [Fact]
+    public async Task CreateTokenAsync_OversizedName_RejectsWithoutSavingToken()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
+        await using var scope = host.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var name = new string('a', PersonalAccessToken.MaxNameLength + 1);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("name", () => tokens.CreateTokenAsync(new User { Id = 1 }, name, cancellationToken: ct));
+        Assert.False(await database.Set<PersonalAccessToken>().AnyAsync(ct));
+    }
+
     [Fact]
     public async Task CreateTokenAsync_PendingChanges_LeavesChangesUnsavedAndIssuesNoToken()
     {
@@ -70,7 +102,7 @@ public sealed class ApiTokenLifecycleTests
     }
 
     [Fact]
-    public async Task AuthenticateAsync_OnlyValidCredentials_UpdateLastUse()
+    public async Task VerifyCredentialAsync_OnlyValidCredentials_UpdateLastUse()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
@@ -78,12 +110,14 @@ public sealed class ApiTokenLifecycleTests
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = 1 };
         var issued = await tokens.CreateTokenAsync(user, "desktop", cancellationToken: ct);
-        Assert.Null(await tokens.AuthenticateAsync("0" + issued.PlainTextToken, ct));
-        Assert.Null(await tokens.AuthenticateAsync(issued.PlainTextToken + "x", ct));
-        Assert.Null(await tokens.AuthenticateAsync(issued.AccessToken.TokenHash, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync("0" + issued.PlainTextToken, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(issued.PlainTextToken + "x", ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(issued.AccessToken.TokenHash, ct));
         Assert.Null(Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct)).LastUsedAt);
 
-        var authenticated = await tokens.AuthenticateAsync(issued.PlainTextToken, ct);
+        var verified = await tokens.VerifyCredentialAsync(issued.PlainTextToken, ct);
+        Assert.NotNull(verified);
+        var authenticated = await tokens.RecordUsageAsync(verified, ct);
         Assert.NotNull(authenticated);
         Assert.True(authenticated.Can("messages:write"));
         var saved = Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct));
@@ -93,7 +127,7 @@ public sealed class ApiTokenLifecycleTests
     }
 
     [Fact]
-    public async Task AuthenticateAsync_EarlierRequest_PreservesLatestUseUntilRevoked()
+    public async Task RecordUsageAsync_EarlierRequest_PreservesLatestUseUntilRevoked()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new TestClock();
@@ -104,10 +138,12 @@ public sealed class ApiTokenLifecycleTests
         var issued = await tokens.CreateTokenAsync(user, "desktop", cancellationToken: ct);
         clock.Advance(TimeSpan.FromMinutes(2));
         var latest = clock.GetUtcNow().UtcDateTime;
-        Assert.NotNull(await tokens.AuthenticateAsync(issued.PlainTextToken, ct));
+        var verified = await tokens.VerifyCredentialAsync(issued.PlainTextToken, ct);
+        Assert.NotNull(verified);
+        Assert.NotNull(await tokens.RecordUsageAsync(verified, ct));
 
         clock.Advance(TimeSpan.FromMinutes(-1));
-        var earlier = await tokens.AuthenticateAsync(issued.PlainTextToken, ct);
+        var earlier = await tokens.RecordUsageAsync(verified, ct);
         Assert.NotNull(earlier);
         Assert.Equal(latest, earlier.LastUsedAt);
         Assert.Equal(latest, earlier.UpdatedAt);
@@ -115,7 +151,8 @@ public sealed class ApiTokenLifecycleTests
         Assert.Equal(latest, saved.LastUsedAt);
         Assert.Equal(latest, saved.UpdatedAt);
         Assert.True(await tokens.RevokeTokenAsync(user, saved.Id, ct));
-        Assert.Null(await tokens.AuthenticateAsync(issued.PlainTextToken, ct));
+        Assert.Null(await tokens.RecordUsageAsync(verified, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(issued.PlainTextToken, ct));
     }
 
     [Fact]
@@ -137,8 +174,8 @@ public sealed class ApiTokenLifecycleTests
         Assert.False(await tokens.RevokeTokenAsync(other, first.AccessToken.Id, ct));
         Assert.Equal(0, await tokens.RevokeAllTokensAsync(other, ct));
         Assert.True(await tokens.RevokeTokenAsync(owner, first.AccessToken.Id, ct));
-        Assert.Null(await tokens.AuthenticateAsync(first.PlainTextToken, ct));
-        Assert.NotNull(await tokens.AuthenticateAsync(second.PlainTextToken, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(first.PlainTextToken, ct));
+        Assert.NotNull(await tokens.VerifyCredentialAsync(second.PlainTextToken, ct));
         Assert.Equal(1, await tokens.RevokeAllTokensAsync(owner, ct));
         Assert.Empty(await tokens.GetTokensAsync(owner, cancellationToken: ct));
     }
@@ -159,8 +196,8 @@ public sealed class ApiTokenLifecycleTests
         Assert.Equal(0, await tokens.PruneExpiredAsync(ct));
         clock.Advance(hour);
         Assert.Equal(1, await tokens.PruneExpiredAsync(ct));
-        Assert.Null(await tokens.AuthenticateAsync(expiring.PlainTextToken, ct));
-        Assert.NotNull(await tokens.AuthenticateAsync(permanent.PlainTextToken, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(expiring.PlainTextToken, ct));
+        Assert.NotNull(await tokens.VerifyCredentialAsync(permanent.PlainTextToken, ct));
         Assert.Equal(permanent.AccessToken.Id, Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct)).Id);
     }
 
@@ -178,13 +215,13 @@ public sealed class ApiTokenLifecycleTests
         var late = await tokens.CreateTokenAsync(user, "late", expiresAt: clock.GetUtcNow() + hour * 3, cancellationToken: ct);
 
         clock.Advance(hour);
-        Assert.Null(await tokens.AuthenticateAsync(early.PlainTextToken, ct));
-        Assert.NotNull(await tokens.AuthenticateAsync(late.PlainTextToken, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(early.PlainTextToken, ct));
+        Assert.NotNull(await tokens.VerifyCredentialAsync(late.PlainTextToken, ct));
         Assert.Equal(1, await tokens.PruneExpiredAsync(ct));
         Assert.Equal(late.AccessToken.Id, Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct)).Id);
 
         clock.Advance(hour);
-        Assert.Null(await tokens.AuthenticateAsync(late.PlainTextToken, ct));
+        Assert.Null(await tokens.VerifyCredentialAsync(late.PlainTextToken, ct));
         Assert.Equal(1, await tokens.PruneExpiredAsync(ct));
         Assert.Empty(await tokens.GetTokensAsync(user, cancellationToken: ct));
     }

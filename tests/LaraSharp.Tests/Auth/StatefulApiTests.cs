@@ -42,18 +42,46 @@ public sealed class StatefulApiTests
         request.Headers.Origin = origin;
         request.Headers.Referer = referer;
         request.Headers["Sec-Fetch-Site"] = site;
-        var options = new ApiTokenOptions { StatefulDomains = ["app.example.test:443", "localhost:5173"] };
+        var options = ApiTokenOptions.Create(tokens => tokens.StatefulDomains = ["app.example.test:443", "localhost:5173"]);
 
         Assert.Equal(expected, StatefulApi.IsFirstParty(request, options));
     }
 
     [Fact]
+    public async Task RequireApiAuth_ChangingInjectedOptions_CannotExtendTokenLifetime()
+    {
+        var clock = new TestClock();
+        var lifetime = TimeSpan.FromHours(1);
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
+            builder.WithApiTokens(options => options.Expiration = lifetime).WithRoutes<SpaRoutes>();
+        });
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var issued = await tokens.CreateTokenAsync(new User { Id = 1 }, "phone", cancellationToken: TestContext.Current.CancellationToken);
+        using var before = await host.SendBearerAsync("/api", issued.PlainTextToken);
+        before.EnsureSuccessStatusCode();
+        using var mutation = await host.SendAsync("/change-options");
+        mutation.EnsureSuccessStatusCode();
+        clock.Advance(lifetime);
+
+        using var expired = await host.SendBearerAsync("/api", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, expired.StatusCode);
+    }
+
+    [Fact]
     public async Task RequireApiAuth_SignedInBrowser_RestrictsCookieToTrustedOrigins()
     {
+        string[] domains = ["localhost:5173"];
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
-            builder.WithApiTokens(options => options.StatefulDomains = ["localhost:5173"]));
+            builder.WithApiTokens(options => options.StatefulDomains = domains).WithRoutes<SpaRoutes>());
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
+        domains[0] = "attacker.test";
+        using var mutation = await host.SendAsync("/change-options");
+        mutation.EnsureSuccessStatusCode();
+
         using var foreign = new HttpRequestMessage(HttpMethod.Get, "/api");
         foreign.Headers.Add("Origin", "https://attacker.test");
         using var rejected = await host.SendAsync(foreign);
@@ -147,6 +175,8 @@ public sealed class StatefulApiTests
             options.StatefulDomains = ["app.example.test"];
             options.CsrfCookieDomain = "example.test";
         }).WithRoutes<SpaRoutes>());
+        using var mutation = await host.SendAsync("/change-options");
+        mutation.EnsureSuccessStatusCode();
         using var client = Assert.IsType<TestServer>(host.Services.GetRequiredService<IServer>()).CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.test/csrf-cookie");
         request.Headers.Add("Origin", "https://app.example.test");
@@ -163,6 +193,15 @@ public sealed class StatefulApiTests
     public sealed class SpaRoutes : IRouteDefinition
     {
         public void Map(Router routes)
-            => routes.MapCsrfCookie();
+        {
+            routes.MapCsrfCookie();
+            routes.Get("/change-options", (ApiTokenOptions options) =>
+            {
+                options.Expiration = null;
+                Array.Fill(options.StatefulDomains, "attacker.test");
+                options.CsrfCookieDomain = null;
+                return Results.NoContent();
+            });
+        }
     }
 }

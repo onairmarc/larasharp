@@ -25,14 +25,17 @@ internal sealed class PersonalAccessTokenHandler<TUser>(
             return AuthenticateResult.NoResult();
         }
 
-        var token = await tokens.AuthenticateAsync(header[prefix.Length..], Context.RequestAborted);
+        var token = await tokens.VerifyCredentialAsync(header[prefix.Length..], Context.RequestAborted);
 
-        if (token is null || await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture)) is not { } user)
+        if (token is null ||
+            await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture)) is not { } user ||
+            await ApiIdentity.CreateAsync(signIn, user) is not { } identity ||
+            await tokens.RecordUsageAsync(token, Context.RequestAborted) is not { } used)
         {
             return AuthenticateResult.Fail("Invalid access token.");
         }
 
-        var principal = await ApiIdentity.CreateAsync(Context, signIn, user, token);
+        var principal = new ApiIdentity(signIn.Options.ClaimsIdentity.UserIdClaimType, used).Bind(Context, identity);
 
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }

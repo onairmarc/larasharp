@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
 using System.Text.Json;
 using LaraSharp.Auth;
 using LaraSharp.ExampleApp.Providers;
@@ -12,7 +13,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace LaraSharp.Tests.Auth;
@@ -121,6 +124,59 @@ public sealed class ApiAuthenticationTests
         Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
         using var unsafeWrite = await host.SendBearerAsync("/identity/write", credential, HttpMethod.Post);
         Assert.Equal(HttpStatusCode.BadRequest, unsafeWrite.StatusCode);
+    }
+
+    [Fact]
+    public async Task RequireApiToken_MixedFactoryIdentities_RejectsElevatedPermission()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddScoped<IUserClaimsPrincipalFactory<User>, MixedClaimsFactory>();
+            builder.NativeBuilder.Services.AddAuthorization(options =>
+                options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireClaim("permission", "manage").Build());
+            builder.WithApiTokens().WithRoutes<IdentityRoutes>();
+        });
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var owner = new User { Id = 1 };
+        var issued = await tokens.CreateTokenAsync(owner, "desktop", ["manage"], cancellationToken: ct);
+
+        using var response = await host.SendBearerAsync("/identity/managed", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(Assert.Single(await tokens.GetTokensAsync(owner, cancellationToken: ct)).LastUsedAt);
+    }
+
+    [Fact]
+    public async Task RequireApiToken_UnresolvableOwner_RejectsWithoutRecordingUsage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<IdentityRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var owner = new User { Id = 1 };
+        var issued = await tokens.CreateTokenAsync(owner, "desktop", cancellationToken: ct);
+        var db = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        // Keep the token row when deleting its owner on this host's private SQLite connection.
+        await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = OFF", ct);
+        Assert.Equal(1, await db.Set<User>().ExecuteDeleteAsync(ct));
+        await db.Database.ExecuteSqlRawAsync("PRAGMA foreign_keys = ON", ct);
+
+        using var response = await host.SendBearerAsync("/identity/token", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(Assert.Single(await tokens.GetTokensAsync(owner, cancellationToken: ct)).LastUsedAt);
+    }
+
+    private sealed class MixedClaimsFactory(UserManager<User> users, IOptions<IdentityOptions> options)
+        : UserClaimsPrincipalFactory<User>(users, options)
+    {
+        public override async Task<ClaimsPrincipal> CreateAsync(User user)
+        {
+            var principal = await base.CreateAsync(user);
+            principal.AddIdentity(new ClaimsIdentity([new Claim("permission", "manage")], "Other"));
+
+            return principal;
+        }
     }
 
     [Fact]
