@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LaraSharp.Auth;
@@ -88,13 +87,13 @@ public sealed class ApiAuthenticationTests
         using var logout = await host.SendAsync("/end", HttpMethod.Post);
         logout.EnsureSuccessStatusCode();
 
-        using var user = await SendAsync(host, "/api/user", credential);
+        using var user = await host.SendBearerAsync("/api/user", credential);
         Assert.Contains(BrowserAuthHost.Email, await user.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var browser = await SendAsync(host, "/private", credential);
+        using var browser = await host.SendBearerAsync("/private", credential);
         Assert.Equal(HttpStatusCode.Redirect, browser.StatusCode);
-        using var revoke = await SendAsync(host, "/api/token", credential, HttpMethod.Delete);
+        using var revoke = await host.SendBearerAsync("/api/token", credential, HttpMethod.Delete);
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
-        using var after = await SendAsync(host, "/api/user", credential);
+        using var after = await host.SendBearerAsync("/api/user", credential);
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
 
@@ -108,19 +107,19 @@ public sealed class ApiAuthenticationTests
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var issued = await tokens.CreateTokenAsync(other, "tablet", [], cancellationToken: TestContext.Current.CancellationToken);
         var credential = issued.PlainTextToken;
-        using var write = await SendAsync(host, "/identity/write", credential, HttpMethod.Post);
+        using var write = await host.SendBearerAsync("/identity/write", credential, HttpMethod.Post);
         Assert.Equal(HttpStatusCode.NoContent, write.StatusCode);
-        using var explicitlyProtected = await SendAsync(host, "/identity/required", credential, HttpMethod.Post);
+        using var explicitlyProtected = await host.SendBearerAsync("/identity/required", credential, HttpMethod.Post);
         Assert.Equal(HttpStatusCode.BadRequest, explicitlyProtected.StatusCode);
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
-        using var session = await SendAsync(host, "/identity", credential);
+        using var session = await host.SendBearerAsync("/identity", credential);
         Assert.Equal("1::True", await session.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var tokenOnly = await SendAsync(host, "/identity/token", credential);
+        using var tokenOnly = await host.SendBearerAsync("/identity/token", credential);
         Assert.Equal($"{other.Id}:{issued.AccessToken.Id}:False", await tokenOnly.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        using var invalid = await SendAsync(host, "/identity/token", credential + "x");
+        using var invalid = await host.SendBearerAsync("/identity/token", credential + "x");
         Assert.Equal(HttpStatusCode.Unauthorized, invalid.StatusCode);
-        using var unsafeWrite = await SendAsync(host, "/identity/write", credential, HttpMethod.Post);
+        using var unsafeWrite = await host.SendBearerAsync("/identity/write", credential, HttpMethod.Post);
         Assert.Equal(HttpStatusCode.BadRequest, unsafeWrite.StatusCode);
     }
 
@@ -139,14 +138,6 @@ public sealed class ApiAuthenticationTests
         Assert.True(auth.TokenCant("write"));
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApiTokens<User>>().GetTokensAsync(user,
             cancellationToken: TestContext.Current.CancellationToken));
-    }
-
-    private static async Task<HttpResponseMessage> SendAsync(BrowserAuthHost host, string path, string credential, HttpMethod? method = null)
-    {
-        using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
-
-        return await host.SendAsync(request);
     }
 
     public sealed class IdentityRoutes : IRouteDefinition

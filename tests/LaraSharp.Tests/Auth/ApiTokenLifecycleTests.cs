@@ -97,11 +97,7 @@ public sealed class ApiTokenLifecycleTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new TestClock();
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
-        {
-            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
-            builder.WithApiTokens();
-        });
+        await using var host = await BrowserAuthHost.StartWithApiTokensAsync(clock);
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = 1 };
@@ -152,11 +148,7 @@ public sealed class ApiTokenLifecycleTests
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new TestClock();
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
-        {
-            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
-            builder.WithApiTokens();
-        });
+        await using var host = await BrowserAuthHost.StartWithApiTokensAsync(clock);
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = 1 };
@@ -178,11 +170,7 @@ public sealed class ApiTokenLifecycleTests
         var ct = TestContext.Current.CancellationToken;
         var clock = new TestClock();
         var hour = TimeSpan.FromHours(1);
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
-        {
-            builder.NativeBuilder.Services.AddSingleton<TimeProvider>(clock);
-            builder.WithApiTokens(options => options.Expiration = hour * 2);
-        });
+        await using var host = await BrowserAuthHost.StartWithApiTokensAsync(clock, expiration: hour * 2);
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = 1 };

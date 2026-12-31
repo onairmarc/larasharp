@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using LaraSharp.Auth;
@@ -55,9 +54,7 @@ public sealed class ExampleAppAuthTests
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var issued = await tokens.CreateTokenAsync(user, "Limited client", ["profile:write"], cancellationToken: TestContext.Current.CancellationToken);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/user");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", issued.PlainTextToken);
-        using var response = await host.SendAsync(request);
+        using var response = await host.SendBearerAsync("/api/user", issued.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using LaraSharp.Auth;
 using LaraSharp.ExampleApp.Routes;
 using Account = LaraSharp.Auth.User;
@@ -37,6 +38,13 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
 
     internal static Task<BrowserAuthHost> StartWithAccountRoutesAsync()
         => StartAsync(configureRoutes: builder => builder.WithRoutes<AccountRoutes>());
+
+    internal static Task<BrowserAuthHost> StartWithApiTokensAsync(TimeProvider clock, TimeSpan? expiration = null)
+        => StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.AddSingleton(clock);
+            builder.WithApiTokens(options => options.Expiration = expiration);
+        });
 
     internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<LaraSharp.Foundation.ApplicationBuilder>? configureRoutes = null)
     {
@@ -153,6 +161,14 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         var form = new FormUrlEncodedContent(fields.Append(new KeyValuePair<string, string>(name, WebUtility.HtmlDecode(token))));
 
         return SendAsync(path, HttpMethod.Post, csrf: false, form);
+    }
+
+    internal async Task<HttpResponseMessage> SendBearerAsync(string path, string credential, HttpMethod? method = null)
+    {
+        using var request = new HttpRequestMessage(method ?? HttpMethod.Get, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+
+        return await SendAsync(request);
     }
 
     internal async Task<HttpResponseMessage> SendAsync(string path, HttpMethod? method = null, bool csrf = true, HttpContent? content = null)

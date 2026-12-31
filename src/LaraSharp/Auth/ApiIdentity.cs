@@ -6,38 +6,42 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth;
 
-internal sealed record ApiIdentity(string Binding, string UserIdClaimType, PersonalAccessToken Token)
+internal sealed record ApiIdentity(string UserIdClaimType, PersonalAccessToken Token)
 {
     private const string BindingClaim = "LaraSharp.ApiToken.Binding";
     internal const string ApiScheme = "LaraSharp.Api";
     internal const string TokenScheme = "LaraSharp.ApiToken";
 
+    // Claims transformations can clone an identity, so bind the token to a request-specific claim.
+    private readonly string _binding = Guid.NewGuid().ToString("N");
+
     internal static async Task<ClaimsPrincipal> CreateAsync<TUser>(HttpContext context, SignInManager<TUser> signIn,
         TUser user, PersonalAccessToken token) where TUser : Authenticatable
     {
         var principal = await signIn.CreateUserPrincipalAsync(user);
-        var identity = new ClaimsIdentity(principal.Claims, TokenScheme,
-            signIn.Options.ClaimsIdentity.UserNameClaimType, signIn.Options.ClaimsIdentity.RoleClaimType);
-        // Claims transformations can clone the identity. Bind its claims to this authentication only.
-        var binding = Guid.NewGuid().ToString("N");
-        identity.AddClaim(new Claim(BindingClaim, binding));
-        context.Features.Set(new ApiIdentity(binding, signIn.Options.ClaimsIdentity.UserIdClaimType, token));
+        var claims = signIn.Options.ClaimsIdentity;
+        var current = new ApiIdentity(claims.UserIdClaimType, token);
+        var identity = new ClaimsIdentity(principal.Claims, TokenScheme, claims.UserNameClaimType, claims.RoleClaimType);
+        identity.AddClaim(new Claim(BindingClaim, current._binding));
+        context.Features.Set(current);
 
         return new ClaimsPrincipal(identity);
     }
 
     internal static PersonalAccessToken? CurrentToken(HttpContext? context)
     {
-        if (context?.Features.Get<ApiIdentity>() is not { } current ||
-            SelectedIdentity(context.User, TokenScheme) is not { } identity ||
-            !identity.HasClaim(BindingClaim, current.Binding) ||
-            identity.FindFirst(current.UserIdClaimType)?.Value != current.Token.UserId.ToString(CultureInfo.InvariantCulture))
+        if (context?.Features.Get<ApiIdentity>() is not { } current)
         {
             return null;
         }
 
-        return current.Token;
+        return current.Matches(context.User) ? current.Token : null;
     }
+
+    private bool Matches(ClaimsPrincipal principal)
+        => SelectedIdentity(principal, TokenScheme) is { } identity &&
+           identity.HasClaim(BindingClaim, _binding) &&
+           identity.FindFirst(UserIdClaimType)?.Value == Token.UserId.ToString(CultureInfo.InvariantCulture);
 
     internal static bool TokenCan(HttpContext context, string ability)
     {

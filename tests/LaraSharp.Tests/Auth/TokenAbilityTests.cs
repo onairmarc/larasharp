@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Claims;
 using LaraSharp.Auth;
 using LaraSharp.Routing;
@@ -29,10 +28,8 @@ public sealed class TokenAbilityTests
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var token = await tokens.CreateTokenAsync(new User { Id = 1 }, "phone", ["read", "write"], cancellationToken: TestContext.Current.CancellationToken);
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/publish");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.PlainTextToken);
 
-        using var response = await host.SendAsync(request);
+        using var response = await host.SendBearerAsync("/publish", token.PlainTextToken);
 
         Assert.Equal(expected, response.StatusCode);
     }
@@ -110,10 +107,8 @@ public sealed class TokenAbilityTests
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var token = await tokens.CreateTokenAsync(user, "phone", abilities: secondAbility is null ? [ability] : [ability, secondAbility],
             cancellationToken: TestContext.Current.CancellationToken);
-        using var request = new HttpRequestMessage(HttpMethod.Get, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token.PlainTextToken);
 
-        using var response = await host.SendAsync(request);
+        using var response = await host.SendBearerAsync(path, token.PlainTextToken);
 
         Assert.Equal(expected, response.StatusCode);
     }

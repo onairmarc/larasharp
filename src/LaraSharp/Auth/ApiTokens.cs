@@ -100,8 +100,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             return null;
         }
 
-        var match = Tokens.Where(token => token.Id == id);
-        var token = await match.AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        var token = await Tokens.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
 
         if (token is null || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
@@ -114,8 +113,14 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             return null;
         }
 
-        var verified = match.Where(row => row.TokenHash == token.TokenHash);
-        var updated = await verified.Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
+        return await RecordUsageAsync(token, now, cancellationToken);
+    }
+
+    private async Task<PersonalAccessToken?> RecordUsageAsync(PersonalAccessToken token, DateTime now, CancellationToken cancellationToken)
+    {
+        var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash);
+        var updated = await verified
+            .Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(row => row.LastUsedAt, now)
                 .SetProperty(row => row.UpdatedAt, row => row.UpdatedAt < now ? now : row.UpdatedAt), cancellationToken);
@@ -123,7 +128,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         if (updated == 0)
         {
             // A newer request may have won the update, or the token may have been revoked.
-            return await verified.AsNoTracking().SingleOrDefaultAsync(row => row.LastUsedAt >= now, cancellationToken);
+            return await verified.SingleOrDefaultAsync(row => row.LastUsedAt >= now, cancellationToken);
         }
 
         token.LastUsedAt = now;
