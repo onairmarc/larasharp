@@ -2,8 +2,8 @@
 
 Read configuration once when constructing a typed configuration object, and let consumers read its properties.
 
-As with [data transfer objects](./data-transfer-objects.md), typed properties show the contract. Configuration objects also read settings during construction
-or binding, so consumers can use the values without repeating lookups.
+As with [data transfer objects](./data-transfer-objects.md), typed properties show the contract. Configuration objects also read settings during construction or
+binding, so consumers can use the values without repeating lookups.
 
 **Rules:**
 

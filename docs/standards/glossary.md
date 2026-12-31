@@ -2,10 +2,13 @@
 
 ## Projects and repository layout
 
-- **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use `LaraSharp`.
-- **[LaraSharp.Generators](../../src/LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during compilation.
+- **LaraSharp** (Laravel for C#) — a framework that brings familiar Laravel concepts to idiomatic C# and ASP.NET Core. The library and its namespaces use
+  `LaraSharp`.
+- **[LaraSharp.Generators](../../src/LaraSharp.Generators/README.md)** — emits service and model registries and checks for duplicate middleware during
+  compilation.
 - **[LaraSharp.Analyzers](../../src/LaraSharp.Analyzers/README.md)** — checks C# style independently of registry generation.
-- **[LaraSharp.ExampleApp](../../src/LaraSharp.ExampleApp/README.md)** — the runnable host that exercises the framework from an application developer's perspective.
+- **[LaraSharp.ExampleApp](../../src/LaraSharp.ExampleApp/README.md)** — the runnable host that exercises the framework from an application developer's
+  perspective.
 - **[LaraSharp.ExamplePackage](../../src/LaraSharp.ExamplePackage/README.md)** — a package that contributes services, routes, and migrations through a provider.
 - **[LaraSharp.Tools](../../src/LaraSharp.Tools/README.md)** — a separate executable for GitHub issue, pull request, and release workflows.
 - **[LaraSharp.Tests](../../tests/LaraSharp.Tests/)** — the framework test suite, including Roslyn diagnostics, generated code, and example integrations.

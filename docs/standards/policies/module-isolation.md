@@ -3,8 +3,8 @@
 Independently owned domain modules expose their data and invariants through their own published services and contracts.
 
 Direct access to another module's persistence couples consumers to its schema and bypasses the owner's rules. A service boundary protects both reads and writes.
-Shared framework primitives are not domain data and can be shared without a service wrapper.
-See [the reach model](#the-reach-model) for permitted calls and [when the boundary moves](#when-the-boundary-moves) for contract changes.
+Shared framework primitives are not domain data and can be shared without a service wrapper. See [the reach model](#the-reach-model) for permitted calls and
+[when the boundary moves](#when-the-boundary-moves) for contract changes.
 
 **Rules:**
 
@@ -16,8 +16,8 @@ See [the reach model](#the-reach-model) for permitted calls and [when the bounda
 - Shared framework and shared-kernel primitives may be used across modules.
 - Record long-lived published services, contracts, and events when domain modules are introduced, and update that record and tests when the boundary changes.
 
-**Example:** An application can read `SessionLifetime` directly from a `BrowserAuthOptions` value it owns. To read or change account status owned by a
-separate domain, call the account service. A shared `DbContext` does not grant access to another domain's tables.
+**Example:** An application can read `SessionLifetime` directly from a `BrowserAuthOptions` value it owns. To read or change account status owned by a separate
+domain, call the account service. A shared `DbContext` does not grant access to another domain's tables.
 
 > Severity for plan review: **BLOCK**.
 
@@ -51,13 +51,13 @@ Use [typed transfer objects](./data-transfer-objects.md) at serialization bounda
 Name the operation for the behavior the consumer needs. Resolve the owner's published service through dependency injection. Keep validation, persistence,
 events, and internal job dispatch with the owner. A service method that protects domain data earns its place even with one caller.
 
-For example, billing can call `accounts.GetStatus(accountId)` to read a status and `accounts.Suspend(accountId)` to request a change. The account service
-checks whether suspension is allowed, saves the change, and publishes the event. Billing owns its reaction to that event.
+For example, billing can call `accounts.GetStatus(accountId)` to read a status and `accounts.Suspend(accountId)` to request a change. The account service checks
+whether suspension is allowed, saves the change, and publishes the event. Billing owns its reaction to that event.
 
 ### Published surface per module
 
-LaraSharp has no independently owned business domains yet. The projects below define build and integration boundaries. A project reference alone does not
-create a business domain or require an extra service. Record any new domain's owner, published operations, events, and contract types here.
+LaraSharp has no independently owned business domains yet. The projects below define build and integration boundaries. A project reference alone does not create
+a business domain or require an extra service. Record any new domain's owner, published operations, events, and contract types here.
 
 | Owner | What other projects can rely on |
 | --- | --- |
@@ -68,11 +68,11 @@ create a business domain or require an extra service. Record any new domain's ow
 | [LaraSharp.ExamplePackage](../../../src/LaraSharp.ExamplePackage/README.md) | An opt-in provider for package services, routes, and migrations. |
 | [LaraSharp.Tools](../../../src/LaraSharp.Tools/README.md) | Commands invoked by GitHub workflows. The runtime has no dependency on this executable. |
 
-The [NuGet package](../../../src/LaraSharp/LaraSharp.csproj) ships the runtime and both Roslyn assemblies. The generator and analyzer run at compile time.
-Keep test fixtures in the [owning suite](./test-helper-classes.md). `docs/` and `site/` are outside the .NET solution.
+The [NuGet package](../../../src/LaraSharp/LaraSharp.csproj) ships the runtime and both Roslyn assemblies. The generator and analyzer run at compile time. Keep
+test fixtures in the [owning suite](./test-helper-classes.md). `docs/` and `site/` are outside the .NET solution.
 
 ### When the boundary moves
 
-- Coordinate changes with the owner. Update the [published surface](#published-surface-per-module), the owning module's `AGENTS.md`, and contract tests in
-  the same change as the public contract.
+- Coordinate changes with the owner. Update the [published surface](#published-surface-per-module), the owning module's `AGENTS.md`, and contract tests in the
+  same change as the public contract.
 - Migrate all consumers before removing a contract. Check [compatibility commitments](./forwarding-and-compatibility.md) for independently deployed clients.

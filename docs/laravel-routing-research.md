@@ -18,8 +18,8 @@ are dated December 8 UTC; they may be later than a reader's local December 7. Th
 ## Assessment for C# and ASP.NET Core
 
 Apply the mandatory [port guidance](standards/policies/port-guidance.md): upstream features are ideas to evaluate, not a parity checklist. The current
-`src/LaraSharp/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `src/LaraSharp/Routing/RouteDefinitions.cs` maps registered route
-definitions during startup. `BuildAsync()` returns a LaraSharp application wrapper with access to the native `WebApplication`.
+`src/LaraSharp/Routing/Router.cs` forwards handler mapping and groups to native endpoint builders. `src/LaraSharp/Routing/RouteDefinitions.cs` maps registered
+route definitions during startup. `BuildAsync()` returns a LaraSharp application wrapper with access to the native `WebApplication`.
 
 | Capability                      | Assessment                                                                                                                                                                                                                                                                                                                   |
 |---------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|

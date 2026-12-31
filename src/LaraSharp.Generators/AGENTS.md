@@ -14,8 +14,8 @@ Implement source generators and their compile-time diagnostics here.
 
 ## Invariants
 
-Keep discovery semantic, deterministic, limited to the consuming compilation, and
-independent of route syntax. Report unsupported concrete candidates as errors. Keep runtime activation and assembly selection in the LaraSharp library.
+Keep discovery semantic, deterministic, limited to the consuming compilation, and independent of route syntax. Report unsupported concrete candidates as errors.
+Keep runtime activation and assembly selection in the LaraSharp library.
 
 The library package delivers this assembly as an analyzer, not a runtime dependency. Use the build and test commands in the [root README](../../README.md) and
 maintain generator-driver coverage in `tests/LaraSharp.Tests/`. Document diagnostics in the [module guide](README.md), including the

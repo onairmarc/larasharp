@@ -12,11 +12,11 @@ A named validation surface keeps rules and messages together and gives downstrea
 - Check authorization at the boundary before work starts.
 - Treat client-side validation as a convenience; server-side rejection remains authoritative.
 
-**Example:** [ValidateCsrfToken](../../../src/LaraSharp/Auth/Middleware/ValidateCsrfToken.cs) reuses the native `IAntiforgeryValidationFeature` result
-when ASP.NET Core has already checked an endpoint that requested validation. An invalid result returns HTTP 400 before the next delegate runs.
+**Example:** [ValidateCsrfToken](../../../src/LaraSharp/Auth/Middleware/ValidateCsrfToken.cs) reuses the native `IAntiforgeryValidationFeature` result when
+ASP.NET Core has already checked an endpoint that requested validation. An invalid result returns HTTP 400 before the next delegate runs.
 
-For GitHub closing issue references, [GitHubOriginHandler](../../../src/LaraSharp.Tools/GitHub/GitHubOriginHandler.cs) checks the first and subsequent
-GraphQL pages against `FirstGraphPage` and `NextGraphPage`. Both require a Boolean `pageInfo.hasNextPage`. Checking the JSON before Octokit deserializes it
-prevents numeric values from passing as Booleans.
+For GitHub closing issue references, [GitHubOriginHandler](../../../src/LaraSharp.Tools/GitHub/GitHubOriginHandler.cs) checks the first and subsequent GraphQL
+pages against `FirstGraphPage` and `NextGraphPage`. Both require a Boolean `pageInfo.hasNextPage`. Checking the JSON before Octokit deserializes it prevents
+numeric values from passing as Booleans.
 
 > Severity for plan review: **WARN**.

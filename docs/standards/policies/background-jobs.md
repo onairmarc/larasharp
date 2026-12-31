@@ -2,9 +2,9 @@
 
 If a component dispatches background jobs, make each job replay-safe, declare its retry behavior, and carry the correct execution context.
 
-Workers can crash after an effect succeeds but before acknowledging the job. Retrying must not repeat that effect, and context must not leak between jobs.
-The example app registers [DevelopmentUserSeeder](../../../src/LaraSharp.ExampleApp/Database/Seeders/DevelopmentUserSeeder.cs) as an `IHostedService`.
-It runs at startup and supplies no queue or retry policy.
+Workers can crash after an effect succeeds but before acknowledging the job. Retrying must not repeat that effect, and context must not leak between jobs. The
+example app registers [DevelopmentUserSeeder](../../../src/LaraSharp.ExampleApp/Database/Seeders/DevelopmentUserSeeder.cs) as an `IHostedService`. It runs at
+startup and supplies no queue or retry policy.
 
 **Rules:**
 

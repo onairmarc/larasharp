@@ -23,10 +23,10 @@ This is an independent, early-stage project, not officially endorsed by Laravel.
 
 ## Getting started
 
-Install the [.NET SDK listed in the technology stack](docs/standards/technology-stack.md), including the ASP.NET Core shared framework.
-The pinned packages must be available from the configured NuGet sources. Application and
-package service providers are selected explicitly with `WithProvider<T>()`; installing a package alone does not register it. Automatic provider discovery is not
-implemented. See the [library guide](src/LaraSharp/README.md) for ordering, ownership, and failure recovery.
+Install the [.NET SDK listed in the technology stack](docs/standards/technology-stack.md), including the ASP.NET Core shared framework. The pinned packages must
+be available from the configured NuGet sources. Application and package service providers are selected explicitly with `WithProvider<T>()`; installing a package
+alone does not register it. Automatic provider discovery is not implemented. See the [library guide](src/LaraSharp/README.md) for ordering, ownership, and
+failure recovery.
 
 Run the example application from the repository root:
 
@@ -34,13 +34,13 @@ Run the example application from the repository root:
 dotnet run --project src/LaraSharp.ExampleApp
 ```
 
-Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the [example app](src/LaraSharp.ExampleApp/README.md)
-for more details.
+Visit `http://localhost:5180`, `http://localhost:5180/api/hello`, or `http://localhost:5180/api/users/42`. See the
+[example app](src/LaraSharp.ExampleApp/README.md) for more details.
 
-Applications and explicitly selected packages register named migrations. The scoped runner applies them when called or when the host opts in to startup migrations,
-using one shared `migrations` history. The built-in database provider supports Pomelo MySQL and can be replaced by a consumer implementation. A provider mismatch
-fails before database work. Rollback reverses the latest batch. MySQL DDL can commit partially; inspect the schema and history before retrying. SQLite remains
-supported outside this runner. See the [library guide](src/LaraSharp/README.md#migrations) for usage and provider limits.
+Applications and explicitly selected packages register named migrations. The scoped runner applies them when called or when the host opts in to startup
+migrations, using one shared `migrations` history. The built-in database provider supports Pomelo MySQL and can be replaced by a consumer implementation. A
+provider mismatch fails before database work. Rollback reverses the latest batch. MySQL DDL can commit partially; inspect the schema and history before
+retrying. SQLite remains supported outside this runner. See the [library guide](src/LaraSharp/README.md#migrations) for usage and provider limits.
 
 ## Register and map routes
 
@@ -119,8 +119,8 @@ The `LaraSharp` package includes `LaraSharp.dll`, two Roslyn extensions (`LaraSh
 
 ## Contributing
 
-Branch from `main` and submit a pull request. The build runs the compiler and [static analysis](docs/standards/policies/static-analysis.md).
-CI owns [formatting](docs/standards/policies/formatter-authority.md). Never run `dotnet format LaraSharp.sln` locally, even in check mode.
+Branch from `main` and submit a pull request. The build runs the compiler and [static analysis](docs/standards/policies/static-analysis.md). CI owns
+[formatting](docs/standards/policies/formatter-authority.md). Never run `dotnet format LaraSharp.sln` locally, even in check mode.
 
 The MySQL integration tests automatically create or start the `larasharp-test-mysql` Docker container and wait for it to accept connections. Start Docker, then
 build and test:

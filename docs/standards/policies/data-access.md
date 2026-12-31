@@ -7,8 +7,8 @@ operations need SQL that the query API cannot express.
 
 **Rules:**
 
-- Use Entity Framework Core and LINQ by default for reads and writes. Access another domain's data through its
-  [owning service](./module-isolation.md), even when both models share a `DbContext`.
+- Use Entity Framework Core and LINQ by default for reads and writes. Access another domain's data through its [owning service](./module-isolation.md), even when
+  both models share a `DbContext`.
 - Permit parameterized SQL in provider and migration internals and in documented cases that Entity Framework Core cannot express.
 - Keep transactions and provider-specific operations at the data-access boundary.
 - Scope queries to the data needed. Paginate, filter, or aggregate at the source instead of loading an unbounded growing table.

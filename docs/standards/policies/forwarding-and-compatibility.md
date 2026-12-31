@@ -11,8 +11,8 @@ Pass-through aliases add indirection, but removing a published entry point can b
 - Check registrations, bindings, and argument evaluation before removing an entry point or ignored parameter. An ignored argument can still have side effects.
 - Keep entry points that translate inputs, set meaningful defaults, enforce rules, or protect an owner's boundary.
 - Honor published compatibility promises and independently deployed clients. Confirm support before removing an old signature.
-- Check generated callers and metadata names in [LaraSharp.Generators](../../../src/LaraSharp.Generators/README.md) when changing framework contracts.
-  The examples cover consumers in this repository. External NuGet consumers can upgrade on a different schedule.
+- Check generated callers and metadata names in [LaraSharp.Generators](../../../src/LaraSharp.Generators/README.md) when changing framework contracts. The
+  examples cover consumers in this repository. External NuGet consumers can upgrade on a different schedule.
 
 **Example:** Keep `WithAuth()` because it supplies the default user type. A second method in the example app that forwards the same arguments to `WithAuth()`
 without adding behavior can be replaced by a direct call.

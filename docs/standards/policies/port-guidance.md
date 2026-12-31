@@ -5,8 +5,9 @@ Bring Laravel's useful developer experience to idiomatic C# and native ASP.NET C
 **Rules:**
 
 - Start with the user problem and observable behavior, not an upstream class, API name, or feature checklist.
-- Implement runtime behavior in [LaraSharp](../../../src/LaraSharp/README.md). Verify the public API from the [example app](../../../src/LaraSharp.ExampleApp/README.md)
-  and [example package](../../../src/LaraSharp.ExamplePackage/README.md). Keep framework types out of both examples.
+- Implement runtime behavior in [LaraSharp](../../../src/LaraSharp/README.md). Verify the public API from the
+  [example app](../../../src/LaraSharp.ExampleApp/README.md) and [example package](../../../src/LaraSharp.ExamplePackage/README.md). Keep framework types out of
+  both examples.
 - Compare the source and target runtimes, application lifetimes, language features, framework facilities, and operational costs before choosing an implementation.
 - Define the developer-facing API that best serves the use case. Expose the same or similar Laravel APIs where they make sense, adapted to C# conventions and
   types.

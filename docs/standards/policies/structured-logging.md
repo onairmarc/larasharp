@@ -39,13 +39,13 @@ interpolation. The logger category lets the host filter noisy components indepen
 | Framework | `[LaraSharp]` | The consuming host chooses providers, filters, formats, and destinations in each environment. |
 | GitHub tool | `[LaraSharp.Tools]` | [Program.cs](../../../src/LaraSharp.Tools/Program.cs) registers `AddSimpleConsole()` for local and GitHub Actions output. |
 
-For example, `MySqlDatabaseProvider` accepts `ILogger<MySqlDatabaseProvider>`. The tool resolves `ILoggerFactory` from dependency injection for startup
-errors and injects typed loggers into commands. Neither the provider nor the commands write directly to the console.
+For example, `MySqlDatabaseProvider` accepts `ILogger<MySqlDatabaseProvider>`. The tool resolves `ILoggerFactory` from dependency injection for startup errors
+and injects typed loggers into commands. Neither the provider nor the commands write directly to the console.
 
 ### Required context fields
 
-At `Information` and above, use the host's field names. Check its middleware and logging scopes before adding missing values. LaraSharp assumes no fixed
-field names or automatic enrichment across hosts.
+At `Information` and above, use the host's field names. Check its middleware and logging scopes before adding missing values. LaraSharp assumes no fixed field
+names or automatic enrichment across hosts.
 
 | Field | Identifies | Required when |
 |---|---|---|
@@ -81,12 +81,12 @@ Search the host's configured destination for `[LaraSharp]` or the GitHub Actions
 
 ### Why did release sync fail after updating milestones?
 
-1. In the failed step, search for `[LaraSharp.Tools] Failed to` and check `Operation`, `Resource`, `FailureType`, and `HttpStatus`. A read failure precedes
-   all writes. A failed `set pull request milestone` can leave earlier updates in place.
-2. If the message says `No merged pull request found for release commits`, check the listed commit hashes against the release notes. The command reports
-   unmatched commits after writing the matches.
-3. Inspect current milestones and correct the failure before rerunning. [Release sync](../../../src/LaraSharp.Tools/README.md) skips pull requests already
-   assigned to the target milestone.
+1. In the failed step, search for `[LaraSharp.Tools] Failed to` and check `Operation`, `Resource`, `FailureType`, and `HttpStatus`. A read failure precedes all
+   writes. A failed `set pull request milestone` can leave earlier updates in place.
+2. If the message says `No merged pull request found for release commits`, check the listed commit hashes against the release notes. The command reports unmatched
+   commits after writing the matches.
+3. Inspect current milestones and correct the failure before rerunning. [Release sync](../../../src/LaraSharp.Tools/README.md) skips pull requests already assigned
+   to the target milestone.
 
 ### What belongs elsewhere
 

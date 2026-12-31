@@ -22,9 +22,9 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ### Browser authentication
 
-Use `WithAuth()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from `LaraSharp.Auth.Authenticatable` and call `WithAuth<TUser>()`.
-Both overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry.
-Use the same user type at design time, at runtime, and in `Auth<TUser>`.
+Use `WithAuth()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from `LaraSharp.Auth.Authenticatable` and call `WithAuth<TUser>()`. Both
+overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry. Use the same
+user type at design time, at runtime, and in `Auth<TUser>`.
 
 The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
 application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
@@ -37,28 +37,27 @@ var builder = LaraSharp.Application.Configure(args)
     .WithRoutes<WebRoutes>();
 ```
 
-Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs).
-With no `LoginPath`, a challenge returns 401. A configured login path receives
-the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect` after login. Add `.RequireAuthorization()`
-to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access denied returns 403.
-Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups
-use the application identity even when another authentication scheme adds an identity to the request.
+Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
+returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect`
+after login. Add `.RequireAuthorization()` to protected endpoints or native groups. Add `.DisableCookieRedirect()` for 401 responses on API endpoints. Access
+denied returns 403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks
+and user lookups use the application identity even when another authentication scheme adds an identity to the request.
 
 Inject `Auth<User>` into handlers. Use `Check()`, `Guest()`, `Id()`, and `UserAsync()` for the current request. `AttemptAsync(email, password, remember)`
-returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts
-per minute per normalized email and client address (IPv6 /64) on each host. Identity also tracks failed attempts and lockout in the database. Return the
-same public error for failed attempts. Use `UserManager<User>.CreateAsync(user, password)` to create users and Identity methods to change passwords.
-`LoginAsync` and `LoginUsingIdAsync` bypass credential and lockout checks. Only use them with an independently verified identity.
+returns an Identity `SignInResult`. `ValidateAsync(email, password)` checks credentials without issuing a cookie. Both count toward a limit of five attempts per
+minute per normalized email and client address (IPv6 /64) on each host. Identity also tracks failed attempts and lockout in the database. Return the same public
+error for failed attempts. Use `UserManager<User>.CreateAsync(user, password)` to create users and Identity methods to change passwords. `LoginAsync` and
+`LoginUsingIdAsync` bypass credential and lockout checks. Only use them with an independently verified identity.
 
 `LogoutAsync()` clears the current browser cookie and request identity. It doesn't revoke copies of the cookie. Use `UserManager<User>.UpdateSecurityStampAsync`
-to revoke all existing cookies for a user. Every authenticated request checks the stored stamp and account existence. EF reuses the tracked user for `UserAsync()`.
-Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime` and
-`RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
+to revoke all existing cookies for a user. Every authenticated request checks the stored stamp and account existence. EF reuses the tracked user for
+`UserAsync()`. Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime`
+and `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
-`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from `IAntiforgery.GetAndStoreTokens`
-in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require antiforgery validation for methods
-other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely on browser credentials.
-The `/api` prefix doesn't change these rules.
+`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
+`IAntiforgery.GetAndStoreTokens` in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require
+antiforgery validation for methods other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely
+on browser credentials. The `/api` prefix doesn't change these rules.
 
 ### Schema expressions
 
@@ -71,16 +70,15 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one validated registry.
-Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's name and factory
-in its migration class.
-Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the default `Down` does nothing.
-Use `Schema.NativeBuilder` for native EF operations.
-LaraSharp owns registration, ordering, execution, and history; EF's configured provider generates the SQL. Native EF migrations, snapshots, tools, and bundles
-are separate and are not discovered by this runner.
+Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one
+validated registry. Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's
+name and factory in its migration class. Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the default
+`Down` does nothing. Use `Schema.NativeBuilder` for native EF operations. LaraSharp owns registration, ordering, execution, and history; EF's configured
+provider generates the SQL. Native EF migrations, snapshots, tools, and bundles are separate and are not discovered by this runner.
 
 Configure a context with Pomelo MySQL and explicitly select each package provider. The application supplies its own list, and each selected package provider
-calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Migrations run only when explicitly requested; provider registration never runs them.
+calls `WithMigrations` in `Register`. Referencing a package alone adds nothing. Migrations run only when explicitly requested; provider registration never runs
+them.
 
 To run pending migrations during application startup, opt in before building the host:
 
@@ -124,25 +122,26 @@ public sealed class CreateWidgets : Migration
 }
 ```
 
-The runner uses the configured context and one scoped `IDatabaseProvider`. The built-in provider supports Pomelo MySQL; consumers can replace it. Both operations
-reject a provider whose `EfProviderName` does not match the context's EF provider before opening a connection or constructing migrations. It creates one `migrations`
-table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database collation.
-Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is pending.
-Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override leaves
-its changes intact, but rollback removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies stable.
-Do not run migrations concurrently against the same database.
+The runner uses the configured context and one scoped `IDatabaseProvider`. The built-in provider supports Pomelo MySQL; consumers can replace it. Both
+operations reject a provider whose `EfProviderName` does not match the context's EF provider before opening a connection or constructing migrations. It creates
+one `migrations` table with an increasing `id`, stable `migration` name, and `batch`. Names are compared ordinally and case-sensitively, independent of database
+collation. Pending entries run in name order in a new batch; repeated calls skip recorded names. An older-named entry registered later still runs if it is
+pending. Rollback checks that all entries in the latest batch are registered, then runs `Down` in reverse recorded order. A migration without a `Down` override
+leaves its changes intact, but rollback removes its history entry, so a later migration run attempts its `Up` again. Keep released names and migration bodies
+stable. Do not run migrations concurrently against the same database.
 
 MySQL can commit DDL implicitly. A failure can leave part of a migration applied without its history entry, while earlier successful entries remain recorded.
 Inspect the schema and LaraSharp history before choosing a recovery action or retrying. `Down` cannot recover deleted data. Cancellation and provider failures
 propagate. Failures wrapped during an individual migration identify the migration and direction.
 
 Primary-key changes use short-lived Pomelo-named database procedures. If a needed procedure name already exists, the runner stops before changing the schema or
-history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so
-the runner can preserve its `AUTO_INCREMENT` property.
+history; rename or remove the conflicting procedure before retrying. Keep the drop and re-add of an identity primary key in the same migration direction so the
+runner can preserve its `AUTO_INCREMENT` property.
 
 The MySQL database provider owns the framework-authored SQL for history-table discovery, procedure collision checks, and setup and cleanup of those temporary
-procedures. EF generates migration commands; application SQL supplied through `Schema.NativeBuilder` remains an explicit escape hatch. The framework owns history
-rows and migration ordering, not the database provider. Duplicate history-table creation is handled as an existing table and logged once at warning level.
+procedures. EF generates migration commands; application SQL supplied through `Schema.NativeBuilder` remains an explicit escape hatch. The framework owns
+history rows and migration ordering, not the database provider. Duplicate history-table creation is handled as an existing table and logged once at warning
+level.
 
 Test-only SQL is separate from those production provider exceptions. Tests query the database independently rather than through `IDatabaseProvider`:
 
@@ -154,8 +153,8 @@ Test-only SQL is separate from those production provider exceptions. Tests query
   `tests/LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `tests/LaraSharp.Tests/Database/MySqlMigrationIntegrationTests.cs`,
   `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`, `tests/LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
   `tests/LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `tests/LaraSharp.Tests/Database/StartupMigrationTests.cs`.
-- Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks,
-  and case-sensitive collation assertions: `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`,
+- Historical or otherwise unmapped schemas and data, independent migration-history observations, rollback-stage rows, identity and invisible-column checks, and
+  case-sensitive collation assertions: `tests/LaraSharp.Tests/Database/ExampleMigrationIntegrationTests.cs`,
   `tests/LaraSharp.Tests/Database/MigrationRunnerTests.cs`, `tests/LaraSharp.Tests/Database/PackageMetadataProofTests.cs`,
   `tests/LaraSharp.Tests/Database/SharedMigrationProofTests.cs`, and `tests/LaraSharp.Tests/Database/StartupMigrationTests.cs`.
 
@@ -174,20 +173,20 @@ builder.NativeBuilder.Services.Replace(ServiceDescriptor.Scoped<IDatabaseProvide
 ```
 
 A consumer provider implements history-table discovery and creation, migration preflight, and operation execution, including its provider's cleanup and
-cancellation behavior. Its `EfProviderName` must match the configured EF provider. The host has one configured database and one bound framework database provider;
-there is no automatic provider discovery. The two-argument `MigrationRunner` constructor selects the built-in MySQL provider; the three-argument constructor
-accepts an explicit provider. Native EF migrations do not require an `IDatabaseProvider`.
+cancellation behavior. Its `EfProviderName` must match the configured EF provider. The host has one configured database and one bound framework database
+provider; there is no automatic provider discovery. The two-argument `MigrationRunner` constructor selects the built-in MySQL provider; the three-argument
+constructor accepts an explicit provider. Native EF migrations do not require an `IDatabaseProvider`.
 
 `Schema.Create` builds a table, and `Schema.Drop` drops it. A blueprint provides `Int`, `Long`, `String`, and `DateTime` columns, required by default. `String`
 defaults to a maximum length of 255. Columns support `Nullable()`, `Unique()`, and `Annotation(name, value)`. `Id()` creates a generated signed 64-bit primary
 key named `id`, marked with `SchemaAnnotations.GeneratedIdentity` (`LaraSharp:GeneratedIdentity`, Boolean `true`). A framework database provider translates this
-intent for history and user tables without overwriting native annotations. `Schema.Create` also applies native SQLite or MySQL identity annotations for native EF
-migrations; other providers receive the marker unchanged. `Timestamps()` adds
-nullable `created_at` and `updated_at` `DateTime` columns without server defaults. Store timestamps in UTC consistently: MySQL cannot preserve a
-`DateTimeOffset`'s original offset in one column. Timestamp precision depends on the database provider and column configuration. MySQL `DATETIME` supports up to
-six fractional-second digits, so it cannot preserve all seven digits of .NET tick precision; choose and test the column precision. The MySQL integration tests
-verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated application, rollback, and partial-DDL failure. Use the native builder or
-operation access for provider-specific details. Unique indexes default to `IX_<table>_<column>`, and primary keys to `PK_<table>`.
+intent for history and user tables without overwriting native annotations. `Schema.Create` also applies native SQLite or MySQL identity annotations for native
+EF migrations; other providers receive the marker unchanged. `Timestamps()` adds nullable `created_at` and `updated_at` `DateTime` columns without server
+defaults. Store timestamps in UTC consistently: MySQL cannot preserve a `DateTimeOffset`'s original offset in one column. Timestamp precision depends on the
+database provider and column configuration. MySQL `DATETIME` supports up to six fractional-second digits, so it cannot preserve all seven digits of .NET tick
+precision; choose and test the column precision. The MySQL integration tests verify generated IDs, keys, indexes, nullability, timestamp defaults, repeated
+application, rollback, and partial-DDL failure. Use the native builder or operation access for provider-specific details. Unique indexes default to
+`IX_<table>_<column>`, and primary keys to `PK_<table>`.
 
 `Schema.Table` appends existing-table operations in declaration order. It supports column rename and drop, indexes, primary keys, unique constraints, and
 foreign keys with explicit names and columns. `Schema.Rename` renames a table. Use `NativeBuilder` for other EF operations and provider annotations. Pass
@@ -200,9 +199,9 @@ The former migration-only metadata attributes, their enums, and `IGeneratedMigra
 
 ### Entity Framework models
 
-When `WithDatabase` has no explicit options callback, the framework reads `ConnectionStrings:DefaultConnection` and `Database:Provider` from the native
-ASP.NET Core configuration. The provider defaults to `sqlite`; set it to `mysql` for Pomelo MySQL. MySQL uses `Database:MySqlServerVersion`, defaulting to
-`8.0.0`. For environment variables, use `ConnectionStrings__DefaultConnection`, `Database__Provider`, and `Database__MySqlServerVersion`. A caller may supply
+When `WithDatabase` has no explicit options callback, the framework reads `ConnectionStrings:DefaultConnection` and `Database:Provider` from the native ASP.NET
+Core configuration. The provider defaults to `sqlite`; set it to `mysql` for Pomelo MySQL. MySQL uses `Database:MySqlServerVersion`, defaulting to `8.0.0`. For
+environment variables, use `ConnectionStrings__DefaultConnection`, `Database__Provider`, and `Database__MySqlServerVersion`. A caller may supply
 `defaultConnectionString` as a SQLite fallback when no connection string is configured. An explicit options callback overrides these settings.
 
 Select generated model registries when configuring the context. Each registry contains the concrete `Model` types generated for its assembly. Installing a
@@ -220,9 +219,9 @@ builder.WithDatabase<AppDbContext>(
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
 caching distinguishes registry selections, the user type selected by `WithAuth`, and design-time models. Configure custom `IModelCacheKeyFactory` replacements
-in the `WithDatabase` options callback;
-their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider` because its model services must be registered
-in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets and snapshots remain separate from the runner.
+in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support `UseInternalServiceProvider`
+because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design time. Native EF migration sets
+and snapshots remain separate from the runner.
 
 ### Service providers
 
@@ -315,7 +314,7 @@ host; if disposal also fails, both errors remain visible.
 
 ## Running and testing
 
-Run the [example app](../LaraSharp.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../../README.md#contributing)
-with Docker or a disposable MySQL server. The migration tests create and drop databases.
+Run the [example app](../LaraSharp.ExampleApp/README.md) to exercise the library. Use the [root build and test commands](../../README.md#contributing) with
+Docker or a disposable MySQL server. The migration tests create and drop databases.
 
 See [agent guidance](AGENTS.md) for the host boundary and implementation invariants.

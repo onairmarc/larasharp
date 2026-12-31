@@ -19,10 +19,10 @@ Typed configuration makes settings discoverable, testable, and consistent across
 builder.NativeBuilder.Services.Configure<DevelopmentUserOptions>(builder.NativeBuilder.Configuration.GetSection("DevelopmentUser"));
 ```
 
-When seeding is enabled, `DevelopmentUserSeeder` names `DevelopmentUser:Email` and `DevelopmentUser:Password` in the error if either is missing. It never
-prints their values.
+When seeding is enabled, `DevelopmentUserSeeder` names `DevelopmentUser:Email` and `DevelopmentUser:Password` in the error if either is missing. It never prints
+their values.
 
-The [GitHub tool](../../../src/LaraSharp.Tools/ToolSettings.cs) defaults `GITHUB_API_URL` to `https://api.github.com` when unset. It requires `GITHUB_TOKEN`
-for every command. Only `release-sync` can run without `GITHUB_EVENT_PATH`.
+The [GitHub tool](../../../src/LaraSharp.Tools/ToolSettings.cs) defaults `GITHUB_API_URL` to `https://api.github.com` when unset. It requires `GITHUB_TOKEN` for
+every command. Only `release-sync` can run without `GITHUB_EVENT_PATH`.
 
 > Severity for plan review: **BLOCK**.

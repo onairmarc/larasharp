@@ -10,8 +10,8 @@ Names, types, and control flow describe what code does. Architecture and subsyst
 - Explain why, not what; remove comments that repeat a name or the next statement.
 - Move unique architectural or procedural knowledge to [documentation](./documentation.md) before removing a comment that contains it.
 - Do not add section banners, ticket references, plan references, or captions for test assertions.
-- Use C# types and nullable annotations for type information. Use XML documentation for caller obligations, return guarantees, and exceptions that the
-  signature alone cannot express.
+- Use C# types and nullable annotations for type information. Use XML documentation for caller obligations, return guarantees, and exceptions that the signature
+  alone cannot express.
 
 **Example:** In [BrowserAuthOptions.Create](../../../src/LaraSharp/Auth/BrowserAuthOptions.cs), the comment explains why the method copies a record:
 

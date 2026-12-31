@@ -4,11 +4,11 @@ Read the [root agent guidance](../../AGENTS.md) first.
 
 ## Role
 
-Define framework types and implement runtime behavior here, including the public APIs that applications and packages use.
-Group types by LaraSharp component, such as `Auth/` (`LaraSharp.Auth`), `Routing/` (`LaraSharp.Routing`), and `Database/Migrations/` (`LaraSharp.Database.Migrations`).
+Define framework types and implement runtime behavior here, including the public APIs that applications and packages use. Group types by LaraSharp component,
+such as `Auth/` (`LaraSharp.Auth`), `Routing/` (`LaraSharp.Routing`), and `Database/Migrations/` (`LaraSharp.Database.Migrations`).
 
-Use `With*` for builder capabilities (`WithDatabase`, `WithAuth`), `Add*` for individual registrations (`AddScoped`, `AddRegistry`), and `Use*` for
-pipeline behavior (`UseAuthentication`). When a capability has a default type, let the non-generic overload call the generic implementation.
+Use `With*` for builder capabilities (`WithDatabase`, `WithAuth`), `Add*` for individual registrations (`AddScoped`, `AddRegistry`), and `Use*` for pipeline
+behavior (`UseAuthentication`). When a capability has a default type, let the non-generic overload call the generic implementation.
 
 ## Key files
 
@@ -22,8 +22,8 @@ pipeline behavior (`UseAuthentication`). When a capability has a default type, l
 - `Routing/PendingRouteGroup.cs` — prefix and middleware configuration for route groups.
 - `Database/Migrations/Migration.cs` and `Database/Schemas/` — EF migration adapter and schema operations.
 
-For [provider ordering](README.md#service-providers), [host disposal](README.md#application-lifecycle), and [migration recovery](README.md#migrations),
-review the corresponding library contract. Run the [root checks](../../README.md#contributing) with a disposable MySQL server.
+For [provider ordering](README.md#service-providers), [host disposal](README.md#application-lifecycle), and [migration recovery](README.md#migrations), review
+the corresponding library contract. Run the [root checks](../../README.md#contributing) with a disposable MySQL server.
 
 ## Invariants
 
@@ -43,9 +43,9 @@ review the corresponding library contract. Run the [root checks](../../README.md
 - Generated scoped defaults apply only to assemblies selected through `WithRoutes<T>()`, before native host build; explicit concrete registrations win.
 - Applications register other services and configure MVC independently. Host constraints do not capture domain labels or authorize tenants.
 - The framework package carries the generator analyzer; build the generator before packing without adding a runtime dependency.
-- LaraSharp owns explicit migration registration, ordering, execution, and history; EF provider services generate SQL. Native EF migrations are separate.
-  Keep `Schema.NativeBuilder` available and select the same model registries at design time and runtime.
-- The scoped framework database provider owns provider-specific migration SQL; Pomelo MySQL is the only built-in implementation and consumers may replace it.
-  The runner owns migration ordering and history. Startup migration is opt-in; after failed MySQL DDL, inspect the schema and history before recovery.
+- LaraSharp owns explicit migration registration, ordering, execution, and history; EF provider services generate SQL. Native EF migrations are separate. Keep
+  `Schema.NativeBuilder` available and select the same model registries at design time and runtime.
+- The scoped framework database provider owns provider-specific migration SQL; Pomelo MySQL is the only built-in implementation and consumers may replace it. The
+  runner owns migration ordering and history. Startup migration is opt-in; after failed MySQL DDL, inspect the schema and history before recovery.
 - Preserve existing SQLite behavior outside the runner, including native EF target models for table rebuilds. Never promise universal transactional DDL rollback.
   MySQL timestamps require a consistent UTC convention and lose precision beyond the configured column precision.

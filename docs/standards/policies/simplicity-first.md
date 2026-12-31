@@ -9,9 +9,8 @@ Unneeded interfaces, factories, and flags add indirection and maintenance costs 
 - Do not add an interface for one implementation unless mocking is an explicit goal.
 - Do not add a configuration flag for a single production behavior.
 - Do not add fallbacks, compatibility shims, or default branches for cases that cannot occur.
-- Before adding an abstraction, check whether the framework or .NET already provides the operation. Do not extract an abstraction for one caller.
-  A service method protecting an owned domain boundary is an exception; see
-  [module isolation](./module-isolation.md).
+- Before adding an abstraction, check whether the framework or .NET already provides the operation. Do not extract an abstraction for one caller. A service method
+  protecting an owned domain boundary is an exception; see [module isolation](./module-isolation.md).
 - Delete dead code instead of commenting it out.
 - Keep a bug fix scoped to the requested behavior rather than surrounding cleanup.
 

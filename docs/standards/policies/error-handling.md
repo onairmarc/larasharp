@@ -13,8 +13,8 @@ An unreported failure can look like success while leaving data or work incomplet
 - Follow [input validation](./input-validation.md) at external boundaries. [Background jobs](./background-jobs.md) must propagate failures for retry.
 - Translate domain failures into appropriate messages or responses at user-facing boundaries without reporting them twice.
 
-**Example:** With ASP.NET Core, return a not-found result for a missing optional resource. Let unexpected request exceptions reach the host's error
-middleware for reporting and response handling.
+**Example:** With ASP.NET Core, return a not-found result for a missing optional resource. Let unexpected request exceptions reach the host's error middleware
+for reporting and response handling.
 
 In [IssueAssignment](../../../src/LaraSharp.Tools/Issues/IssueAssignment.cs), Octokit signals a missing issue with `NotFoundException`. The command logs the
 issue number and returns without changing labels. For an unexpected API failure, it reports the operation, issue number, exception type, and available HTTP

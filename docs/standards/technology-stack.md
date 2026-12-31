@@ -26,15 +26,15 @@ The [marketing site](../../site/README.md) has no build manifest yet. The soluti
 
 ## Platform and integrations
 
-- The [MySQL test fixture](../../tests/LaraSharp.Tests/TestSupport/MySqlTestServer.cs) uses Docker with `mysql:8.0` unless `LARAVEL_TEST_MYSQL` selects
-  a disposable server.
+- The [MySQL test fixture](../../tests/LaraSharp.Tests/TestSupport/MySqlTestServer.cs) uses Docker with `mysql:8.0` unless `LARAVEL_TEST_MYSQL` selects a
+  disposable server.
 - [GitHub tooling](../../src/LaraSharp.Tools/LaraSharp.Tools.csproj) uses Octokit `14.0.0`, Octokit.GraphQL `0.4.0-beta`, and JsonSchema.Net `8.0.5`.
 
 ## Observability
 
-Both the framework and GitHub tooling use `Microsoft.Extensions.Logging`. The ASP.NET Core host chooses its providers and destinations.
-The [GitHub executable](../../src/LaraSharp.Tools/Program.cs) uses `AddSimpleConsole()` so the workflow captures events in the job output.
-See [structured logging](./policies/structured-logging.md) for correlation fields and failure diagnosis.
+Both the framework and GitHub tooling use `Microsoft.Extensions.Logging`. The ASP.NET Core host chooses its providers and destinations. The
+[GitHub executable](../../src/LaraSharp.Tools/Program.cs) uses `AddSimpleConsole()` so the workflow captures events in the job output. See
+[structured logging](./policies/structured-logging.md) for correlation fields and failure diagnosis.
 
 ## Quality tooling
 

@@ -16,8 +16,8 @@ Behavior-focused tests survive harmless refactoring while revealing regressions.
 - Keep setup economical; follow [test suite performance](./test-suite-performance.md).
 - Put framework, analyzer, generator, and example integration tests in `tests/LaraSharp.Tests/`. Put tests for `src/LaraSharp.Tools/` and GitHub workflows in
   `tests/LaraSharp.Tools.Tests/`. Use `*Tests.cs` files and `Method_Condition_Expected` test names in both projects.
-- To run one class, append `--filter FullyQualifiedName~MvcRouteTests` to the framework command or `--filter FullyQualifiedName~GitHubIssueAssignmentTests` to
-  the tooling command. Resolve all failures before merging.
+- To run one class, append `--filter FullyQualifiedName~MvcRouteTests` to the framework command or `--filter FullyQualifiedName~GitHubIssueAssignmentTests` to the
+  tooling command. Resolve all failures before merging.
 
 **Example:** For an ignored assignment event, `Assert.Empty(server.Requests);` verifies that the tool made no GitHub calls. Matching console output alone could
 miss an unexpected request.

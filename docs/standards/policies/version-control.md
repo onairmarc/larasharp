@@ -10,8 +10,8 @@ A focused history makes review and later investigation easier.
 - Keep unrelated concerns and formatting sweeps out of behavioral commits.
 - Explain the reason for a change in its commit message.
 - Do not commit build output, caches, credentials, or local environment files. Track only explicitly approved generated artifacts.
-- Follow the [contribution gate](../../../src/LaraSharp.Tools/README.md) for issue links and branch targets. The documentation exemption depends on file
-  paths. A module README under `src/` or a page under `site/` falls outside `docs/` and `lang/`. For renames, check both paths.
+- Follow the [contribution gate](../../../src/LaraSharp.Tools/README.md) for issue links and branch targets. The documentation exemption depends on file paths. A
+  module README under `src/` or a page under `site/` falls outside `docs/` and `lang/`. For renames, check both paths.
 - Keep project moves together with the solution, build references, workflows, and documentation that use those paths. [CI](../../../.github/workflows/ci.yml)
   builds the solution and runs both test projects on non-draft pull requests and pushes to `main`.
 
