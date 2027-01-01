@@ -28,10 +28,7 @@ public interface IGate
         => DeniesAsync(ability, typeof(TModel));
 
     async Task<AuthorizationResponse> AuthorizeAsync(AbilityName ability, object? resource = null)
-    {
-        var response = await InspectAsync(ability, resource);
-        return response.Allowed ? response : throw new AuthorizationException(response);
-    }
+        => (await InspectAsync(ability, resource)).Authorize();
 
     Task<AuthorizationResponse> AuthorizeAsync<TModel>(AbilityName ability)
         => AuthorizeAsync(ability, typeof(TModel));
@@ -47,18 +44,10 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
     {
         ArgumentNullException.ThrowIfNull(ability);
         var user = await resolveUser();
-        var response = await DecideAsync(user, ability, resource);
+        var decision = await RunBeforeAsync(user, ability.Value, resource)
+            ?? await DecideAsync(user, ability, resource);
+        var response = RunAfter(user, ability.Value, resource, decision) ?? AuthorizationResponse.Deny();
 
-        foreach (var after in settings.After)
-        {
-            var decision = after(user, ability.Value, resource, response);
-            if (response is null && decision is bool allowed)
-            {
-                response = allowed;
-            }
-        }
-
-        response ??= AuthorizationResponse.Deny();
         foreach (var observer in settings.Observers)
         {
             observer(user, ability.Value, resource, response);
@@ -67,16 +56,21 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
         return response;
     }
 
-    private async Task<AuthorizationResponse?> DecideAsync(TUser? user, AbilityName ability, object? resource)
+    private async ValueTask<AuthorizationResponse?> RunBeforeAsync(TUser? user, string ability, object? resource)
     {
         foreach (var before in settings.Before)
         {
-            if (await before(user, ability.Value, resource) is bool decision)
+            if (await before(user, ability, resource) is bool decision)
             {
                 return decision;
             }
         }
 
+        return null;
+    }
+
+    private async Task<AuthorizationResponse?> DecideAsync(TUser? user, AbilityName ability, object? resource)
+    {
         if (resource is not null)
         {
             return await services.GetRequiredService<IPolicyResolver<TUser>>().ResolveAsync(user, ability, resource);
@@ -95,5 +89,19 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
         }
 
         return null;
+    }
+
+    private AuthorizationResponse? RunAfter(TUser? user, string ability, object? resource, AuthorizationResponse? response)
+    {
+        foreach (var after in settings.After)
+        {
+            var decision = after(user, ability, resource, response);
+            if (response is null && decision is bool allowed)
+            {
+                response = allowed;
+            }
+        }
+
+        return response;
     }
 }

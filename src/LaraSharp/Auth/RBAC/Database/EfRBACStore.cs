@@ -119,41 +119,39 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
         return requested;
     }
 
-    private static (string[] Additions, TLink[] Removals) GetChanges<TLink>(
-        Dictionary<string, TLink> current, HashSet<string> requested, RBACChange change)
-    {
-        string[] MissingNames() => requested.Where(name => !current.ContainsKey(name)).ToArray();
-
-        return change switch
-        {
-            RBACChange.Add => (MissingNames(), []),
-            RBACChange.Remove => ([], current.Where(pair => requested.Contains(pair.Key)).Select(pair => pair.Value).ToArray()),
-            RBACChange.Sync => (MissingNames(), current.Where(pair => !requested.Contains(pair.Key)).Select(pair => pair.Value).ToArray()),
-            _ => throw new ArgumentOutOfRangeException(nameof(change))
-        };
-    }
-
     private async Task ReconcileAsync<TLink, TGrant>(
-        Dictionary<string, TLink> current, HashSet<string> names, RBACChange change,
+        Dictionary<string, TLink> current, HashSet<string> requested, RBACChange change,
         Func<string[], Task<IEnumerable<TGrant>>> resolve, Func<TGrant, TLink> assign)
         where TLink : class
     {
-        var (additions, removals) = GetChanges(current, names, change);
+        var toRemove = change switch
+        {
+            RBACChange.Add => [],
+            RBACChange.Remove => current.Where(pair => requested.Contains(pair.Key)),
+            RBACChange.Sync => current.Where(pair => !requested.Contains(pair.Key)),
+            _ => throw new ArgumentOutOfRangeException(nameof(change))
+        };
+        var removals = toRemove.Select(pair => pair.Value).ToArray();
+        var additions = change == RBACChange.Remove
+            ? []
+            : requested.Where(name => !current.ContainsKey(name)).ToArray();
+
         if (additions.Length == 0 && removals.Length == 0)
         {
             return;
         }
 
+        var links = database.Set<TLink>();
         if (additions.Length > 0)
         {
             foreach (var grant in await resolve(additions))
             {
-                database.Set<TLink>().Add(assign(grant));
+                links.Add(assign(grant));
             }
         }
 
         _grants.Clear();
-        database.Set<TLink>().RemoveRange(removals);
+        links.RemoveRange(removals);
         await database.SaveChangesAsync();
     }
 

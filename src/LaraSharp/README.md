@@ -236,6 +236,10 @@ Empty checks deny access.
 them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped context. Finish unrelated pending changes
 before modifying grants.
 
+Custom assignment types implement `IPermissionAssignments.ChangePermissionsAsync(RBACChange change, PermissionName[] permissions)` explicitly.
+User assignments also implement `IUserAccess.ChangeRolesAsync(RBACChange change, RoleName[] roles)` explicitly. The public methods select `Add`, `Remove`,
+or `Sync` for you. Custom `IRBACStore<TUser>` implementations keep their existing contract.
+
 `access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage
 their permissions through the unscoped service. Register a scoped `ITenantProvider` to use `access.ForCurrentTenant()`. Without a tenant, checks return false
 and writes throw. Resolve tenant membership in trusted application code before selecting a team. A route value alone doesn't prove membership.
@@ -256,7 +260,8 @@ bool canView = await gate.AllowsAsync(Ability.View, widget);
 ```
 
 `DeniesAsync` returns the opposite decision. `InspectAsync` returns an `AuthorizationResponse` with a decision, message, and HTTP status.
-`AuthorizeAsync` throws on denial. Before a response starts, LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`.
+`AuthorizeAsync` throws on denial. If you already inspected a decision, call `response.Authorize()` to enforce it without evaluating the gate again.
+Before a response starts, LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`.
 It keeps the message out of the HTTP body.
 
 Define public actions on `Policy<User, Widget>` with the user first. Use a nullable user parameter to admit guests. The `canCreate` check above requires

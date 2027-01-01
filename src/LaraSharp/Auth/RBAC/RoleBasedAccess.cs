@@ -5,6 +5,7 @@ internal sealed class RoleBasedAccess<TUser>(
     Func<long?> currentUser,
     ITenantProvider? tenant = null) : AccessChecks, IRBAC<TUser> where TUser : Authenticatable
 {
+    private IRBACStore<TUser> Store { get; } = store;
     private long? TeamId { get; init; }
     private bool MissingTenant { get; init; }
 
@@ -17,13 +18,13 @@ internal sealed class RoleBasedAccess<TUser>(
             throw new InvalidOperationException("The team ID conflicts with the selected RBAC scope.");
         }
 
-        return new RoleBasedAccess<TUser>(store, currentUser, tenant) { TeamId = id };
+        return new RoleBasedAccess<TUser>(Store, currentUser, tenant) { TeamId = id };
     }
 
     public IRBAC<TUser> ForCurrentTenant()
         => tenant?.TenantId is long id
             ? ForTeam(id)
-            : new RoleBasedAccess<TUser>(store, currentUser) { MissingTenant = true };
+            : new RoleBasedAccess<TUser>(Store, currentUser) { MissingTenant = true };
 
     public IUserAccess ForUser(TUser user) => new UserAccess(this, user.Id);
 
@@ -35,7 +36,7 @@ internal sealed class RoleBasedAccess<TUser>(
             throw new InvalidOperationException("Role permissions apply globally. Use the unscoped RBAC service.");
         }
 
-        return new RoleAccess(store, role);
+        return new RoleAccess(Store, role);
     }
 
     protected override Task<RBACGrants?> GrantsAsync() => GrantsAsync(currentUser());
@@ -47,7 +48,7 @@ internal sealed class RoleBasedAccess<TUser>(
             return null;
         }
 
-        return await store.GetAsync(userId.Value, TeamId);
+        return await Store.GetAsync(userId.Value, TeamId);
     }
 
     private void RequireScope()
@@ -63,45 +64,32 @@ internal sealed class RoleBasedAccess<TUser>(
 
     private sealed class RoleAccess(IRBACStore<TUser> store, RoleName role) : IPermissionAssignments
     {
-        public Task GivePermissionAsync(params PermissionName[] permissions)
-            => store.ChangeRolePermissionsAsync(role.Value, Names(permissions), RBACChange.Add);
-
-        public Task RemovePermissionAsync(params PermissionName[] permissions)
-            => store.ChangeRolePermissionsAsync(role.Value, Names(permissions), RBACChange.Remove);
-
-        public Task SyncPermissionsAsync(params PermissionName[] permissions)
-            => store.ChangeRolePermissionsAsync(role.Value, Names(permissions), RBACChange.Sync);
+        Task IPermissionAssignments.ChangePermissionsAsync(RBACChange change, PermissionName[] permissions)
+            => store.ChangeRolePermissionsAsync(role.Value, Names(permissions), change);
     }
 
     private sealed class UserAccess(RoleBasedAccess<TUser> scope, long userId) : AccessChecks, IUserAccess
     {
         protected override Task<RBACGrants?> GrantsAsync() => scope.GrantsAsync(userId);
 
-        public Task AssignRoleAsync(params RoleName[] roles) => scope.ChangeRolesAsync(userId, roles, RBACChange.Add);
-        public Task RemoveRoleAsync(params RoleName[] roles) => scope.ChangeRolesAsync(userId, roles, RBACChange.Remove);
-        public Task SyncRolesAsync(params RoleName[] roles) => scope.ChangeRolesAsync(userId, roles, RBACChange.Sync);
+        Task IUserAccess.ChangeRolesAsync(RBACChange change, RoleName[] roles)
+        {
+            RequireWritableUser();
+            var names = roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal);
+            return scope.Store.ChangeRolesAsync(userId, scope.TeamId, names, change);
+        }
 
-        public Task GivePermissionAsync(params PermissionName[] permissions) => scope.ChangePermissionsAsync(userId, permissions, RBACChange.Add);
-        public Task RemovePermissionAsync(params PermissionName[] permissions) => scope.ChangePermissionsAsync(userId, permissions, RBACChange.Remove);
-        public Task SyncPermissionsAsync(params PermissionName[] permissions) => scope.ChangePermissionsAsync(userId, permissions, RBACChange.Sync);
-    }
+        Task IPermissionAssignments.ChangePermissionsAsync(RBACChange change, PermissionName[] permissions)
+        {
+            RequireWritableUser();
+            return scope.Store.ChangePermissionsAsync(userId, scope.TeamId, Names(permissions), change);
+        }
 
-    private void RequireWritableUser(long userId)
-    {
-        RequireScope();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
-    }
-
-    private Task ChangeRolesAsync(long userId, RoleName[] roles, RBACChange change)
-    {
-        RequireWritableUser(userId);
-        return store.ChangeRolesAsync(userId, TeamId, roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal), change);
-    }
-
-    private Task ChangePermissionsAsync(long userId, PermissionName[] permissions, RBACChange change)
-    {
-        RequireWritableUser(userId);
-        return store.ChangePermissionsAsync(userId, TeamId, Names(permissions), change);
+        private void RequireWritableUser()
+        {
+            scope.RequireScope();
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
+        }
     }
 }
 

@@ -26,16 +26,20 @@ public interface IAccess
 
 public interface IUserAccess : IAccess, IPermissionAssignments
 {
-    Task AssignRoleAsync(params RoleName[] roles);
-    Task RemoveRoleAsync(params RoleName[] roles);
-    Task SyncRolesAsync(params RoleName[] roles);
+    protected Task ChangeRolesAsync(RBACChange change, RoleName[] roles);
+
+    Task AssignRoleAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Add, roles);
+    Task RemoveRoleAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Remove, roles);
+    Task SyncRolesAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Sync, roles);
 }
 
 public interface IPermissionAssignments
 {
-    Task GivePermissionAsync(params PermissionName[] permissions);
-    Task RemovePermissionAsync(params PermissionName[] permissions);
-    Task SyncPermissionsAsync(params PermissionName[] permissions);
+    protected Task ChangePermissionsAsync(RBACChange change, PermissionName[] permissions);
+
+    Task GivePermissionAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Add, permissions);
+    Task RemovePermissionAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Remove, permissions);
+    Task SyncPermissionsAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Sync, permissions);
 }
 
 public interface ITenantProvider

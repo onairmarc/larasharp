@@ -13,6 +13,27 @@ public sealed class GateTests
     private readonly AuthorizationOptions<User> _options = new();
 
     [Fact]
+    public async Task Authorize_InspectedResponse_EnforcesTheOriginalDecisionWithoutReevaluation()
+    {
+        var evaluations = 0;
+        _options.AddGate("view", _ => AuthorizationResponse.DenyAsNotFound("Hidden"));
+        _options.AddGate("list", _ => true);
+        _options.Evaluated((_, _, _, _) => evaluations++);
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
+
+        var allowed = await gate.InspectAsync("list");
+        var denied = await gate.InspectAsync("view");
+
+        Assert.Same(allowed, allowed.Authorize());
+        var error = Assert.Throws<AuthorizationException>(() => denied.Authorize());
+        Assert.Equal(StatusCodes.Status404NotFound, error.StatusCode);
+        Assert.Equal("Hidden", error.Message);
+        Assert.Equal(2, evaluations);
+    }
+
+    [Fact]
     public async Task ForUser_IndependentScopesAndUsers_ResolvesScopedPoliciesWithoutChangingTheOriginalUser()
     {
         _services.AddScoped<Editor>();
@@ -243,6 +264,20 @@ public sealed class GateTests
         Assert.False(await gate.AllowsAsync(Ability.View, new Document(2)));
     }
 
+    [Theory]
+    [InlineData("view", "public", true)]
+    [InlineData("view", "private", false)]
+    [InlineData("View", "public", false)]
+    public async Task AllowsAsync_StringResource_KeepsAbilityAndModelSeparateForGuests(string ability, string page, bool expected)
+    {
+        _options.AddPolicy<string, PagePolicy>();
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var guest = provider.GetRequiredService<IGate<User>>().ForUser(null);
+
+        Assert.Equal(expected, await guest.AllowsAsync(ability, page));
+    }
+
     [Fact]
     public async Task InspectAsync_PolicyBefore_OnlyRunsWhenAnActionMatchesAndCanDefer()
     {
@@ -358,6 +393,14 @@ public sealed class GateTests
 
         public bool View(User user, Document document) => true;
         public bool Create(User user) => true;
+    }
+
+    private sealed class PagePolicy : Policy<User, string>
+    {
+        public Task<bool?> BeforeAsync(User? user, string ability, string page)
+            => Task.FromResult<bool?>(ability == "view" && page == "public" ? null : false);
+
+        public bool View(User? user, string page) => page == "public";
     }
 
     private sealed class ModeratedPolicy : Policy<User, Document>

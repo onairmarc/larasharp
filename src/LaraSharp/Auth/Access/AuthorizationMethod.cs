@@ -6,22 +6,22 @@ namespace LaraSharp.Auth.Access;
 
 internal sealed class AuthorizationMethod
 {
-    private delegate TResult Invoke<TResult>(object target, Authenticatable? user, object? argument, object? resource);
+    private delegate TResult Invoke<TResult>(object target, Authenticatable? user, string? ability, object? resource);
 
     private readonly Invoke<ValueTask<AuthorizationResponse?>> _invoke;
+    private readonly bool _requiresModel;
     internal bool Guests { get; }
 
     internal AuthorizationMethod(MethodInfo method, bool before = false)
     {
         var parameters = method.GetParameters();
         Guests = new NullabilityInfoContext().Create(parameters[0]).ReadState == NullabilityState.Nullable;
-        var target = Expression.Parameter(typeof(object));
-        ParameterExpression[] inputs =
-        [
-            Expression.Parameter(typeof(Authenticatable), "user"),
-            Expression.Parameter(typeof(object), "argument"),
-            Expression.Parameter(typeof(object), "resource")
-        ];
+        var target = Expression.Parameter(typeof(object), "target");
+        var user = Expression.Parameter(typeof(Authenticatable), "user");
+        var ability = Expression.Parameter(typeof(string), "ability");
+        var resource = Expression.Parameter(typeof(object), "resource");
+        ParameterExpression[] inputs = before ? [user, ability, resource] : [user, resource];
+        _requiresModel = parameters.Length == inputs.Length;
         var arguments = parameters.Select((parameter, index) => Expression.Convert(inputs[index], parameter.ParameterType));
         var call = Expression.Call(Expression.Convert(target, method.DeclaringType!), method, arguments);
         _invoke = Bind<bool>(allowed => allowed)
@@ -33,22 +33,22 @@ internal sealed class AuthorizationMethod
             => allowed is { } decision ? (AuthorizationResponse)decision : null;
 
         Invoke<TResult> Compile<TResult>()
-            => Expression.Lambda<Invoke<TResult>>(call, [target, .. inputs]).Compile();
+            => Expression.Lambda<Invoke<TResult>>(call, target, user, ability, resource).Compile();
 
         Invoke<ValueTask<AuthorizationResponse?>>? Bind<T>(Func<T, AuthorizationResponse?> convert)
         {
             if (method.ReturnType == typeof(T))
             {
                 var invoke = Compile<T>();
-                return (instance, account, arg, model) => ValueTask.FromResult(convert(invoke(instance, account, arg, model)));
+                return (instance, account, name, model) => ValueTask.FromResult(convert(invoke(instance, account, name, model)));
             }
 
             if (method.ReturnType == typeof(Task<T>))
             {
                 var invoke = Compile<Task<T>?>();
-                return async (instance, account, arg, model) =>
+                return async (instance, account, name, model) =>
                 {
-                    var task = invoke(instance, account, arg, model);
+                    var task = invoke(instance, account, name, model);
                     return task is null ? null : convert(await task);
                 };
             }
@@ -56,7 +56,7 @@ internal sealed class AuthorizationMethod
             if (method.ReturnType == typeof(ValueTask<T>))
             {
                 var invoke = Compile<ValueTask<T>>();
-                return async (instance, account, arg, model) => convert(await invoke(instance, account, arg, model));
+                return async (instance, account, name, model) => convert(await invoke(instance, account, name, model));
             }
 
             return null;
@@ -79,9 +79,11 @@ internal sealed class AuthorizationMethod
     }
 
     internal async Task<AuthorizationResponse> CheckAsync(object target, Authenticatable? user, object? resource)
-        => await DecideAsync(target, user, resource)
+        => await _invoke(target, user, null, resource)
             ?? throw new InvalidOperationException($"{target.GetType()} returned no authorization result.");
 
-    internal ValueTask<AuthorizationResponse?> DecideAsync(object target, Authenticatable? user, object? argument, object? resource = null)
-        => _invoke(target, user, argument, resource);
+    internal ValueTask<AuthorizationResponse?> BeforeAsync(object target, Authenticatable? user, string ability, object resource)
+        => (user is null && !Guests) || (resource is Type && _requiresModel)
+            ? default
+            : _invoke(target, user, ability, resource);
 }

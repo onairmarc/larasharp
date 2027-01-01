@@ -7,7 +7,6 @@ internal sealed class PolicyActions
 {
     private readonly Type _policy;
     private readonly AuthorizationMethod? _before;
-    private readonly bool _beforeRequiresModel;
     private readonly Dictionary<string, AuthorizationMethod> _classActions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AuthorizationMethod> _instanceActions = new(StringComparer.OrdinalIgnoreCase);
 
@@ -34,7 +33,6 @@ internal sealed class PolicyActions
                 }
 
                 _before = new AuthorizationMethod(method, before: true);
-                _beforeRequiresModel = parameters.Length == 3;
                 continue;
             }
 
@@ -76,13 +74,9 @@ internal sealed class PolicyActions
         }
 
         var policy = services.GetRequiredService(_policy);
-        if (_before is not null && (user is not null || _before.Guests) && (!_beforeRequiresModel || resource is not Type))
+        if (_before is not null && await _before.BeforeAsync(policy, user, ability, resource) is { } decision)
         {
-            var decision = await _before.DecideAsync(policy, user, ability, resource);
-            if (decision is not null)
-            {
-                return decision;
-            }
+            return decision;
         }
 
         return await action.CheckAsync(policy, user, resource);

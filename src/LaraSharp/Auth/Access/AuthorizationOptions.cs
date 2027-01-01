@@ -41,6 +41,17 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
 
     internal void Register(IServiceCollection services)
     {
+        var policies = RegisterPolicies(services);
+        var settings = RegisterGates(services);
+
+        services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
+        services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
+            () => provider.GetRequiredService<Auth<TUser>>().UserAsync()));
+        services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
+    }
+
+    private Dictionary<Type, PolicyActions> RegisterPolicies(IServiceCollection services)
+    {
         var policies = new Dictionary<Type, PolicyActions>();
         foreach (var (model, policy) in _policies.Concat(_discovered))
         {
@@ -48,6 +59,11 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
             services.TryAddScoped(policy);
         }
 
+        return policies;
+    }
+
+    private GateSettings<TUser?> RegisterGates(IServiceCollection services)
+    {
         var gates = new Dictionary<string, GateCheck<TUser?>>(Callbacks.Gates, StringComparer.Ordinal);
         foreach (var (ability, gate) in _classGates)
         {
@@ -55,11 +71,7 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
             services.TryAddScoped(gate);
         }
 
-        var settings = new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
-        services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
-        services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
-            () => provider.GetRequiredService<Auth<TUser>>().UserAsync()));
-        services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
+        return new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
     }
 }
 
