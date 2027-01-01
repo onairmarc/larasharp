@@ -19,7 +19,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => _signIn.UserManager;
 
     public bool Check()
-        => CurrentScheme() is not null;
+        => CurrentScheme(out _) is not null;
 
     public bool Guest()
         => !Check();
@@ -31,16 +31,19 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => ApiIdentity.CurrentServiceAccount(_signIn.Context);
 
     public async Task<IPrincipalIdentity?> IdentityAsync()
-        => CurrentServiceAccount() is { } account ? account : await UserAsync();
+        => ApplicationPrincipal(out var account) is { } principal ? await Users.GetUserAsync(principal) : account;
 
     internal PrincipalId? CurrentPrincipalId()
     {
-        if (CurrentServiceAccount() is { } account)
+        var principal = ApplicationPrincipal(out var account);
+        if (account is not null)
         {
             return new PrincipalId(account.Id, IsServiceAccount: true);
         }
 
-        return Id() is long id ? new PrincipalId(id) : null;
+        return principal is not null && long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id)
+            ? new PrincipalId(id)
+            : null;
     }
 
     public bool TokenCan(string ability)
@@ -50,19 +53,10 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => !TokenCan(ability);
 
     public long? Id()
-    {
-        if (ApplicationPrincipal() is not { } principal)
-        {
-            return null;
-        }
+        => CurrentPrincipalId()?.UserId;
 
-        return long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id) ? id : null;
-    }
-
-    public Task<TUser?> UserAsync()
-        => ApplicationPrincipal() is { } principal
-            ? Users.GetUserAsync(principal)
-            : Task.FromResult<TUser?>(null);
+    public async Task<TUser?> UserAsync()
+        => await IdentityAsync() as TUser;
 
     public async Task<SignInResult> AttemptAsync(string email, string password, bool remember = false)
     {
@@ -112,9 +106,11 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         _signIn.Context.User = new ClaimsPrincipal(new ClaimsIdentity());
     }
 
-    private string? CurrentScheme()
+    private string? CurrentScheme(out ServiceAccount? account)
     {
-        if (CurrentAccessToken() is not null)
+        var binding = ApiIdentity.CurrentBinding(_signIn.Context);
+        account = binding?.Account;
+        if (binding is not null)
         {
             return ApiIdentity.TokenScheme;
         }
@@ -122,9 +118,9 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         return _signIn.IsSignedIn(_signIn.Context.User) ? _signIn.AuthenticationScheme : null;
     }
 
-    private ClaimsPrincipal? ApplicationPrincipal()
+    private ClaimsPrincipal? ApplicationPrincipal(out ServiceAccount? account)
     {
-        if (CurrentServiceAccount() is not null || CurrentScheme() is not { } scheme)
+        if (CurrentScheme(out account) is not { } scheme || account is not null)
         {
             return null;
         }

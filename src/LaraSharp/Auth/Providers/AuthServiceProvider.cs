@@ -5,6 +5,7 @@ using LaraSharp.Auth.Database.Migrations;
 using LaraSharp.Auth.Middleware;
 using LaraSharp.Auth.RBAC;
 using LaraSharp.Auth.RBAC.Database;
+using LaraSharp.Database.Migrations;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -33,8 +34,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
         configure?.Invoke(options);
         if (options.UseDatabaseStore && options.RegisterMigrations)
         {
-            RegisterServiceAccountMigration(builder);
-            builder.WithMigrations(CreateRBACTables.Registration);
+            RegisterAccountMigrations(builder, CreateRBACTables.Registration);
         }
 
         RegisterRBACServices(builder.NativeBuilder.Services, options);
@@ -44,13 +44,10 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
 
     protected abstract void RegisterRBACServices(IServiceCollection services, RBACOptions options);
 
-    private void RegisterServiceAccountMigration(Foundation.ApplicationBuilder builder)
+    private void RegisterAccountMigrations(Foundation.ApplicationBuilder builder, params IEnumerable<MigrationRegistration> migrations)
     {
-        if (!_registeredServiceAccountMigration)
-        {
-            builder.WithMigrations(CreateServiceAccounts.Registration);
-            _registeredServiceAccountMigration = true;
-        }
+        builder.WithMigrations(_registeredServiceAccountMigration ? migrations : migrations.Prepend(CreateServiceAccounts.Registration));
+        _registeredServiceAccountMigration = true;
     }
 
     internal abstract void RegisterAuthorization(IServiceCollection services, IEnumerable<Assembly> assemblies);
@@ -66,8 +63,7 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
 
         if (options.RegisterMigrations)
         {
-            RegisterServiceAccountMigration(builder);
-            builder.WithMigrations(CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration);
+            RegisterAccountMigrations(builder, CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration);
         }
 
         RegisterTokenServices(builder.NativeBuilder.Services, options);

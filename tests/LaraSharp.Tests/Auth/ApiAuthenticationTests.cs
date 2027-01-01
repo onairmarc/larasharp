@@ -267,8 +267,13 @@ public sealed class ApiAuthenticationTests
         await context.ActingAsAsync(user, "read");
         var auth = scope.ServiceProvider.GetRequiredService<Auth<User>>();
         Assert.Equal(user.Id, auth.Id());
+        Assert.Equal(user.Id, (await auth.IdentityAsync())?.Id);
         Assert.True(auth.TokenCan("read"));
         Assert.True(auth.TokenCant("write"));
+        context.User = new ClaimsPrincipal();
+        Assert.Null(auth.CurrentAccessToken());
+        Assert.Null(auth.Id());
+        Assert.Null(await auth.IdentityAsync());
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApiTokens<User>>().GetTokensAsync(user,
             cancellationToken: TestContext.Current.CancellationToken));
     }

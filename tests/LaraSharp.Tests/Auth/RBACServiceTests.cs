@@ -83,12 +83,15 @@ public sealed class RBACServiceTests
         Assert.Equal(new (PrincipalId, long?)[] { (principal, 7), (principal, 8), (principal, null) }, store.Reads);
     }
 
-    [Fact]
-    public async Task ForCurrentTenant_NoTenant_RejectsGlobalFallback()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForCurrentTenant_NoTenant_RejectsScopeFallback(bool selectTeamFirst)
     {
         var store = new Store();
         var service = new RoleBasedAccess<User>(store, () => new PrincipalId(1));
-        var unresolved = new RoleBasedAccess<User>(store, () => new PrincipalId(1), new Tenant(null)).ForCurrentTenant();
+        var access = new RoleBasedAccess<User>(store, () => new PrincipalId(1), new Tenant(null));
+        var unresolved = (selectTeamFirst ? access.ForTeam(7) : access).ForCurrentTenant();
 
         Assert.False(await service.ForCurrentTenant().HasPermissionAsync("write"));
         Assert.False(await unresolved.HasPermissionAsync("write"));

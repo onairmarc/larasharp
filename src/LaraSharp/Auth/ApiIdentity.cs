@@ -57,7 +57,7 @@ internal sealed class ApiIdentity
     internal static ServiceAccount? CurrentServiceAccount(HttpContext context)
         => CurrentBinding(context)?.Account;
 
-    private static TokenBinding? CurrentBinding(HttpContext? context)
+    internal static (PersonalAccessToken Token, ServiceAccount? Account)? CurrentBinding(HttpContext? context)
     {
         if (context?.Features.Get<TokenBinding>() is not { } binding ||
             SelectedIdentity(context.User) is not { AuthenticationType: TokenScheme } identity)
@@ -65,7 +65,7 @@ internal sealed class ApiIdentity
             return null;
         }
 
-        return binding.Matches(identity) ? binding : null;
+        return binding.Matches(identity) ? (binding.Token, binding.Account) : null;
     }
 
     private sealed record TokenBinding(string OwnerClaimType, PersonalAccessToken Token, ServiceAccount? Account)

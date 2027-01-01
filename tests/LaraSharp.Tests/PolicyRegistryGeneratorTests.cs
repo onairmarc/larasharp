@@ -86,6 +86,26 @@ public class PolicyRegistryGeneratorTests
         Assert.Empty(result.GeneratedTrees);
     }
 
+    [Fact]
+    public void Generator_MultipleConflicts_ReportsEachErrorAndKeepsUnrelatedMapping()
+    {
+        const string source = Fixture + """
+            public class First : Policy<User, Post>;
+            public class Second : Policy<User, Post> { public bool ViewAsync() => true; }
+            public class Third : Policy<User, Post>;
+            public class Other : Policy<User, string>;
+            """;
+        var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["LARAVEL031", "LARAVEL031", "LARAVEL032"], diagnostics.Select(error => error.Id).Order(StringComparer.Ordinal));
+        Assert.All(diagnostics.Where(error => error.Id == "LARAVEL031"), error => Assert.Contains("Example.First", error.GetMessage()));
+        var mapping = Assert.Single(output.Assembly.GetAttributes(),
+            attribute => attribute.AttributeClass?.ToDisplayString() == "LaraSharp.Auth.Access.GeneratedPolicyAttribute");
+        Assert.Equal("Example.Other", Assert.IsAssignableFrom<ITypeSymbol>(mapping.ConstructorArguments[1].Value).ToDisplayString());
+    }
+
     [Theory]
     [InlineData("bool ViewAsync()")]
     [InlineData("bool ViewAsync(IPrincipalIdentity principal, Post post)")]

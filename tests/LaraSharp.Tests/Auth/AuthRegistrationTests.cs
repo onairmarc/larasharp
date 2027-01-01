@@ -81,6 +81,32 @@ public sealed class AuthRegistrationTests
         Assert.Single(scope.ServiceProvider.GetServices<Auth<User>>());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthFeature_DuplicateMigration_RetryDoesNotKeepServiceAccountMigration(bool useTokens)
+    {
+        var existing = useTokens ? SupportServiceAccountTokens.Registration : CreateRBACTables.Registration;
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .WithAuthentication(options => options.RegisterMigrations = false)
+            .WithMigrations(existing);
+
+        if (useTokens)
+        {
+            Assert.Throws<ArgumentException>(() => builder.WithApiTokens());
+            builder.WithApiTokens(options => options.RegisterMigrations = false);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => builder.WithRBAC());
+            builder.WithRBAC(options => options.RegisterMigrations = false);
+        }
+
+        await using var app = await builder.BuildAsync();
+        Assert.Same(existing, Assert.Single(app.NativeApp.Services.GetRequiredService<MigrationRegistry>()));
+    }
+
     private sealed class MemberRegistry : IGeneratedModelRegistry
     {
         public static IReadOnlyList<Type> Models
