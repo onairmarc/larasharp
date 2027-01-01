@@ -73,12 +73,12 @@ public class PolicyRegistryGeneratorTests
     }
 
     [Theory]
-    [InlineData("public class First : Policy<User, Post>; public class Second : Policy<User, Post>;", "LARAVEL031")]
-    [InlineData("public class First : Policy<User, dynamic>; public class Second : Policy<User, object>;", "LARAVEL031")]
-    [InlineData("public class First : Policy<User, List<dynamic>>; public class Second : Policy<User, List<object>>;", "LARAVEL031")]
-    [InlineData("public class First : Policy<User, dynamic[]>; public class Second : Policy<User, object[]>;", "LARAVEL031")]
-    [InlineData("public class Open<T> : Policy<User, Post>;", "LARAVEL030")]
-    [InlineData("public class Outer { private class Hidden : Policy<User, Post>; }", "LARAVEL030")]
+    [InlineData("public class First : Policy<User, Post>; public class Second : Policy<User, Post>;", "LS031")]
+    [InlineData("public class First : Policy<User, dynamic>; public class Second : Policy<User, object>;", "LS031")]
+    [InlineData("public class First : Policy<User, List<dynamic>>; public class Second : Policy<User, List<object>>;", "LS031")]
+    [InlineData("public class First : Policy<User, dynamic[]>; public class Second : Policy<User, object[]>;", "LS031")]
+    [InlineData("public class Open<T> : Policy<User, Post>;", "LS030")]
+    [InlineData("public class Outer { private class Hidden : Policy<User, Post>; }", "LS030")]
     public void Generator_UnsupportedRegistration_ReportsErrorAndOmitsMapping(string declarations, string id)
     {
         var compilation = ServiceRegistryCompilation.Generate(Fixture + declarations, false).Compilation;
@@ -104,8 +104,8 @@ public class PolicyRegistryGeneratorTests
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["LARAVEL031", "LARAVEL031", "LARAVEL032"], diagnostics.Select(error => error.Id).Order(StringComparer.Ordinal));
-        Assert.All(diagnostics.Where(error => error.Id == "LARAVEL031"), error => Assert.Contains("Example.First", error.GetMessage()));
+        Assert.Equal(["LS031", "LS031", "LS032"], diagnostics.Select(error => error.Id).Order(StringComparer.Ordinal));
+        Assert.All(diagnostics.Where(error => error.Id == "LS031"), error => Assert.Contains("Example.First", error.GetMessage()));
         var mapping = Assert.Single(output.Assembly.GetAttributes(),
             attribute => attribute.AttributeClass?.ToDisplayString() == "LaraSharp.Auth.Access.GeneratedPolicyAttribute");
         Assert.Equal("Example.Other", Assert.IsAssignableFrom<ITypeSymbol>(mapping.ConstructorArguments[1].Value).ToDisplayString());
@@ -159,7 +159,7 @@ public class PolicyRegistryGeneratorTests
         var result = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
 
         var error = Assert.Single(result.Diagnostics);
-        Assert.Equal("LARAVEL032", error.Id);
+        Assert.Equal("LS032", error.Id);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Equal("ViewAsync", source.Substring(error.Location.SourceSpan.Start, error.Location.SourceSpan.Length));
         Assert.Empty(result.GeneratedTrees);

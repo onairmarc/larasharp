@@ -10,7 +10,7 @@ namespace LaraSharp.Analyzers;
 public sealed class LinqQuerySyntaxAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor PreferMethodSyntax = new(
-        "LARAVEL003",
+        "LS003",
         "Use LINQ method syntax",
         "Use LINQ method syntax instead of query syntax",
         "Style",

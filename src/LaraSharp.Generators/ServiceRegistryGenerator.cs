@@ -10,7 +10,7 @@ namespace LaraSharp.Generators;
 public sealed class ServiceRegistryGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor UnsupportedType = new(
-        "LARAVEL001",
+        "LS001",
         "Unsupported service type",
         "Service type '{0}' cannot be registered: {1}",
         "LaraSharp",

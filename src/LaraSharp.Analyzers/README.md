@@ -7,9 +7,9 @@ generators in every project.
 
 ## LINQ diagnostic
 
-[LinqQuerySyntaxAnalyzer](LinqQuerySyntaxAnalyzer.cs) reports `LARAVEL003` at the first `from` keyword in a LINQ query expression. Use method syntax, such as
-`orders.Where(order => order.IsOpen)`. The analyzer skips generated code. Package consumers can opt out by setting
-`dotnet_diagnostic.LARAVEL003.severity = none` in their own `.editorconfig`.
+[LinqQuerySyntaxAnalyzer](LinqQuerySyntaxAnalyzer.cs) reports `LS003` at the first `from` keyword in a LINQ query expression. Use method syntax, such as
+`orders.Where(order => order.IsOpen)`. The analyzer skips generated code. Package consumers can opt out by setting `dotnet_diagnostic.LS003.severity = none` in
+their own `.editorconfig`.
 
 ## Running and testing
 
