@@ -23,9 +23,12 @@ public sealed record AbilityName
 
     public string Value { get; }
 
-    public static implicit operator AbilityName(string value) => new(value);
+    public static implicit operator AbilityName(string value)
+        => new(value);
 
-    public static implicit operator AbilityName(Enum value) => new(RBACNameAttribute.Resolve(value));
+    public static implicit operator AbilityName(Enum value)
+        => new(RBACNameAttribute.Resolve(value));
 
-    public override string ToString() => Value;
+    public override string ToString()
+        => Value;
 }

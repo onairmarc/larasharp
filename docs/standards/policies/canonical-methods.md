@@ -13,7 +13,7 @@ When entry points duplicate a decision, they can disagree after a change. A sing
 - Keep failover independent of the failed component. For example, a standby worker must be able to retry without asking the failed worker for its state.
 
 **Example:** In [ApplicationBuilder](../../../src/LaraSharp/Foundation/ApplicationBuilder.cs), `WithAuthentication()` selects the default user and calls
-`WithAuthentication<User>()`. The generic overload checks the database prerequisite and prevents duplicate registration. A change to either check applies to custom users
-too.
+`WithAuthentication<User>()`. The generic overload checks the database prerequisite and prevents duplicate registration. A change to either check applies to
+custom users too.
 
 > Severity for plan review: **BLOCK**.

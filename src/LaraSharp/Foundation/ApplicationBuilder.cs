@@ -129,6 +129,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         => ConfigureAuthentication(() =>
         {
             ArgumentNullException.ThrowIfNull(configure);
+
             if (_auth is not AuthServiceProvider<TUser> auth)
             {
                 throw new InvalidOperationException("Call WithAuthentication before WithAuthorization and use the same user type for both.");
@@ -141,6 +142,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
             catch (Exception error)
             {
                 FailProvider(auth.GetType(), "authorization configuration", error);
+
                 throw;
             }
         });

@@ -8,12 +8,15 @@ namespace LaraSharp.Auth;
 // Contribute requirements through endpoint metadata so ASP.NET Core still applies the application's default policy.
 internal sealed class EndpointAuthorization(Func<HttpContext, Task<bool>> allows) : AuthorizeAttribute, IAuthorizationRequirementData
 {
-    internal EndpointAuthorization(Func<HttpContext, bool> allows) : this(context => Task.FromResult(allows(context))) { }
+    internal EndpointAuthorization(Func<HttpContext, bool> allows) : this(context => Task.FromResult(allows(context)))
+    {
+    }
 
     private static bool SignedIn(HttpContext context)
         => context.RequestServices.GetService<RequestIdentity>()?.SignedIn() == true;
 
-    internal static EndpointAuthorization ForIdentity() => new(SignedIn);
+    internal static EndpointAuthorization ForIdentity()
+        => new(SignedIn);
 
     internal static EndpointAuthorization ForIdentity<TService>(Func<TService, Task<bool>> check) where TService : class
         => new(context => SignedIn(context)

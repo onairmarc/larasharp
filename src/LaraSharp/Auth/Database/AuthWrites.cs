@@ -18,6 +18,7 @@ internal static class AuthWrites
     {
         database.RequireCleanContext(operation);
         var entry = database.Add(record);
+
         try
         {
             await database.SaveChangesAsync(cancellationToken);

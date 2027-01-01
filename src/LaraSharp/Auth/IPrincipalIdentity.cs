@@ -8,8 +8,11 @@ public interface IPrincipalIdentity
 /// <summary>User and service account IDs belong to separate sequences.</summary>
 public readonly record struct PrincipalId(long Id, bool IsServiceAccount = false)
 {
-    internal long? UserId => IsServiceAccount ? null : Id;
-    internal long? ServiceAccountId => IsServiceAccount ? Id : null;
+    internal long? UserId
+        => IsServiceAccount ? null : Id;
+
+    internal long? ServiceAccountId
+        => IsServiceAccount ? Id : null;
 
     internal static PrincipalId From<TUser>(IPrincipalIdentity owner) where TUser : Authenticatable
         => owner switch

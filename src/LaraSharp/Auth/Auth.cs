@@ -114,12 +114,14 @@ public sealed class Auth<TUser> where TUser : Authenticatable
     private (ClaimsPrincipal? User, ServiceAccount? Account) CurrentPrincipal()
     {
         var binding = ApiIdentity.CurrentBinding(_signIn.Context);
+
         if (binding?.Account is { } account)
         {
             return (null, account);
         }
 
         var principal = _signIn.Context.User;
+
         if (binding is null && !_signIn.IsSignedIn(principal))
         {
             return default;

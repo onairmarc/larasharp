@@ -100,6 +100,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
         configure?.Invoke(options);
 
         var services = builder.NativeBuilder.Services;
+
         if (options.UseDatabaseStore)
         {
             if (options.RegisterMigrations)
@@ -114,6 +115,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
         services.TryAddScoped<IRBAC>(provider =>
         {
             var auth = provider.GetRequiredService<Auth<TUser>>();
+
             return new RoleBasedAccess<TUser>(
                 provider.GetRequiredService<IRBACStore>(),
                 auth.CurrentPrincipalId,
@@ -134,6 +136,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
         }
 
         var tokens = ApiTokenOptions.Create(configure);
+
         if (tokens.RegisterMigrations)
         {
             RegisterAccountMigrations(builder, CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration);

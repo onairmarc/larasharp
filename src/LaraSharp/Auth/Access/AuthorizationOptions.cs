@@ -55,12 +55,14 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
         services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
             () => provider.GetRequiredService<Auth<TUser>>().IdentityAsync()));
         services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
+
         return settings;
     }
 
     private Dictionary<Type, PolicyActions> RegisterPolicies(IServiceCollection services)
     {
         var policies = new Dictionary<Type, PolicyActions>();
+
         foreach (var (model, policy) in _explicitPolicies.Concat(_discoveredPolicies))
         {
             policies.Add(model, new PolicyActions(typeof(TUser), model, policy));
@@ -102,7 +104,8 @@ public class GateDefinitions<TUser> where TUser : Authenticatable?
     public void AddGate(AbilityName ability, Func<TUser, ValueTask<AuthorizationResponse>> check)
         => Define(ability, user => check(user).AsTask());
 
-    private bool Accepts(TUser? user) => _guests || user is not null;
+    private bool Accepts(TUser? user)
+        => _guests || user is not null;
 
     private void Define(AbilityName ability, Func<TUser, Task<AuthorizationResponse>> check)
         => Callbacks.Gates.Add(ability.Value, (_, user) => Accepts(user)
@@ -140,8 +143,11 @@ public class GateDefinitions<TUser> where TUser : Authenticatable?
 }
 
 internal delegate Task<AuthorizationResponse> GateCheck<TUser>(IServiceProvider services, TUser user);
+
 internal delegate ValueTask<bool?> BeforeGate<TUser>(TUser user, string ability, object? resource);
+
 internal delegate bool? AfterGate<TUser>(TUser user, string ability, object? resource, AuthorizationResponse? response);
+
 internal delegate void GateObserver<TUser>(TUser user, string ability, object? resource, AuthorizationResponse response);
 
 internal sealed record GateSettings<TUser>(
@@ -150,7 +156,9 @@ internal sealed record GateSettings<TUser>(
     List<AfterGate<TUser>> After,
     List<GateObserver<TUser>> Observers)
 {
-    internal GateSettings() : this(new(StringComparer.Ordinal), [], [], []) { }
+    internal GateSettings() : this(new(StringComparer.Ordinal), [], [], [])
+    {
+    }
 
     internal GateSettings<TUser> Snapshot()
         => new(new(Gates, StringComparer.Ordinal), [.. Before], [.. After], [.. Observers]);

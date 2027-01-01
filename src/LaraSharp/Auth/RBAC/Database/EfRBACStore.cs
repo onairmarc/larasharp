@@ -9,12 +9,15 @@ namespace LaraSharp.Auth.RBAC.Database;
 internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http) : IRBACStore
 {
     private readonly Dictionary<(PrincipalId Principal, long Team), RBACGrants> _grants = [];
-    private bool InTransaction => database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null;
+
+    private bool InTransaction
+        => database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null;
 
     public async Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
     {
         var scope = Scope(teamId);
         var cache = http.HttpContext is not null && !InTransaction;
+
         if (cache && _grants.TryGetValue((principal, scope), out var cached))
         {
             return cached;
@@ -31,6 +34,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         var result = new RBACGrants(
             grants.Where(grant => grant.IsRole).Select(grant => grant.Name).ToFrozenSet(StringComparer.Ordinal),
             grants.Where(grant => !grant.IsRole).Select(grant => grant.Name).ToFrozenSet(StringComparer.Ordinal));
+
         if (cache)
         {
             _grants[(principal, scope)] = result;
@@ -118,6 +122,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         }
 
         var roles = await database.Set<Role>().FromSql($"SELECT * FROM roles WHERE name = {role} FOR UPDATE").AsTracking().ToListAsync();
+
         return roles.SingleOrDefault();
     }
 
@@ -143,6 +148,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         var table = typeof(TGrant) == typeof(Role) ? "roles" : "permissions";
         var parameters = string.Join(", ", Enumerable.Range(0, names.Length).Select(index => $"{{{index}}}"));
         var sql = $"SELECT * FROM {table} WHERE name IN ({parameters}) LOCK IN SHARE MODE";
+
         return database.Set<TGrant>().FromSqlRaw(sql, names).AsTracking();
     }
 
@@ -164,13 +170,15 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
 
     private readonly record struct GrantChange(RBACChange Operation, string[] Names, bool LockRows)
     {
-        internal bool CanCreate => Operation != RBACChange.Remove && Names.Length > 0;
+        internal bool CanCreate
+            => Operation != RBACChange.Remove && Names.Length > 0;
     }
 
     private GrantChange PrepareChange(RBACChange change, IReadOnlyCollection<string> names)
     {
         database.RequireCleanContext("modifying roles or permissions");
         var requested = names.Distinct(StringComparer.Ordinal).ToArray();
+
         foreach (var name in requested)
         {
             ValidateName(name);
@@ -185,6 +193,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         where TGrant : RBACGrant
     {
         var change = request.Operation;
+
         if (!Enum.IsDefined(change))
         {
             throw new ArgumentOutOfRangeException(nameof(change));
@@ -197,6 +206,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
 
         var requested = await ResolveAsync(request, create);
         var additions = new List<TLink>();
+
         foreach (var grant in requested)
         {
             if (!current.Remove(grant.Id))
@@ -213,12 +223,14 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         _grants.Clear();
         var links = database.Set<TLink>();
         links.AddRange(additions);
+
         if (change != RBACChange.Add)
         {
             links.RemoveRange(current.Values);
         }
 
         await database.SaveChangesAsync();
+
         if (ownedTransaction is not null)
         {
             await ownedTransaction.CommitAsync();
@@ -240,6 +252,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         }
 
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(teamId.Value, nameof(teamId));
+
         return teamId.Value;
     }
 }

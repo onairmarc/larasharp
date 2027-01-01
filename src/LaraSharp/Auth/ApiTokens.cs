@@ -123,7 +123,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     {
         var now = _clock.GetUtcNow().UtcDateTime;
         var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash &&
-            row.UserId == token.UserId && row.ServiceAccountId == token.ServiceAccountId);
+                                                          row.UserId == token.UserId && row.ServiceAccountId == token.ServiceAccountId);
         var updated = await verified
             .Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
             .ExecuteUpdateAsync(setters => setters
@@ -161,6 +161,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     private IQueryable<PersonalAccessToken> OwnedBy(IPrincipalIdentity owner)
     {
         var principal = PrincipalId.From<TUser>(owner);
+
         return Tokens.Where(token => token.UserId == principal.UserId && token.ServiceAccountId == principal.ServiceAccountId);
     }
 }

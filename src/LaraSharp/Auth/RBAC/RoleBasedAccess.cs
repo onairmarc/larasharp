@@ -15,6 +15,7 @@ internal sealed record RoleBasedAccess<TUser>(
     {
         var scope = RequireScope();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+
         if (scope.TeamId.HasValue && scope.TeamId != id)
         {
             throw new InvalidOperationException("The team ID conflicts with the selected RBAC scope.");
@@ -31,11 +32,13 @@ internal sealed record RoleBasedAccess<TUser>(
     public RoleAssignments For(IPrincipalIdentity owner)
     {
         var principal = PrincipalId.From<TUser>(owner);
+
         return new RoleAssignments((change, roles) =>
         {
             var scope = RequireScope();
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(principal.Id);
             var names = roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal);
+
             return Store.ChangeRolesAsync(principal, scope.TeamId, names, change);
         });
     }
@@ -50,15 +53,19 @@ internal sealed record RoleBasedAccess<TUser>(
         return new RolePermissions((change, permissions) =>
         {
             var names = permissions.Select(permission => permission.Value).ToHashSet(StringComparer.Ordinal);
+
             return Store.ChangeRolePermissionsAsync(role.Value, names, change);
         });
     }
 
-    public Task<bool> HasPermissionAsync(PermissionName permission) => HasAllPermissionsAsync(permission);
+    public Task<bool> HasPermissionAsync(PermissionName permission)
+        => HasAllPermissionsAsync(permission);
 
-    public Task<bool> HasAnyPermissionAsync(params PermissionName[] permissions) => CheckAsync(permissions, requireAll: false);
+    public Task<bool> HasAnyPermissionAsync(params PermissionName[] permissions)
+        => CheckAsync(permissions, requireAll: false);
 
-    public Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions) => CheckAsync(permissions, requireAll: true);
+    public Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions)
+        => CheckAsync(permissions, requireAll: true);
 
     private async Task<bool> CheckAsync(PermissionName[] permissions, bool requireAll)
     {
@@ -68,6 +75,7 @@ internal sealed record RoleBasedAccess<TUser>(
         }
 
         var grants = await Store.GetAsync(principal, scope.TeamId);
+
         bool Allowed(PermissionName permission)
             => grants.Permissions.Contains(permission.Value) && (TokenAllows?.Invoke(permission.Value) ?? true);
 

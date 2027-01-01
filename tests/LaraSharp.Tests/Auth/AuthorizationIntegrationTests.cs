@@ -53,10 +53,13 @@ public sealed class AuthorizationIntegrationTests
         var failure = Assert.Throws<ArgumentException>(() => builder.WithAuthorization(options =>
         {
             options.Before((_, _, _) => true);
+
             throw new ArgumentException("Invalid authorization rules.");
         }));
 
-        var retry = Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ => { }));
+        var retry = Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ =>
+        {
+        }));
         var build = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
         Assert.Same(failure, retry.GetBaseException());
         Assert.Same(failure, build.GetBaseException());
@@ -67,7 +70,9 @@ public sealed class AuthorizationIntegrationTests
     {
         var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(defaultConnectionString: "Data Source=:memory:");
         Assert.Throws<InvalidOperationException>(() => builder.WithRBAC());
-        Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ => { }));
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ =>
+        {
+        }));
         builder.WithAuthentication().WithRBAC(options => options.RegisterMigrations = false);
         Assert.Throws<InvalidOperationException>(() => builder.WithRBAC());
         await using var app = await builder.BuildAsync();
@@ -313,6 +318,7 @@ public sealed class AuthorizationIntegrationTests
                 await selected.AssignRoleAsync("reader");
                 var granted = await access.HasPermissionAsync("read");
                 await transaction.RollbackAsync(token);
+
                 return new[] { granted, await access.HasPermissionAsync("read") };
             }).RequireApiAuth();
             routes.Post("/change", async (IRBAC access, Auth<User> auth) =>
@@ -328,6 +334,7 @@ public sealed class AuthorizationIntegrationTests
                 await selected.RemoveRoleAsync("writer");
                 var inherited = await access.HasPermissionAsync("read");
                 await reader.RemovePermissionAsync("read");
+
                 return new[] { initial, assigned, inherited, await access.HasPermissionAsync("read") };
             }).RequireApiAuth();
             routes.Get("/reports", () => "reports")
@@ -340,6 +347,7 @@ public sealed class AuthorizationIntegrationTests
             routes.Get("/widgets/{quantity:int}", async (int quantity, IGate gate) =>
             {
                 await gate.AuthorizeAsync(Ability.View, new Widget { Quantity = quantity });
+
                 return "widget";
             }).RequireApiAuth();
         }

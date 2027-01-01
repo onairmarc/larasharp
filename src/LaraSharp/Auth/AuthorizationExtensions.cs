@@ -43,6 +43,7 @@ public static class AuthorizationExtensions
 
                 var gate = invocation.HttpContext.RequestServices.GetRequiredService<IGate>();
                 await gate.AuthorizeAsync(ability, resource);
+
                 return await next(invocation);
             };
         });
@@ -70,6 +71,7 @@ public static class AuthorizationExtensions
         return builder.RequireAuthorization(EndpointAuthorization.ForIdentity<IGate>(async gate =>
         {
             var response = await gate.InspectAsync(ability);
+
             if (response.StatusCode == StatusCodes.Status404NotFound)
             {
                 response.Authorize();
@@ -92,12 +94,14 @@ public static class AuthorizationExtensions
         where TBuilder : IEndpointConventionBuilder
     {
         ArgumentNullException.ThrowIfNull(names);
+
         if (names.Length == 0 || names.Contains(default))
         {
             throw new ArgumentException("Specify at least one nonblank name.", nameof(names));
         }
 
         var required = names.ToArray();
+
         return builder.RequireAuthorization(EndpointAuthorization.ForIdentity<IAccess>(access => check(access, required)));
     }
 }

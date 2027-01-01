@@ -11,7 +11,13 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
-    public enum Target { UserRoles, ServiceAccountRoles, NewRole, ExistingRole }
+    public enum Target
+    {
+        UserRoles,
+        ServiceAccountRoles,
+        NewRole,
+        ExistingRole
+    }
 
     [Theory]
     [InlineData(Target.UserRoles, false)]
@@ -40,6 +46,7 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
             var db = services.GetRequiredService<BrowserAuthHost.Accounts>();
             var secondDb = second.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
             PrincipalId principal;
+
             if (target == Target.ServiceAccountRoles)
             {
                 var account = await services.GetRequiredService<ServiceAccounts>().CreateAsync("Importer", cancellation);
@@ -57,18 +64,20 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
                 await firstStore.ChangeRolesAsync(principal, 42, ["reader"], RBACChange.Add);
             }
 
-            Task SyncAsync(IRBACStore store, params string[] names) => target switch
-            {
-                Target.UserRoles or Target.ServiceAccountRoles => store.ChangeRolesAsync(principal, 42, names, RBACChange.Sync),
-                Target.NewRole or Target.ExistingRole => store.ChangeRolePermissionsAsync("reader", names, RBACChange.Sync),
-                _ => throw new ArgumentOutOfRangeException(nameof(target))
-            };
+            Task SyncAsync(IRBACStore store, params string[] names)
+                => target switch
+                {
+                    Target.UserRoles or Target.ServiceAccountRoles => store.ChangeRolesAsync(principal, 42, names, RBACChange.Sync),
+                    Target.NewRole or Target.ExistingRole => store.ChangeRolePermissionsAsync("reader", names, RBACChange.Sync),
+                    _ => throw new ArgumentOutOfRangeException(nameof(target))
+                };
 
             await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
             await SyncAsync(firstStore, "first", "shared");
             Assert.Same(transaction, db.Database.CurrentTransaction);
             await secondDb.Database.OpenConnectionAsync(cancellation);
             await using var otherTransaction = priorSnapshot ? await secondDb.Database.BeginTransactionAsync(cancellation) : null;
+
             if (priorSnapshot)
             {
                 await secondStore.GetAsync(principal, 42);
@@ -77,6 +86,7 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
             var replacement = SyncAsync(secondStore, "second", "shared");
             await transaction.CommitAsync(cancellation);
             await replacement;
+
             if (otherTransaction is not null)
             {
                 await otherTransaction.CommitAsync(cancellation);

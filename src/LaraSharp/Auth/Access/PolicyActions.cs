@@ -28,6 +28,7 @@ internal sealed class PolicyActions
                 }
 
                 _before = new AuthorizationMethod(method, parameters, before: true);
+
                 continue;
             }
 
@@ -42,12 +43,14 @@ internal sealed class PolicyActions
                 [_, var resource] when resource.ParameterType == model => _instanceActions,
                 _ => null
             };
+
             if (actions is null)
             {
                 continue;
             }
 
             var name = method.Name.EndsWith("Async", StringComparison.Ordinal) ? method.Name[..^5] : method.Name;
+
             if (!actions.TryAdd(name, new AuthorizationMethod(method, parameters)))
             {
                 throw new InvalidOperationException($"Ambiguous policy action {policy}.{name}.");
@@ -80,6 +83,7 @@ internal sealed class PolicyActions
     internal async Task<AuthorizationResponse?> InspectAsync(IServiceProvider services, IPrincipalIdentity? principal, string ability, object resource)
     {
         var actions = resource is Type ? _classActions : _instanceActions;
+
         if (!actions.TryGetValue(ability, out var action))
         {
             return null;
@@ -91,6 +95,7 @@ internal sealed class PolicyActions
         }
 
         var policy = services.GetRequiredService(_policy);
+
         if (_before is not null && await _before.BeforeAsync(policy, principal, ability, resource) is { } decision)
         {
             return decision;

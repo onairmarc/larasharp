@@ -207,18 +207,21 @@ public sealed class RBACServiceTests
         public Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
         {
             Reads.Add((principal, teamId));
+
             return Task.FromResult(Grants);
         }
 
         public Task ChangeRolesAsync(PrincipalId principal, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
         {
             Changes.Add(("roles", principal, teamId, names.SingleOrDefault(), change));
+
             return Task.CompletedTask;
         }
 
         public Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
         {
             Changes.Add((role, null, null, names.SingleOrDefault(), change));
+
             return Task.CompletedTask;
         }
     }

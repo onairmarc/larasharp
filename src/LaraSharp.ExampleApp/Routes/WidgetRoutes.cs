@@ -18,6 +18,7 @@ public sealed class WidgetRoutes : IRouteDefinition
     private static async Task<IResult> ShowAsync(long id, ExampleDbContext database, IGate gate, CancellationToken cancellationToken)
     {
         var widget = await database.Set<Widget>().FindAsync([id], cancellationToken);
+
         if (widget is null)
         {
             return Results.NotFound();

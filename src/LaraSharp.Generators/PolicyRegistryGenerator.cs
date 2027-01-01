@@ -36,6 +36,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
     private static void Emit(SourceProductionContext context, Compilation compilation, ImmutableArray<INamedTypeSymbol?> classes)
     {
         var policy = compilation.GetTypeByMetadataName("LaraSharp.Auth.Access.Policy`2");
+
         if (policy is null || compilation.GetTypeByMetadataName(AttributeName) is null)
         {
             return;
@@ -43,6 +44,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 
         var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var registrations = new Dictionary<ITypeSymbol, (INamedTypeSymbol FirstPolicy, bool Accepted)>(SymbolEqualityComparer.Default);
+
         foreach (var type in classes)
         {
             if (type is null || !seen.Add(type) || FindPolicyBase(type, policy) is not { } contract)
@@ -53,11 +55,13 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
             if (GeneratedTypeEligibility.UnsupportedReason(type) is { } reason)
             {
                 context.ReportDiagnostic(Diagnostic.Create(UnsupportedPolicy, type.Locations.FirstOrDefault(), type, reason));
+
                 continue;
             }
 
             var model = contract.TypeArguments[1].TypeKind == TypeKind.Dynamic ? compilation.ObjectType : contract.TypeArguments[1];
             var duplicate = registrations.TryGetValue(model, out var previous);
+
             if (duplicate)
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicatePolicy, type.Locations.FirstOrDefault(), previous.FirstPolicy, type, model));
@@ -68,6 +72,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
         }
 
         StringBuilder? source = null;
+
         foreach (var entry in registrations.Where(pair => pair.Value.Accepted)
                      .OrderBy(pair => pair.Key.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), StringComparer.Ordinal))
         {
@@ -101,6 +106,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
         var principal = contract.TypeArguments[0];
         var model = contract.TypeArguments[1];
         var valid = true;
+
         for (var current = type; current is not null && !SymbolEqualityComparer.Default.Equals(current, contract); current = current.BaseType)
         {
             foreach (var method in current.GetMembers().OfType<IMethodSymbol>())
@@ -112,6 +118,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
                 }
 
                 var parameters = method.Parameters;
+
                 if (!method.IsGenericMethod && parameters.Length is 1 or 2 && parameters.All(parameter => parameter.RefKind == RefKind.None) &&
                     SymbolEqualityComparer.Default.Equals(parameters[0].Type, principal) &&
                     (parameters.Length == 1 || SymbolEqualityComparer.Default.Equals(parameters[1].Type, model)) &&

@@ -102,7 +102,8 @@ public sealed class TokenAbilityTests
 
     private sealed class GuestPolicy
     {
-        public bool View(User? user, string page) => user is null && page == "public";
+        public bool View(User? user, string page)
+            => user is null && page == "public";
     }
 
     private static ClaimsIdentity OtherUser()

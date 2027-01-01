@@ -291,11 +291,13 @@ public sealed class ApiAuthenticationTests
                 {
                     var account = auth.CurrentServiceAccount();
                     var serviceOnly = auth.Check() && auth.Id() is null && await auth.UserAsync() is null && await auth.IdentityAsync() == account;
+
                     return $"{account?.Id}:{account?.Name}:{serviceOnly}";
                 }).RequireApiToken();
                 group.Post("/issue", async (ServiceAccounts accounts, ApiTokens<User> tokens, CancellationToken ct) =>
                 {
                     var account = await accounts.CreateAsync("sync", ct);
+
                     return (await tokens.CreateTokenAsync(account, "worker", cancellationToken: ct)).PlainTextToken;
                 });
                 group.Post("/revoke", async (ApiTokens<User> tokens, CancellationToken ct) =>

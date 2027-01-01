@@ -27,7 +27,8 @@ public sealed class ServiceAccounts
 {
     private readonly DbContext _database;
 
-    internal ServiceAccounts(DbContext database) => _database = database;
+    internal ServiceAccounts(DbContext database)
+        => _database = database;
 
     public async Task<ServiceAccount> CreateAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -36,6 +37,7 @@ public sealed class ServiceAccounts
 
         var account = new ServiceAccount { Name = name };
         await _database.InsertAuthRecordAsync(account, "creating a service account", cancellationToken);
+
         return account;
     }
 

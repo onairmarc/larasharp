@@ -26,9 +26,9 @@ internal sealed class AuthorizationMethod
         var arguments = parameters.Select((parameter, index) => Expression.Convert(inputs[index], parameter.ParameterType));
         var call = Expression.Call(Expression.Convert(target, method.DeclaringType!), method, arguments);
         _invoke = Bind<bool>(allowed => allowed)
-            ?? Bind<AuthorizationResponse?>(response => response)
-            ?? (before ? Bind<bool?>(OptionalDecision) : null)
-            ?? throw new InvalidOperationException($"Unsupported authorization result for {method.DeclaringType}.{method.Name}.");
+                  ?? Bind<AuthorizationResponse?>(response => response)
+                  ?? (before ? Bind<bool?>(OptionalDecision) : null)
+                  ?? throw new InvalidOperationException($"Unsupported authorization result for {method.DeclaringType}.{method.Name}.");
 
         static AuthorizationResponse? OptionalDecision(bool? allowed)
             => allowed is { } decision ? (AuthorizationResponse)decision : null;
@@ -41,16 +41,19 @@ internal sealed class AuthorizationMethod
             if (method.ReturnType == typeof(T))
             {
                 var invoke = Compile<T>();
+
                 return (instance, account, name, model) => ValueTask.FromResult(convert(invoke(instance, account, name, model)));
             }
 
             if (method.ReturnType == typeof(Task<T>))
             {
                 var invoke = Compile<Task<T>?>();
+
                 return async (instance, account, name, model) =>
                 {
                     var task = invoke(instance, account, name, model)
-                        ?? throw new InvalidOperationException($"{method.DeclaringType}.{method.Name} returned a null task.");
+                               ?? throw new InvalidOperationException($"{method.DeclaringType}.{method.Name} returned a null task.");
+
                     return convert(await task);
                 };
             }
@@ -58,6 +61,7 @@ internal sealed class AuthorizationMethod
             if (method.ReturnType == typeof(ValueTask<T>))
             {
                 var invoke = Compile<ValueTask<T>>();
+
                 return async (instance, account, name, model) => convert(await invoke(instance, account, name, model));
             }
 
@@ -69,12 +73,14 @@ internal sealed class AuthorizationMethod
     {
         var user = typeof(TUser);
         var method = gate.GetMethod("CheckAsync", BindingFlags.Public | BindingFlags.Instance | BindingFlags.ExactBinding, [user]);
+
         if (method is null || method.ContainsGenericParameters)
         {
             throw new InvalidOperationException($"{gate} requires a public CheckAsync({user.Name}) method.");
         }
 
         var check = new AuthorizationMethod(method, method.GetParameters());
+
         return (services, account) => check.Accepts(account)
             ? check.CheckAsync(services.GetRequiredService(gate), account, null)
             : Task.FromResult(AuthorizationResponse.Deny());
@@ -85,7 +91,7 @@ internal sealed class AuthorizationMethod
 
     internal async Task<AuthorizationResponse> CheckAsync(object target, IPrincipalIdentity? principal, object? resource)
         => await _invoke(target, principal, null, resource)
-            ?? throw new InvalidOperationException($"{target.GetType()} returned no authorization result.");
+           ?? throw new InvalidOperationException($"{target.GetType()} returned no authorization result.");
 
     internal ValueTask<AuthorizationResponse?> BeforeAsync(object target, IPrincipalIdentity? principal, string ability, object resource)
         => !Accepts(principal) || (resource is Type && _requiresModel)

@@ -35,6 +35,7 @@ internal sealed class CreateRBACTables : Migration
         {
             table.Id();
             var column = table.String("name", 255).Unique();
+
             if (schema.NativeBuilder.ActiveProvider == "Pomelo.EntityFrameworkCore.MySql")
             {
                 column.NativeOperation.Collation = "utf8mb4_bin";
@@ -51,6 +52,7 @@ internal sealed class CreateRBACTables : Migration
         schema.Create(name, table =>
         {
             table.Long(ownerId);
+
             if (scoped)
             {
                 table.Long("team_id");

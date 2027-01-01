@@ -43,17 +43,21 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
     {
         ArgumentNullException.ThrowIfNull(ability);
         var identity = await resolveIdentity();
+
         if (identity is ServiceAccount account)
         {
             var result = resource is null ? null : await ResolvePolicyAsync(account, ability, resource);
+
             return result ?? AuthorizationResponse.Deny();
         }
 
         var user = (TUser?)identity;
         var response = await DecideAsync(user, ability, resource);
+
         foreach (var after in settings.After)
         {
             var decision = after(user, ability.Value, resource, response);
+
             if (response is null && decision is bool allowed)
             {
                 response = allowed;
@@ -61,6 +65,7 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
         }
 
         response ??= AuthorizationResponse.Deny();
+
         foreach (var observer in settings.Observers)
         {
             observer(user, ability.Value, resource, response);

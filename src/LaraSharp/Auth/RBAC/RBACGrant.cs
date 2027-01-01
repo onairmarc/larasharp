@@ -15,7 +15,9 @@ public abstract class RBACGrant
 {
     internal const int MaxNameLength = 255;
 
-    internal RBACGrant() { }
+    internal RBACGrant()
+    {
+    }
 
     [Column("id")]
     public long Id { get; internal set; }

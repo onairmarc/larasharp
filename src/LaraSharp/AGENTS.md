@@ -7,8 +7,8 @@ Read the [root agent guidance](../../AGENTS.md) first.
 Define framework types and implement runtime behavior here, including the public APIs that applications and packages use. Group types by LaraSharp component,
 such as `Auth/` (`LaraSharp.Auth`), `Routing/` (`LaraSharp.Routing`), and `Database/Migrations/` (`LaraSharp.Database.Migrations`).
 
-Use `With*` for builder capabilities (`WithDatabase`, `WithAuthentication`), `Add*` for individual registrations (`AddScoped`, `AddRegistry`), and `Use*` for pipeline
-behavior (`UseAuthentication`). When a capability has a default type, let the non-generic overload call the generic implementation.
+Use `With*` for builder capabilities (`WithDatabase`, `WithAuthentication`), `Add*` for individual registrations (`AddScoped`, `AddRegistry`), and `Use*` for
+pipeline behavior (`UseAuthentication`). When a capability has a default type, let the non-generic overload call the generic implementation.
 
 ## Key files
 
@@ -30,8 +30,8 @@ the corresponding library contract. Run the [root checks](../../README.md#contri
 
 - Route definitions are registered as singletons and mapped in registration order during `BuildAsync()`.
 - Explicit providers register immediately and boot in selection order before route mapping; automatic discovery is not implemented.
-- `WithAuthentication()` and `WithAuthentication<TUser>()` select the EF user model and boot authentication before application providers. Keep shipped migrations in
-  `Auth/Database/Migrations/` immutable. Add a new migration for each schema change and register it in the auth provider.
+- `WithAuthentication()` and `WithAuthentication<TUser>()` select the EF user model and boot authentication before application providers. Keep shipped migrations
+  in `Auth/Database/Migrations/` immutable. Add a new migration for each schema change and register it in the auth provider.
 - Registering the same route-definition type twice fails.
 - `BuildAsync()` returns a `LaraSharp.Application` wrapper exposing the native `WebApplication` through `NativeApp`; ASP.NET Core owns routing and host behavior.
 - A boot or mapping failure awaits host disposal; disposal failure is preserved with the operation failure.

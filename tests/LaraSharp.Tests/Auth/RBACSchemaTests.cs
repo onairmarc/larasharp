@@ -27,12 +27,13 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             await using var scope = app.NativeApp.Services.CreateAsyncScope();
             var services = scope.ServiceProvider;
             var db = services.GetRequiredService<BrowserAuthHost.Accounts>();
+
             foreach (var model in new[] { db.Model, db.GetService<IDesignTimeModel>().Model })
             foreach (var (assignment, principalType, property) in new[]
-            {
-                (typeof(UserRole), typeof(Member), nameof(UserRole.UserId)),
-                (typeof(ServiceAccountRole), typeof(ServiceAccount), nameof(ServiceAccountRole.ServiceAccountId))
-            })
+                     {
+                         (typeof(UserRole), typeof(Member), nameof(UserRole.UserId)),
+                         (typeof(ServiceAccountRole), typeof(ServiceAccount), nameof(ServiceAccountRole.ServiceAccountId))
+                     })
             {
                 var entity = model.FindEntityType(assignment);
                 Assert.NotNull(entity);
@@ -109,6 +110,7 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             var store = services.GetRequiredService<IRBACStore>();
             var removed = new Member { Email = "removed@example.com" };
             var survivor = new Member { Email = "survivor@example.com" };
+
             foreach (var user in new[] { removed, survivor })
             {
                 Assert.True((await users.CreateAsync(user)).Succeeded);

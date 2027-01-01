@@ -87,6 +87,7 @@ public sealed class GateTests
         }
 
         _options.AddPolicy<Document, HiddenPolicy>();
+
         if (!discoverFirst)
         {
             _options.AddDiscoveredPolicy(typeof(Document), typeof(DocumentPolicy));
@@ -147,12 +148,14 @@ public sealed class GateTests
         _options.IncludingGuests.Before((user, _, _) =>
         {
             calls.Add("before");
+
             return user is null ? null : false;
         });
         _options.After((_, _, _, _) => false);
         _options.IncludingGuests.After((user, _, _, response) =>
         {
             calls.Add("after");
+
             return user is null && response is null;
         });
         _options.Evaluated((_, _, _, _) => calls.Add("authenticated"));
@@ -180,6 +183,7 @@ public sealed class GateTests
         _options.AddGate("export", _ =>
         {
             calls++;
+
             return Task.FromResult(false);
         });
         _options.Evaluated((_, _, _, response) => observed.Add(response));
@@ -199,8 +203,18 @@ public sealed class GateTests
     {
         var account = new ServiceAccount { Id = 1, Name = "Reporter" };
         var calls = 0;
-        _options.IncludingGuests.Before((_, _, _) => { calls++; return null; });
-        _options.IncludingGuests.After((_, _, _, _) => { calls++; return null; });
+        _options.IncludingGuests.Before((_, _, _) =>
+        {
+            calls++;
+
+            return null;
+        });
+        _options.IncludingGuests.After((_, _, _, _) =>
+        {
+            calls++;
+
+            return null;
+        });
         _options.IncludingGuests.Evaluated((_, _, _, _) => calls++);
         _options.IncludingGuests.AddGate("export", _ => true);
         _options.AddDiscoveredPolicy(typeof(Document), typeof(SharedPolicy));
@@ -308,7 +322,9 @@ public sealed class GateTests
 
     private sealed class InvalidHookPolicy
     {
-        public void BeforeAsync() { }
+        public void BeforeAsync()
+        {
+        }
     }
 
     private sealed class DeferredPolicy
@@ -316,8 +332,10 @@ public sealed class GateTests
         public Task<bool?>? BeforeAsync(User user, string ability)
             => ability == "Delete" ? null : Task.FromResult<bool?>(null);
 
-        public bool Delete(User user) => true;
-        public bool Create(User user) => true;
+        public bool Delete(User user)
+            => true;
+        public bool Create(User user)
+            => true;
     }
 
     [Fact]
@@ -349,6 +367,7 @@ public sealed class GateTests
         _options.Before(async (_, ability, _) =>
         {
             await Task.Yield();
+
             return ability == "veto" ? false : null;
         });
         _options.AddGate("blocked", _ => ValueTask.FromResult(false));
@@ -400,12 +419,14 @@ public sealed class GateTests
 
     private sealed class ExportGate(Editor editor)
     {
-        public ValueTask<bool> CheckAsync(User user) => ValueTask.FromResult(user.Id == editor.UserId);
+        public ValueTask<bool> CheckAsync(User user)
+            => ValueTask.FromResult(user.Id == editor.UserId);
     }
 
     private sealed class OwnerGate(User? user = null) : IGate<User>
     {
-        public IGate<User> ForUser(User? account) => new OwnerGate(account);
+        public IGate<User> ForUser(User? account)
+            => new OwnerGate(account);
 
         public Task<AuthorizationResponse> InspectAsync(AbilityName ability, object? resource = null)
             => Task.FromResult(ability.Value == nameof(Ability.View) && resource is Document document && user?.Id == document.OwnerId
@@ -424,6 +445,7 @@ public sealed class GateTests
             User = user;
             Resource = resource;
             Ability = ability.Value;
+
             return Task.FromResult<AuthorizationResponse?>(AuthorizationResponse.Allow());
         }
     }
@@ -433,8 +455,10 @@ public sealed class GateTests
         public bool? BeforeAsync(User user, string ability, Document document)
             => document.OwnerId == user.Id ? null : false;
 
-        public bool View(User user, Document document) => true;
-        public bool Create(User user) => true;
+        public bool View(User user, Document document)
+            => true;
+        public bool Create(User user)
+            => true;
     }
 
     private sealed class PagePolicy : Policy<User, string>
@@ -442,7 +466,8 @@ public sealed class GateTests
         public Task<bool?> BeforeAsync(User? user, string ability, string page)
             => Task.FromResult<bool?>(ability == "view" && page == "public" ? null : false);
 
-        public bool View(User? user, string page) => page == "public";
+        public bool View(User? user, string page)
+            => page == "public";
     }
 
     private sealed class ModeratedPolicy : Policy<User, Document>
@@ -452,16 +477,20 @@ public sealed class GateTests
         public ValueTask<bool?> BeforeAsync(User user, string ability)
         {
             Abilities.Add(ability);
+
             return ValueTask.FromResult<bool?>(ability == "Create" ? true : null);
         }
 
-        public bool Create(User user) => false;
-        public ValueTask<AuthorizationResponse> ViewAsync(User user, Document document) => ValueTask.FromResult(AuthorizationResponse.Allow());
+        public bool Create(User user)
+            => false;
+        public ValueTask<AuthorizationResponse> ViewAsync(User user, Document document)
+            => ValueTask.FromResult(AuthorizationResponse.Allow());
     }
 
     private sealed class SharedPolicy : Policy<IPrincipalIdentity, Document>
     {
-        public bool Create(IPrincipalIdentity principal) => principal is ServiceAccount;
+        public bool Create(IPrincipalIdentity principal)
+            => principal is ServiceAccount;
 
         public bool? BeforeAsync(IPrincipalIdentity principal, string ability, Document document)
             => principal is ServiceAccount ? document.OwnerId == 1 : null;
@@ -470,8 +499,13 @@ public sealed class GateTests
             => principal is User user && user.Id == document.OwnerId;
     }
 
-    private enum CustomAbility { Publish }
+    private enum CustomAbility
+    {
+        Publish
+    }
+
     private sealed record Document(long OwnerId);
+
     private sealed class Editor
     {
         public long UserId { get; set; }
@@ -479,9 +513,12 @@ public sealed class GateTests
 
     private sealed class DocumentPolicy(Editor editor) : Policy<User, Document>
     {
-        public bool Create(User user) => editor.UserId == user.Id;
-        public Task<bool> PublishAsync(User user, Document document) => Task.FromResult(document.OwnerId == user.Id);
-        public AuthorizationResponse View(User? user, Document document) => AuthorizationResponse.Allow();
+        public bool Create(User user)
+            => editor.UserId == user.Id;
+        public Task<bool> PublishAsync(User user, Document document)
+            => Task.FromResult(document.OwnerId == user.Id);
+        public AuthorizationResponse View(User? user, Document document)
+            => AuthorizationResponse.Allow();
     }
 
     private sealed class HiddenPolicy : Policy<User, Document>

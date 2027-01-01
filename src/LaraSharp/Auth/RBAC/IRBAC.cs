@@ -29,16 +29,22 @@ public interface IAccess
 
 public sealed class RoleAssignments(Func<RBACChange, RoleName[], Task> apply)
 {
-    public Task AssignRoleAsync(params RoleName[] roles) => apply(RBACChange.Add, roles);
-    public Task RemoveRoleAsync(params RoleName[] roles) => apply(RBACChange.Remove, roles);
-    public Task SyncRolesAsync(params RoleName[] roles) => apply(RBACChange.Sync, roles);
+    public Task AssignRoleAsync(params RoleName[] roles)
+        => apply(RBACChange.Add, roles);
+    public Task RemoveRoleAsync(params RoleName[] roles)
+        => apply(RBACChange.Remove, roles);
+    public Task SyncRolesAsync(params RoleName[] roles)
+        => apply(RBACChange.Sync, roles);
 }
 
 public sealed class RolePermissions(Func<RBACChange, PermissionName[], Task> apply)
 {
-    public Task GivePermissionAsync(params PermissionName[] permissions) => apply(RBACChange.Add, permissions);
-    public Task RemovePermissionAsync(params PermissionName[] permissions) => apply(RBACChange.Remove, permissions);
-    public Task SyncPermissionsAsync(params PermissionName[] permissions) => apply(RBACChange.Sync, permissions);
+    public Task GivePermissionAsync(params PermissionName[] permissions)
+        => apply(RBACChange.Add, permissions);
+    public Task RemovePermissionAsync(params PermissionName[] permissions)
+        => apply(RBACChange.Remove, permissions);
+    public Task SyncPermissionsAsync(params PermissionName[] permissions)
+        => apply(RBACChange.Sync, permissions);
 }
 
 public interface ITenantProvider

@@ -22,6 +22,7 @@ internal sealed class PolicyResolver<TPrincipal>(IServiceProvider services, Dict
     public Task<AuthorizationResponse?> ResolveAsync(TPrincipal? user, AbilityName ability, object resource)
     {
         var model = resource as Type ?? resource.GetType();
+
         return policies.TryGetValue(model, out var actions)
             ? actions.InspectAsync(services, user, ability.Value, resource)
             : Task.FromResult<AuthorizationResponse?>(null);

@@ -102,9 +102,9 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             Assert.Equal(1, await original.MigrateAsync(cancellation));
             var credential = TokenCredential.Generate("");
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO personal_access_tokens (id, user_id, name, token, abilities, created_at, updated_at)
-                VALUES (1, {owner.Id}, 'legacy', {credential.Hash()}, '["read"]', UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                """, cancellation);
+                                               INSERT INTO personal_access_tokens (id, user_id, name, token, abilities, created_at, updated_at)
+                                               VALUES (1, {owner.Id}, 'legacy', {credential.Hash()}, '["read"]', UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                                               """, cancellation);
 
             var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
             Assert.Equal(2, await runner.MigrateAsync(cancellation));

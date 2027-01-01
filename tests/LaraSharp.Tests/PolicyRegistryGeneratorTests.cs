@@ -23,37 +23,37 @@ public class PolicyRegistryGeneratorTests
     public void Generator_ConcretePolicies_EmitsSortedAssemblyAttributesOnce()
     {
         const string source = Fixture + """
-            public abstract class Base<T> : Policy<User, T>
-            {
-                public bool ViewAsync(User? user, T item) => true;
-            }
-            public partial class PostPolicy : Base<Post>
-            {
-                public AuthorizationResponse CreateAsync(User user) => AuthorizationResponse.Allow();
-                public Task<bool> EditAsync(User user, Post post) => Task.FromResult(true);
-                public ValueTask<AuthorizationResponse> DeleteAsync(User user, Post post) => default;
-                public Task<AuthorizationResponse> CopyAsync(User user) => throw new System.Exception();
-                public ValueTask<bool> ListAsync(User user) => default;
-                public Task<bool?> BeforeAsync(User user, string ability) => Task.FromResult<bool?>(null);
-                public static void StaticAsync() {}
-                private void PrivateAsync() {}
-                public void Helper() {}
-            }
-            public partial class PostPolicy : Base<Post>;
-            public sealed class DynamicPolicy : Policy<User, dynamic>
-            {
-                public bool ViewAsync(User user, dynamic model) => true;
-            }
-            internal class Outer
-            {
-                internal sealed class Comment : Model;
-                internal sealed class CommentPolicy : Policy<IPrincipalIdentity, Comment>
-                {
-                    public bool ViewAsync(IPrincipalIdentity principal, Comment comment) => true;
-                }
-            }
-            public class Unrelated { public void InvalidAsync() {} }
-            """;
+                                        public abstract class Base<T> : Policy<User, T>
+                                        {
+                                            public bool ViewAsync(User? user, T item) => true;
+                                        }
+                                        public partial class PostPolicy : Base<Post>
+                                        {
+                                            public AuthorizationResponse CreateAsync(User user) => AuthorizationResponse.Allow();
+                                            public Task<bool> EditAsync(User user, Post post) => Task.FromResult(true);
+                                            public ValueTask<AuthorizationResponse> DeleteAsync(User user, Post post) => default;
+                                            public Task<AuthorizationResponse> CopyAsync(User user) => throw new System.Exception();
+                                            public ValueTask<bool> ListAsync(User user) => default;
+                                            public Task<bool?> BeforeAsync(User user, string ability) => Task.FromResult<bool?>(null);
+                                            public static void StaticAsync() {}
+                                            private void PrivateAsync() {}
+                                            public void Helper() {}
+                                        }
+                                        public partial class PostPolicy : Base<Post>;
+                                        public sealed class DynamicPolicy : Policy<User, dynamic>
+                                        {
+                                            public bool ViewAsync(User user, dynamic model) => true;
+                                        }
+                                        internal class Outer
+                                        {
+                                            internal sealed class Comment : Model;
+                                            internal sealed class CommentPolicy : Policy<IPrincipalIdentity, Comment>
+                                            {
+                                                public bool ViewAsync(IPrincipalIdentity principal, Comment comment) => true;
+                                            }
+                                        }
+                                        public class Unrelated { public void InvalidAsync() {} }
+                                        """;
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
@@ -65,8 +65,10 @@ public class PolicyRegistryGeneratorTests
             .Select(attribute => (
                 Assert.IsAssignableFrom<ITypeSymbol>(attribute.ConstructorArguments[0].Value).ToDisplayString(),
                 Assert.IsAssignableFrom<ITypeSymbol>(attribute.ConstructorArguments[1].Value).ToDisplayString()));
-        Assert.Equal([("Example.Outer.Comment", "Example.Outer.CommentPolicy"), ("Example.Post", "Example.PostPolicy"),
-            ("object", "Example.DynamicPolicy")], mappings);
+        Assert.Equal([
+            ("Example.Outer.Comment", "Example.Outer.CommentPolicy"), ("Example.Post", "Example.PostPolicy"),
+            ("object", "Example.DynamicPolicy")
+        ], mappings);
     }
 
     [Theory]
@@ -90,11 +92,11 @@ public class PolicyRegistryGeneratorTests
     public void Generator_MultipleConflicts_ReportsEachErrorAndKeepsUnrelatedMapping()
     {
         const string source = Fixture + """
-            public class First : Policy<User, Post>;
-            public class Second : Policy<User, Post> { public bool ViewAsync() => true; }
-            public class Third : Policy<User, Post>;
-            public class Other : Policy<User, string>;
-            """;
+                                        public class First : Policy<User, Post>;
+                                        public class Second : Policy<User, Post> { public bool ViewAsync() => true; }
+                                        public class Third : Policy<User, Post>;
+                                        public class Other : Policy<User, string>;
+                                        """;
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
@@ -121,12 +123,12 @@ public class PolicyRegistryGeneratorTests
     public void Generator_InvalidInheritedAction_ReportsErrorAtMethod(string signature)
     {
         var source = Fixture + $$"""
-            public abstract class Base : Policy<User, Post>
-            {
-                public {{signature}} => throw new System.Exception();
-            }
-            public sealed class PostPolicy : Base;
-            """;
+                                 public abstract class Base : Policy<User, Post>
+                                 {
+                                     public {{signature}} => throw new System.Exception();
+                                 }
+                                 public sealed class PostPolicy : Base;
+                                 """;
         var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
         var result = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
