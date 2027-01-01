@@ -74,8 +74,8 @@ internal sealed class ApiIdentity
 
         internal bool Matches(ClaimsIdentity identity)
             => identity.HasClaim(BindingClaim, Id) && Account?.Id == Token.ServiceAccountId &&
-               (Token.UserId ?? Token.ServiceAccountId) is { } ownerId &&
-               identity.FindFirst(OwnerClaimType)?.Value == ownerId.ToString(CultureInfo.InvariantCulture);
+               Token.OwnerId is { } owner &&
+               identity.FindFirst(OwnerClaimType)?.Value == owner.Id.ToString(CultureInfo.InvariantCulture);
     }
 
     internal static bool TokenCan(HttpContext context, string ability)

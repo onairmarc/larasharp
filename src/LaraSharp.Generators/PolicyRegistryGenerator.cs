@@ -60,8 +60,8 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
             }
 
             var model = contract.TypeArguments[1].TypeKind == TypeKind.Dynamic ? compilation.ObjectType : contract.TypeArguments[1];
-            var duplicate = registrations.TryGetValue(model, out var previous);
 
+            var duplicate = registrations.TryGetValue(model, out var previous);
             if (duplicate)
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicatePolicy, type.Locations.FirstOrDefault(), previous.FirstPolicy, type, model));
@@ -131,12 +131,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                var parameters = method.Parameters;
-
-                if (!method.IsGenericMethod && parameters.Length is 1 or 2 && parameters.All(parameter => parameter.RefKind == RefKind.None) &&
-                    SymbolEqualityComparer.Default.Equals(parameters[0].Type, principal) &&
-                    (parameters.Length == 1 || compilation.ClassifyCommonConversion(parameters[1].Type, model).IsIdentity) &&
-                    method.RefKind == RefKind.None && IsActionResult(compilation, method.ReturnType))
+                if (HasValidParameters(method) && method.RefKind == RefKind.None && IsActionResult(compilation, method.ReturnType))
                 {
                     continue;
                 }
@@ -148,6 +143,23 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
         }
 
         return valid;
+
+        bool HasValidParameters(IMethodSymbol method)
+        {
+            var parameters = method.Parameters;
+
+            if (method.IsGenericMethod || parameters.Length is not (1 or 2) || parameters.Any(parameter => parameter.RefKind != RefKind.None))
+            {
+                return false;
+            }
+
+            if (!SymbolEqualityComparer.Default.Equals(parameters[0].Type, principal))
+            {
+                return false;
+            }
+
+            return parameters.Length == 1 || compilation.ClassifyCommonConversion(parameters[1].Type, model).IsIdentity;
+        }
     }
 
     private static bool IsActionResult(Compilation compilation, ITypeSymbol result)

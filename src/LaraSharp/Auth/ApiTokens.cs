@@ -111,7 +111,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         var token = await Tokens.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
 
-        if (token is null || token.UserId.HasValue == token.ServiceAccountId.HasValue || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
+        if (token?.OwnerId is null || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
         {
             return null;
         }

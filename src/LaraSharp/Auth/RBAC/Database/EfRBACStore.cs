@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using LaraSharp.Auth.Database;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace LaraSharp.Auth.RBAC.Database;
 
@@ -46,9 +46,17 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
     public async Task ChangeRolesAsync(PrincipalId principal, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
     {
         var scope = Scope(teamId);
-        using var request = PrepareChange(change, names);
-        await using var ownedTransaction = await BeginChangeTransactionAsync(request);
+        await ApplyChangeAsync(change, names, request => UpdateRolesAsync(principal, scope, request));
+    }
 
+    public async Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
+    {
+        ValidateName(role);
+        await ApplyChangeAsync(change, names, request => UpdatePermissionsAsync(role, request));
+    }
+
+    private async Task<bool> UpdateRolesAsync(PrincipalId principal, long scope, GrantChange request)
+    {
         if (request.LockRows)
         {
             await LockPrincipalAsync(principal);
@@ -56,47 +64,39 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
 
         var requested = await ResolveAsync(request, name => new Role { Name = name });
 
-        if (principal.IsServiceAccount)
-        {
-            await ApplyRolesAsync(ServiceAccountRoles(principal.Id, scope, request.LockRows),
-                role => new ServiceAccountRole { ServiceAccountId = principal.Id, TeamId = scope, Role = role });
-        }
-        else
-        {
-            await ApplyRolesAsync(UserRoles(principal.Id, scope, request.LockRows),
+        return principal.IsServiceAccount
+            ? await AssignAsync(ServiceAccountRoles(principal.Id, scope, request.LockRows),
+                role => new ServiceAccountRole { ServiceAccountId = principal.Id, TeamId = scope, Role = role })
+            : await AssignAsync(UserRoles(principal.Id, scope, request.LockRows),
                 role => new UserRole { UserId = principal.Id, TeamId = scope, Role = role });
-        }
 
-        async Task ApplyRolesAsync<TLink>(IQueryable<TLink> links, Func<Role, TLink> assign) where TLink : AssignedRole
+        async Task<bool> AssignAsync<TLink>(IQueryable<TLink> links, Func<Role, TLink> assign) where TLink : AssignedRole
         {
-            if (change == RBACChange.Add && request.LockRows)
+            if (request.Operation == RBACChange.Add && request.LockRows)
             {
                 var ids = requested.Select(role => role.Id).ToArray();
                 links = links.Where(link => EF.Constant(ids).Contains(link.RoleId));
             }
-            else if (change != RBACChange.Sync)
+            else if (request.Operation != RBACChange.Sync)
             {
                 links = links.Where(link => EF.Constant(request.Names).Contains(link.Role.Name));
             }
 
             var current = await links.AsTracking().ToDictionaryAsync(link => link.RoleId);
-            await ReconcileAsync(ownedTransaction, request, current, requested, assign);
+
+            return Reconcile(request.Operation, current, requested, assign);
         }
     }
 
-    public async Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
+    private async Task<bool> UpdatePermissionsAsync(string role, GrantChange request)
     {
-        ValidateName(role);
-        using var request = PrepareChange(change, names);
-        await using var ownedTransaction = await BeginChangeTransactionAsync(request);
-
         var owner = request.LockRows
             ? await LockRoleAsync(role, request.CanCreate)
             : await database.Set<Role>().AsTracking().SingleOrDefaultAsync(item => item.Name == role);
 
         if (owner is null && !request.CanCreate)
         {
-            return;
+            return false;
         }
 
         var requested = await ResolveAsync(request, name => new Permission { Name = name });
@@ -105,14 +105,10 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
             : await RolePermissions(owner.Id, request).AsTracking().ToDictionaryAsync(link => link.PermissionId);
 
         owner ??= new Role { Name = role };
-        await ReconcileAsync(ownedTransaction, request, current, requested,
+
+        return Reconcile(request.Operation, current, requested,
             permission => new RolePermission { Role = owner, Permission = permission });
     }
-
-    private async Task<IDbContextTransaction?> BeginChangeTransactionAsync(GrantChange request)
-        => request.NeedsTransaction && !InTransaction
-            ? await database.Database.BeginTransactionAsync()
-            : null;
 
     private Task LockPrincipalAsync(PrincipalId principal)
         => principal.IsServiceAccount
@@ -188,16 +184,8 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
         return request.Names.Select(name => catalog.GetValueOrDefault(name) ?? create(name)).ToArray();
     }
 
-    private sealed class GrantChange(DbContext database, RBACChange operation, string[] names) : IDisposable
+    private sealed record GrantChange(RBACChange Operation, string[] Names, bool IsMySql)
     {
-        private readonly HashSet<object> _tracked = database.ChangeTracker.Entries()
-            .Where(entry => entry.Entity is RBACGrant or AssignedRole or RolePermission)
-            .Select(entry => entry.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
-
-        internal RBACChange Operation { get; } = operation;
-        internal string[] Names { get; } = names;
-        internal bool KeepTracked { get; set; }
-
         internal bool CanCreate
             => Operation != RBACChange.Remove && Names.Length > 0;
 
@@ -205,35 +193,10 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
             => Operation == RBACChange.Sync || LockRows;
 
         internal bool LockRows
-            => (Operation == RBACChange.Sync || CanCreate) && database.Database.IsMySql();
-
-        public void Dispose()
-        {
-            // EF accepts changes before a caller-owned transaction can roll back.
-            if (KeepTracked)
-            {
-                return;
-            }
-
-            var entries = database.ChangeTracker.Entries()
-                .Where(entry => entry.Entity is RBACGrant or AssignedRole or RolePermission)
-                .OrderBy(entry => entry.Entity is RBACGrant).ToArray();
-
-            foreach (var entry in entries)
-            {
-                if (!_tracked.Contains(entry.Entity))
-                {
-                    entry.State = EntityState.Detached;
-                }
-                else if (entry.State == EntityState.Deleted)
-                {
-                    entry.State = EntityState.Unchanged;
-                }
-            }
-        }
+            => IsMySql && (Operation == RBACChange.Sync || CanCreate);
     }
 
-    private GrantChange PrepareChange(RBACChange change, IReadOnlyCollection<string> names)
+    private async Task ApplyChangeAsync(RBACChange change, IReadOnlyCollection<string> names, Func<GrantChange, Task<bool>> apply)
     {
         database.RequireCleanContext("modifying roles or permissions");
         if (!Enum.IsDefined(change))
@@ -248,48 +211,81 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
             ValidateName(name);
         }
 
-        return new GrantChange(database, change, requested);
+        var request = new GrantChange(change, requested, database.Database.IsMySql());
+        var callerTransaction = InTransaction;
+        var tracked = TrackedGrants().Select(entry => entry.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
+        var completed = false;
+
+        try
+        {
+            await using var transaction = request.NeedsTransaction && !callerTransaction
+                ? await database.Database.BeginTransactionAsync()
+                : null;
+
+            if (await apply(request))
+            {
+                _grants.Clear();
+                await database.SaveChangesAsync();
+
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync();
+                }
+            }
+
+            completed = true;
+        }
+        finally
+        {
+            // EF accepts a save before the caller decides whether to commit or roll back.
+            if (!completed || callerTransaction)
+            {
+                RestoreTracking(tracked);
+            }
+        }
     }
 
-    private async Task ReconcileAsync<TLink, TGrant>(IDbContextTransaction? ownedTransaction, GrantChange request,
-        Dictionary<long, TLink> current, TGrant[] requested, Func<TGrant, TLink> assign)
+    private IEnumerable<EntityEntry> TrackedGrants()
+        => database.ChangeTracker.Entries().Where(entry => entry.Entity is RBACGrant or AssignedRole or RolePermission);
+
+    private void RestoreTracking(HashSet<object> tracked)
+    {
+        // Detach links before their principals to avoid cascading changes during cleanup.
+        foreach (var entry in TrackedGrants().OrderBy(entry => entry.Entity is RBACGrant).ToArray())
+        {
+            if (!tracked.Contains(entry.Entity))
+            {
+                entry.State = EntityState.Detached;
+            }
+            else if (entry.State == EntityState.Deleted)
+            {
+                entry.State = EntityState.Unchanged;
+            }
+        }
+    }
+
+    private bool Reconcile<TLink, TGrant>(RBACChange change, Dictionary<long, TLink> current, TGrant[] requested, Func<TGrant, TLink> assign)
         where TLink : class
         where TGrant : RBACGrant
     {
-        var change = request.Operation;
-        var additions = new List<TLink>();
+        var changed = false;
 
         foreach (var grant in requested)
         {
             if (!current.Remove(grant.Id))
             {
-                additions.Add(assign(grant));
+                database.Add(assign(grant));
+                changed = true;
             }
         }
 
-        if (additions.Count == 0 && (current.Count == 0 || change == RBACChange.Add))
+        if (change != RBACChange.Add && current.Count > 0)
         {
-            request.KeepTracked = !InTransaction || ownedTransaction is not null;
-            return;
+            database.RemoveRange(current.Values);
+            changed = true;
         }
 
-        _grants.Clear();
-        var links = database.Set<TLink>();
-        links.AddRange(additions);
-
-        if (change != RBACChange.Add)
-        {
-            links.RemoveRange(current.Values);
-        }
-
-        await database.SaveChangesAsync();
-
-        if (ownedTransaction is not null)
-        {
-            await ownedTransaction.CommitAsync();
-        }
-
-        request.KeepTracked = !InTransaction;
+        return changed;
     }
 
     private static void ValidateName(string name)

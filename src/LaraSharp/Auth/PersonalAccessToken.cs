@@ -34,6 +34,13 @@ public sealed class PersonalAccessToken
     [Column("service_account_id")]
     public long? ServiceAccountId { get; internal init; }
 
+    internal PrincipalId? OwnerId => (UserId, ServiceAccountId) switch
+    {
+        (long user, null) => new PrincipalId(user),
+        (null, long account) => new PrincipalId(account, IsServiceAccount: true),
+        _ => null
+    };
+
     [Column("created_by")]
     public long? CreatedBy { get; internal init; }
 
