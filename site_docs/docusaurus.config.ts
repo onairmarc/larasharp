@@ -9,7 +9,10 @@ const config: Config = {
         [
             'classic',
             {
-                docs: {routeBasePath: '/'},
+                docs: {
+                    path: '../docs/public',
+                    routeBasePath: '/',
+                },
                 blog: false,
                 theme: {customCss: './src/css/custom.css'},
             },
