@@ -300,7 +300,8 @@ routes or groups. They require a signed-in LaraSharp identity and add ASP.NET Co
 global scope. Named gates can return `DenyAsNotFound()` to send a 404 instead of a 403.
 Load the resource in the handler before evaluating a policy, as in [WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
 
-When ASP.NET Core already binds a trusted model to a minimal API parameter named `widget`, use `RequireCan<Widget>(Ability.View, "widget")`.
+When ASP.NET Core binds a trusted model to a minimal API handler, use `RequireCan<Widget>(Ability.View)`. The handler must have exactly one `Widget`
+parameter. If it takes several, select one by name with `RequireCan<Widget>(Ability.View, "widget")`.
 The endpoint filter checks that argument after binding and before calling the handler. It doesn't load an ID from the database. For ownership checks, load
 the authoritative record from storage. Never trust owner or tenant fields submitted by a client.
 

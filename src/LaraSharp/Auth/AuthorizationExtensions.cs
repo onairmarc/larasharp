@@ -1,3 +1,4 @@
+using System.Reflection;
 using LaraSharp.Auth.Access;
 using LaraSharp.Auth.RBAC;
 using Microsoft.AspNetCore.Builder;
@@ -8,20 +9,30 @@ namespace LaraSharp.Auth;
 
 public static class AuthorizationExtensions
 {
-    /// <summary>Checks a model bound by ASP.NET Core before the minimal API handler runs.</summary>
+    /// <summary>Checks the handler's only parameter of type TModel after ASP.NET Core binds it.</summary>
+    public static RouteHandlerBuilder RequireCan<TModel>(this RouteHandlerBuilder builder, AbilityName ability) where TModel : class
+    {
+        ArgumentNullException.ThrowIfNull(ability);
+
+        return AuthorizeBoundModel<TModel>(builder, ability, null);
+    }
+
+    /// <summary>Selects a bound model by name when the handler takes more than one of the same type.</summary>
     public static RouteHandlerBuilder RequireCan<TModel>(this RouteHandlerBuilder builder, AbilityName ability, string parameter) where TModel : class
     {
         ArgumentNullException.ThrowIfNull(ability);
         ArgumentException.ThrowIfNullOrWhiteSpace(parameter);
 
-        return builder.RequireAuthorization(EndpointAuthorization.ForIdentity()).AddEndpointFilterFactory((factory, next) =>
+        return AuthorizeBoundModel<TModel>(builder, ability, parameter);
+    }
+
+    private static RouteHandlerBuilder AuthorizeBoundModel<TModel>(RouteHandlerBuilder builder, AbilityName ability, string? parameter) where TModel : class
+    {
+        builder.RequireAuthorization(EndpointAuthorization.ForIdentity());
+
+        return builder.AddEndpointFilterFactory((factory, next) =>
         {
-            var index = Array.FindIndex(factory.MethodInfo.GetParameters(), argument =>
-                argument.Name == parameter && argument.ParameterType == typeof(TModel));
-            if (index < 0)
-            {
-                throw new InvalidOperationException($"RequireCan needs a handler parameter named '{parameter}' of type {typeof(TModel)}.");
-            }
+            var index = ModelParameter<TModel>(factory.MethodInfo, parameter);
 
             return async invocation =>
             {
@@ -35,6 +46,21 @@ public static class AuthorizationExtensions
                 return await next(invocation);
             };
         });
+    }
+
+    private static int ModelParameter<TModel>(MethodInfo handler, string? name)
+    {
+        var matches = handler.GetParameters()
+            .Where(parameter => parameter.ParameterType == typeof(TModel) && (name is null || parameter.Name == name))
+            .ToArray();
+
+        return matches switch
+        {
+            [var model] => model.Position,
+            [] when name is not null => throw new InvalidOperationException($"RequireCan needs a handler parameter named '{name}' of type {typeof(TModel)}."),
+            [] => throw new InvalidOperationException($"RequireCan needs a handler parameter of type {typeof(TModel)}."),
+            _ => throw new InvalidOperationException($"Multiple parameters of type {typeof(TModel)}. Specify the parameter name in RequireCan.")
+        };
     }
 
     public static TBuilder RequireCan<TBuilder>(this TBuilder builder, AbilityName ability) where TBuilder : IEndpointConventionBuilder

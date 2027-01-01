@@ -42,14 +42,14 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
     internal GateSettings<TUser?> Register(IServiceCollection services)
     {
         var policies = RegisterPolicies(services);
-        var gates = new Dictionary<string, GateCheck<TUser?>>(Callbacks.Gates, StringComparer.Ordinal);
+        var settings = Callbacks.Snapshot();
+
         foreach (var (ability, gate) in _classGates)
         {
-            gates.Add(ability, AuthorizationMethod.ClassGate<TUser>(gate));
+            settings.Gates.Add(ability, AuthorizationMethod.ClassGate<TUser>(gate));
             services.TryAddScoped(gate);
         }
 
-        var settings = new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
         services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
         services.TryAddScoped<IPolicyResolver<ServiceAccount>>(provider => new PolicyResolver<ServiceAccount>(provider, policies));
         services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
@@ -73,10 +73,10 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
 
 public class GateDefinitions<TUser> where TUser : Authenticatable?
 {
-    internal GateCallbacks<TUser?> Callbacks { get; }
+    internal GateSettings<TUser?> Callbacks { get; }
     private readonly bool _guests;
 
-    internal GateDefinitions(GateCallbacks<TUser?> callbacks, bool guests)
+    internal GateDefinitions(GateSettings<TUser?> callbacks, bool guests)
     {
         Callbacks = callbacks;
         _guests = guests;
@@ -102,8 +102,10 @@ public class GateDefinitions<TUser> where TUser : Authenticatable?
     public void AddGate(AbilityName ability, Func<TUser, ValueTask<AuthorizationResponse>> check)
         => Define(ability, user => check(user).AsTask());
 
+    private bool Accepts(TUser? user) => _guests || user is not null;
+
     private void Define(AbilityName ability, Func<TUser, Task<AuthorizationResponse>> check)
-        => Callbacks.Gates.Add(ability.Value, (_, user) => user is not null || _guests
+        => Callbacks.Gates.Add(ability.Value, (_, user) => Accepts(user)
             ? check(user!)
             : Task.FromResult(AuthorizationResponse.Deny()));
 
@@ -117,32 +119,24 @@ public class GateDefinitions<TUser> where TUser : Authenticatable?
 
     [OverloadResolutionPriority(-2)]
     public void Before(Func<TUser, string, object?, ValueTask<bool?>> hook)
-        => Callbacks.Before.Add((user, ability, resource) => user is not null || _guests
+        => Callbacks.Before.Add((user, ability, resource) => Accepts(user)
             ? hook(user!, ability, resource)
             : default);
 
     /// <summary>Only a missing decision can be filled. Observers receive the final response.</summary>
     public void After(Func<TUser, string, object?, AuthorizationResponse?, bool?> hook)
-        => Callbacks.After.Add((user, ability, resource, response) => user is not null || _guests
+        => Callbacks.After.Add((user, ability, resource, response) => Accepts(user)
             ? hook(user!, ability, resource, response)
             : null);
 
     public void Evaluated(Action<TUser, string, object?, AuthorizationResponse> observer)
         => Callbacks.Observers.Add((user, ability, resource, response) =>
         {
-            if (user is not null || _guests)
+            if (Accepts(user))
             {
                 observer(user!, ability, resource, response);
             }
         });
-}
-
-internal sealed class GateCallbacks<TUser>
-{
-    internal Dictionary<string, GateCheck<TUser>> Gates { get; } = new(StringComparer.Ordinal);
-    internal List<BeforeGate<TUser>> Before { get; } = [];
-    internal List<AfterGate<TUser>> After { get; } = [];
-    internal List<GateObserver<TUser>> Observers { get; } = [];
 }
 
 internal delegate Task<AuthorizationResponse> GateCheck<TUser>(IServiceProvider services, TUser user);
@@ -151,7 +145,13 @@ internal delegate bool? AfterGate<TUser>(TUser user, string ability, object? res
 internal delegate void GateObserver<TUser>(TUser user, string ability, object? resource, AuthorizationResponse response);
 
 internal sealed record GateSettings<TUser>(
-    IReadOnlyDictionary<string, GateCheck<TUser>> Gates,
-    BeforeGate<TUser>[] Before,
-    AfterGate<TUser>[] After,
-    GateObserver<TUser>[] Observers);
+    Dictionary<string, GateCheck<TUser>> Gates,
+    List<BeforeGate<TUser>> Before,
+    List<AfterGate<TUser>> After,
+    List<GateObserver<TUser>> Observers)
+{
+    internal GateSettings() : this(new(StringComparer.Ordinal), [], [], []) { }
+
+    internal GateSettings<TUser> Snapshot()
+        => new(new(Gates, StringComparer.Ordinal), [.. Before], [.. After], [.. Observers]);
+}

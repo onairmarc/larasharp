@@ -105,15 +105,20 @@ public sealed class GateTests
     [Fact]
     public async Task AuthorizeAsync_RegistrationSnapshot_UsesConfiguredGateAndDeniesUnknownNames()
     {
+        var observed = false;
         _options.AddGate("export", _ => AuthorizationResponse.Allow("Approved"));
         _options.Register(_services);
         _options.AddGate("late", _ => true);
+        _options.Before((_, _, _) => false);
+        _options.IncludingGuests.After((_, _, _, _) => true);
+        _options.Evaluated((_, _, _, _) => observed = true);
         using var provider = _services.BuildServiceProvider();
         var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
 
         Assert.Equal("Approved", (await gate.AuthorizeAsync("export")).Message);
         var denial = await Assert.ThrowsAsync<AuthorizationException>(() => gate.AuthorizeAsync("late"));
         Assert.Equal(StatusCodes.Status403Forbidden, denial.StatusCode);
+        Assert.False(observed);
     }
 
     [Fact]

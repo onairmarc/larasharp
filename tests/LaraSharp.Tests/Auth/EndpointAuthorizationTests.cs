@@ -4,6 +4,7 @@ using LaraSharp.Auth.Access;
 using LaraSharp.Auth.RBAC;
 using LaraSharp.Routing;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -11,6 +12,31 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class EndpointAuthorizationTests
 {
+    [Theory]
+    [InlineData(0, null, "System.String")]
+    [InlineData(2, null, "Multiple parameters")]
+    [InlineData(2, "missing", "missing")]
+    public async Task RequireCan_UnresolvedParameter_RejectsEndpoint(int matches, string? name, string expected)
+    {
+        await using var app = await Application.Configure([]).BuildAsync();
+        var endpoint = matches == 0
+            ? app.Routes.Get("/compare", (int left, int right) => left == right)
+            : app.Routes.Get("/compare", (string left, string right) => left == right);
+
+        if (name is null)
+        {
+            endpoint.RequireCan<string>(Ability.View);
+        }
+        else
+        {
+            endpoint.RequireCan<string>(Ability.View, name);
+        }
+
+        var routes = (IEndpointRouteBuilder)app.NativeApp;
+        var error = Assert.Throws<InvalidOperationException>(() => routes.DataSources.SelectMany(source => source.Endpoints).ToArray());
+        Assert.Contains(expected, error.Message);
+    }
+
     [Theory]
     [InlineData(false, HttpStatusCode.Forbidden)]
     [InlineData(true, HttpStatusCode.NotFound)]

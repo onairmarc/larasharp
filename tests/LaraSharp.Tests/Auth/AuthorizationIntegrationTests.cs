@@ -238,17 +238,19 @@ public sealed class AuthorizationIntegrationTests
         Assert.Equal(HttpStatusCode.OK, unaffected.StatusCode);
     }
 
-    [Fact]
-    public async Task RequireCan_BoundModel_AppliesPolicyBeforeHandler()
+    [Theory]
+    [InlineData("/bound")]
+    [InlineData("/inferred/42")]
+    public async Task RequireCan_BoundModel_AppliesPolicyBeforeHandler(string path)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
             .WithRoutes<AccountRoutes>()
             .WithRoutes<BoundRoutes>());
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
-        using var hidden = await host.SendAsync("/bound", HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 0 }));
+        using var hidden = await host.SendAsync(path, HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 0 }));
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
-        using var visible = await host.SendAsync("/bound", HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 1 }));
+        using var visible = await host.SendAsync(path, HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 1 }));
         Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
     }
 
@@ -292,6 +294,7 @@ public sealed class AuthorizationIntegrationTests
         public void Map(Router routes)
         {
             routes.Post("/bound", (Widget widget) => widget.Name).RequireCan<Widget>(Ability.View, "widget");
+            routes.Post("/inferred/{id:long}", (long id, Widget item) => new { id, item.Name }).RequireCan<Widget>(Ability.View);
         }
     }
 

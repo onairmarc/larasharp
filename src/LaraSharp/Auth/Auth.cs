@@ -19,7 +19,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => _signIn.UserManager;
 
     public bool Check()
-        => CurrentScheme(out _) is not null;
+        => CurrentPrincipal() is { User: not null } or { Account: not null };
 
     public bool Guest()
         => !Check();
@@ -31,17 +31,22 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => ApiIdentity.CurrentServiceAccount(_signIn.Context);
 
     public async Task<IPrincipalIdentity?> IdentityAsync()
-        => ApplicationPrincipal(out var account) is { } principal ? await Users.GetUserAsync(principal) : account;
+    {
+        var (user, account) = CurrentPrincipal();
+
+        return user is null ? account : await Users.GetUserAsync(user);
+    }
 
     internal PrincipalId? CurrentPrincipalId()
     {
-        var principal = ApplicationPrincipal(out var account);
+        var (user, account) = CurrentPrincipal();
+
         if (account is not null)
         {
             return new PrincipalId(account.Id, IsServiceAccount: true);
         }
 
-        return principal is not null && long.TryParse(Users.GetUserId(principal), CultureInfo.InvariantCulture, out var id)
+        return user is not null && long.TryParse(Users.GetUserId(user), CultureInfo.InvariantCulture, out var id)
             ? new PrincipalId(id)
             : null;
     }
@@ -55,8 +60,8 @@ public sealed class Auth<TUser> where TUser : Authenticatable
     public long? Id()
         => CurrentPrincipalId()?.UserId;
 
-    public async Task<TUser?> UserAsync()
-        => await IdentityAsync() as TUser;
+    public Task<TUser?> UserAsync()
+        => CurrentPrincipal().User is { } user ? Users.GetUserAsync(user) : Task.FromResult<TUser?>(null);
 
     public async Task<SignInResult> AttemptAsync(string email, string password, bool remember = false)
     {
@@ -106,36 +111,30 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         _signIn.Context.User = new ClaimsPrincipal(new ClaimsIdentity());
     }
 
-    private string? CurrentScheme(out ServiceAccount? account)
+    private (ClaimsPrincipal? User, ServiceAccount? Account) CurrentPrincipal()
     {
         var binding = ApiIdentity.CurrentBinding(_signIn.Context);
-        account = binding?.Account;
-        if (binding is not null)
+        if (binding?.Account is { } account)
         {
-            return ApiIdentity.TokenScheme;
-        }
-
-        return _signIn.IsSignedIn(_signIn.Context.User) ? _signIn.AuthenticationScheme : null;
-    }
-
-    private ClaimsPrincipal? ApplicationPrincipal(out ServiceAccount? account)
-    {
-        if (CurrentScheme(out account) is not { } scheme || account is not null)
-        {
-            return null;
+            return (null, account);
         }
 
         var principal = _signIn.Context.User;
+        if (binding is null && !_signIn.IsSignedIn(principal))
+        {
+            return default;
+        }
 
         if (!principal.Identities.Skip(1).Any())
         {
-            return principal;
+            return (principal, null);
         }
 
         // Another scheme can supply a user ID before the application identity.
+        var scheme = binding is null ? _signIn.AuthenticationScheme : ApiIdentity.TokenScheme;
         var identities = principal.Identities.Where(identity => identity.AuthenticationType == scheme);
 
-        return new ClaimsPrincipal(identities);
+        return (new ClaimsPrincipal(identities), null);
     }
 
     private Task<TUser?> FindForAttemptAsync(string email, string password)
