@@ -1,0 +1,25 @@
+{
+    "docs": [
+        {"type": "category", "label": "Prologue", "items": ["prologue/releases"]},
+        {
+            "type": "category",
+            "label": "Getting Started",
+            "collapsed": false,
+            "items": ["getting-started/installation", "getting-started/configuration", "getting-started/structure"]
+        },
+        {
+            "type": "category",
+            "label": "Architecture Concepts",
+            "items": ["architecture/lifecycle", "architecture/container", "architecture/service-providers"]
+        },
+        {
+            "type": "category",
+            "label": "The Basics",
+            "items": ["basics/routing", "basics/middleware", "basics/csrf", "basics/controllers"]
+        },
+        {"type": "category", "label": "Digging Deeper", "items": ["packages/development"]},
+        {"type": "category", "label": "Security", "items": ["security/authentication", "security/authorization"]},
+        {"type": "category", "label": "Database", "items": ["database/getting-started", "database/migrations"]},
+        {"type": "category", "label": "Testing", "items": ["testing/http-tests"]}
+    ]
+}

@@ -11,6 +11,7 @@ const config: Config = {
             {
                 docs: {
                     path: '../docs/public',
+                    sidebarPath: './sidebars.json',
                     routeBasePath: '/',
                 },
                 blog: false,
