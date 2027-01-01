@@ -10,6 +10,7 @@ public class PolicyRegistryGeneratorTests
 {
     private const string Fixture = """
                                    #nullable enable
+                                   using System.Collections.Generic;
                                    using System.Threading.Tasks;
                                    using LaraSharp.Auth;
                                    using LaraSharp.Auth.Access;
@@ -74,6 +75,8 @@ public class PolicyRegistryGeneratorTests
     [Theory]
     [InlineData("public class First : Policy<User, Post>; public class Second : Policy<User, Post>;", "LARAVEL031")]
     [InlineData("public class First : Policy<User, dynamic>; public class Second : Policy<User, object>;", "LARAVEL031")]
+    [InlineData("public class First : Policy<User, List<dynamic>>; public class Second : Policy<User, List<object>>;", "LARAVEL031")]
+    [InlineData("public class First : Policy<User, dynamic[]>; public class Second : Policy<User, object[]>;", "LARAVEL031")]
     [InlineData("public class Open<T> : Policy<User, Post>;", "LARAVEL030")]
     [InlineData("public class Outer { private class Hidden : Policy<User, Post>; }", "LARAVEL030")]
     public void Generator_UnsupportedRegistration_ReportsErrorAndOmitsMapping(string declarations, string id)
@@ -106,6 +109,28 @@ public class PolicyRegistryGeneratorTests
         var mapping = Assert.Single(output.Assembly.GetAttributes(),
             attribute => attribute.AttributeClass?.ToDisplayString() == "LaraSharp.Auth.Access.GeneratedPolicyAttribute");
         Assert.Equal("Example.Other", Assert.IsAssignableFrom<ITypeSymbol>(mapping.ConstructorArguments[1].Value).ToDisplayString());
+    }
+
+    [Theory]
+    [InlineData("dynamic", "object")]
+    [InlineData("object", "dynamic")]
+    [InlineData("List<dynamic>", "List<object>")]
+    [InlineData("dynamic[]", "object[]")]
+    public void Generator_EquivalentModelParameter_RegistersPolicy(string model, string parameter)
+    {
+        var source = Fixture + $$"""
+                                 public sealed class ExamplePolicy : Policy<User, {{model}}>
+                                 {
+                                     public bool ViewAsync(User user, {{parameter}} resource) => true;
+                                 }
+                                 """;
+        var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new PolicyRegistryGenerator().AsSourceGenerator());
+        driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var diagnostics, TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain(output.GetDiagnostics(TestContext.Current.CancellationToken), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Single(output.Assembly.GetAttributes(), attribute => attribute.AttributeClass?.Name == "GeneratedPolicyAttribute");
     }
 
     [Theory]

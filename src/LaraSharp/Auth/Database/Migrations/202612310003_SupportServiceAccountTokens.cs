@@ -30,8 +30,16 @@ internal sealed class SupportServiceAccountTokens : Migration
     public override void Down(Schema schema)
     {
         var builder = schema.NativeBuilder;
-        // The original schema can only represent user-owned tokens.
-        builder.Sql("DELETE FROM personal_access_tokens WHERE service_account_id IS NOT NULL OR user_id IS NULL");
+        // MySQL rejects a second scalar subquery row. Stop before any DDL if the old schema cannot represent every owner.
+        builder.Sql("""
+                    SELECT (
+                        SELECT 1
+                        UNION ALL
+                        SELECT 1 WHERE EXISTS (
+                            SELECT 1 FROM personal_access_tokens WHERE service_account_id IS NOT NULL OR user_id IS NULL
+                        )
+                    )
+                    """);
         builder.DropForeignKey(CreatorKey, Tokens);
         builder.DropForeignKey(AccountKey, Tokens);
         builder.DropColumn("created_by", Tokens);

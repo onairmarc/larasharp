@@ -147,9 +147,19 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             Assert.Equal(DateTimeKind.Utc, used.LastUsedAt?.Kind);
 
             var service = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("sync", cancellation);
-            await tokens.CreateTokenAsync(service, "worker", cancellationToken: cancellation);
+            var worker = await tokens.CreateTokenAsync(service, "worker", cancellationToken: cancellation);
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => runner.RollbackAsync(cancellation));
+            Assert.Contains(SupportServiceAccountTokens.Registration.Name, failure.Message);
+            Assert.Equal(0, await runner.MigrateAsync(cancellation));
+            Assert.Equal(service.Id, (await tokens.VerifyCredentialAsync(worker.PlainTextToken, cancellation))?.ServiceAccountId);
+            Assert.NotNull(await tokens.VerifyCredentialAsync(issued.PlainTextToken, cancellation));
+            Assert.NotNull(await tokens.VerifyCredentialAsync(credential.ForToken(1), cancellation));
+
+            Assert.True(await tokens.RevokeTokenAsync(service, worker.AccessToken.Id, cancellation));
             Assert.Equal(2, await runner.RollbackAsync(cancellation));
-            Assert.Equal(2, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM personal_access_tokens").SingleAsync(cancellation));
+            var hashes = await db.Database.SqlQuery<string>(
+                $"SELECT token AS Value FROM personal_access_tokens WHERE user_id = {owner.Id} ORDER BY id").ToListAsync(cancellation);
+            Assert.Equal([credential.Hash(), saved.TokenHash], hashes);
             Assert.Equal("user_id:NO", await db.Database.SqlQueryRaw<string>(
                 """
                 SELECT CONCAT(column_name, ':', is_nullable) AS Value FROM information_schema.columns

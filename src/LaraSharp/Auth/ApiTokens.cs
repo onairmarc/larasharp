@@ -33,11 +33,11 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default)
     {
         var principal = PrincipalId.From<TUser>(owner);
-        await ValidateOwnerAsync(principal, cancellationToken);
-
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, PersonalAccessToken.MaxNameLength, nameof(name));
         var grants = PersonalAccessToken.ValidateAbilities(abilities);
+        await ValidateOwnerAsync(principal, cancellationToken);
+
         var credential = TokenCredential.Generate(_options.TokenPrefix);
         var now = _clock.GetUtcNow().UtcDateTime;
         var token = new PersonalAccessToken

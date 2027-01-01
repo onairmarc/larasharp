@@ -21,6 +21,27 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Key components
 
+### Upgrade authentication and API tokens
+
+This release breaks source and binary compatibility. Rebuild and redeploy every app and library that uses the changed APIs, including packages that call them
+with positional arguments.
+
+- Replace `WithAuth()` with `WithAuthentication()` and `WithAuth<TUser>()` with `WithAuthentication<TUser>()` in startup and design-time factories.
+  Both old overloads were removed. Keep the same options callback and call order.
+- On `ApiTokens<TUser>`, `CreateTokenAsync`, `GetTokensAsync`, `RevokeTokenAsync`, and `RevokeAllTokensAsync` now take `IPrincipalIdentity owner` in place of
+  `TUser user`. A saved user still works positionally. Change named arguments from `user:` to `owner:`, as in these examples:
+
+  ```diff
+  -await tokens.CreateTokenAsync(user: user, name: "Reports", abilities: ["reports:read"]);
+  +await tokens.CreateTokenAsync(owner: user, name: "Reports", abilities: ["reports:read"]);
+  -await tokens.GetTokensAsync(user: user);
+  +await tokens.GetTokensAsync(owner: user);
+  ```
+
+- `PersonalAccessToken.UserId` changed from `long` to `long?`. A valid token has exactly one owner: `UserId` or `ServiceAccountId`. `CreatedBy` records the
+  issuing user when available. For human-only routes, add `.RequireUser()` after `.RequireApiAuth()`. In code that reads token records, check
+  `token.UserId is long userId` before loading a user. Handle `token.ServiceAccountId` separately. IDs can overlap, so keep the owner type with the ID.
+
 ### Browser authentication
 
 Authentication identifies the user making a request. Use `WithAuthentication()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from
@@ -114,9 +135,16 @@ Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app m
 ### API tokens
 
 Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Repeat these calls in the EF design-time factory. The migrations
-create `personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types. Rolling back that upgrade deletes service
-tokens and keeps user tokens. Set `RegisterMigrations = false` if you manage the schema yourself. Database-backed RBAC also registers the shared service account
-table.
+create `personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types.
+Set `RegisterMigrations = false` if you manage the schema yourself. Database-backed RBAC also registers the shared service account table.
+
+Before rolling back `202612310003_support_service_account_tokens`, pause writes, back up the database, and check the entire latest batch. Reversing this
+upgrade keeps user tokens but drops `created_by`. Reversing the original token table migration in the same batch drops all tokens.
+
+1. Record each service account's token names, abilities, and expiration dates securely. Revoke its tokens with `await tokens.RevokeAllTokensAsync(account)`.
+2. Verify that every row in `personal_access_tokens` has a `user_id` and no `service_account_id`. Resolve ownerless rows separately. The upgrade rollback
+   stops before its own schema changes if this check fails. Inspect the schema and `migrations` history before retrying, since earlier steps may have committed.
+3. After upgrading again, restore the accounts and grants, issue replacement tokens, and update clients. Stored hashes can't recover bearer secrets.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
@@ -246,6 +274,9 @@ Use `ForRole(name)` to grant, remove, or sync permissions. Use `For(user)` or `F
 selected scope. An empty sync clears them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped
 context. Save or discard unrelated changes before modifying grants.
 
+On MySQL, concurrent assignments reuse the same role or permission by name. The store propagates unexpected duplicate-key errors and deadlocks. Roll back any
+caller-owned transaction and retry the whole transaction after a deadlock. Investigate unexpected duplicate keys before retrying.
+
 Custom `IRBACStore` implementations must distinguish users from service accounts using `PrincipalId.IsServiceAccount`. Numeric IDs can overlap.
 
 `access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage their
@@ -278,7 +309,9 @@ Define public actions on `Policy<User, Widget>` with the user first. Use a nulla
 `AuthorizationResponse` directly or asynchronously.
 
 The [policy generator](../LaraSharp.Generators/README.md) records mappings in each assembly. `WithRoutes<T>()` selects the assembly for discovery. `AddPolicy`
-overrides a discovered mapping. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or permission with the
+overrides a discovered mapping for the same model. A typed policy must declare that exact model; standalone classes can also register explicitly.
+For derived models and EF proxies, LaraSharp checks the exact type first, then each base class. The first registered policy handles the check, even if it lacks
+the requested action. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or permission with the
 same name can't bypass the policy. Gates never fall back to permissions. A `Policy<User, Widget>` applies to human users. Use
 `Policy<IPrincipalIdentity, Widget>` with `IPrincipalIdentity` action parameters to accept both users and service accounts.
 

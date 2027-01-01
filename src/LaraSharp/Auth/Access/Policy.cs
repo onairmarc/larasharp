@@ -21,11 +21,15 @@ internal sealed class PolicyResolver<TPrincipal>(IServiceProvider services, Dict
 {
     public Task<AuthorizationResponse?> ResolveAsync(TPrincipal? user, AbilityName ability, object resource)
     {
-        var model = resource as Type ?? resource.GetType();
+        for (var model = resource as Type ?? resource.GetType(); model is not null; model = model.BaseType)
+        {
+            if (policies.TryGetValue(model, out var actions))
+            {
+                return actions.InspectAsync(services, user, ability.Value, resource);
+            }
+        }
 
-        return policies.TryGetValue(model, out var actions)
-            ? actions.InspectAsync(services, user, ability.Value, resource)
-            : Task.FromResult<AuthorizationResponse?>(null);
+        return Task.FromResult<AuthorizationResponse?>(null);
     }
 }
 

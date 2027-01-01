@@ -69,6 +69,7 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
         }
 
         var host = builder.NativeBuilder;
+        host.Services.AddExceptionHandler<AuthorizationExceptionHandler>();
         RegisterIdentity(host.Services);
         RegisterCookies(host.Services, host.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
     }

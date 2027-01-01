@@ -52,11 +52,9 @@ public sealed class ApiTokenLifecycleTests
     }
 
     [Theory]
-    [InlineData(0L, "desktop", "read", "user")]
-    [InlineData(2L, "desktop", "read", "user")]
-    [InlineData(1L, " ", "read", "name")]
-    [InlineData(1L, "desktop", " ", "abilities")]
-    public async Task CreateTokenAsync_InvalidInput_RejectsWithoutSavingToken(long ownerId, string name, string ability, string parameter)
+    [InlineData(0L)]
+    [InlineData(2L)]
+    public async Task CreateTokenAsync_InvalidUser_RejectsWithoutSavingToken(long ownerId)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
@@ -65,7 +63,7 @@ public sealed class ApiTokenLifecycleTests
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = ownerId };
 
-        await Assert.ThrowsAsync<ArgumentException>(parameter, () => tokens.CreateTokenAsync(user, name, [ability], cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>("user", () => tokens.CreateTokenAsync(user, "desktop", ["read"], cancellationToken: ct));
         Assert.False(await database.Set<PersonalAccessToken>().AnyAsync(ct));
     }
 
@@ -83,18 +81,22 @@ public sealed class ApiTokenLifecycleTests
         await Assert.ThrowsAsync<ArgumentException>("owner", () => tokens.RevokeAllTokensAsync(owner, ct));
     }
 
-    [Fact]
-    public async Task CreateTokenAsync_OversizedName_RejectsWithoutSavingToken()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateTokenAsync_InvalidNameOrAbilities_RejectsBeforeOwnerLookup(bool serviceAccount)
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens());
-        await using var scope = host.Services.CreateAsyncScope();
-        var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
-        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        await using var database = new DbContext(new DbContextOptions<DbContext>());
+        var tokens = new ApiTokens<User>(database, ApiTokenOptions.Create(null), TimeProvider.System, new HttpContextAccessor());
+        IPrincipalIdentity owner = serviceAccount ? new ServiceAccount { Id = 1, Name = "Reporter" } : new User { Id = 1 };
         var name = new string('a', PersonalAccessToken.MaxNameLength + 1);
+        var ability = new string('a', 65_536);
 
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("name", () => tokens.CreateTokenAsync(new User { Id = 1 }, name, cancellationToken: ct));
-        Assert.False(await database.Set<PersonalAccessToken>().AnyAsync(ct));
+        await Assert.ThrowsAsync<ArgumentException>("name", () => tokens.CreateTokenAsync(owner, " ", ["read"], cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("name", () => tokens.CreateTokenAsync(owner, name, cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>("abilities", () => tokens.CreateTokenAsync(owner, "desktop", [" "], cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>("abilities", () => tokens.CreateTokenAsync(owner, "desktop", [ability], cancellationToken: ct));
     }
 
     [Fact]

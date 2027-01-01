@@ -77,8 +77,10 @@ public sealed class EndpointAuthorizationTests
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }
 
-    [Fact]
-    public async Task RequireAnyPermission_NoMatchingPermission_DeniesUntilSecondPermissionGranted()
+    [Theory]
+    [InlineData("reports.edit")]
+    [InlineData("reports.read")]
+    public async Task RequireAnyPermission_NoMatchingPermission_DeniesUntilEitherPermissionGranted(string permission)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRBAC().WithRoutes<ProtectedRoutes>());
         using var login = await host.LoginAsync();
@@ -88,8 +90,8 @@ public sealed class EndpointAuthorizationTests
 
         await using var scope = host.Services.CreateAsyncScope();
         var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
-        await access.ForRole("reader").GivePermissionAsync("reports.read");
-        await access.For(new User { Id = 1 }).AssignRoleAsync("reader");
+        await access.ForRole("reviewer").GivePermissionAsync(permission);
+        await access.For(new User { Id = 1 }).AssignRoleAsync("reviewer");
         using var allowed = await host.SendAsync("/preview");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }

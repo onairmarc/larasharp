@@ -302,6 +302,50 @@ public sealed class GateTests
     }
 
     [Fact]
+    public void Register_TypedPolicyForAnotherModel_RejectsMapping()
+    {
+        _options.AddPolicy<string, ModeratedPolicy>();
+
+        var error = Assert.Throws<InvalidOperationException>(() => _options.Register(_services));
+
+        Assert.Contains(nameof(ModeratedPolicy), error.Message);
+        Assert.Contains(typeof(Document).ToString(), error.Message);
+        Assert.Contains(typeof(string).ToString(), error.Message);
+    }
+
+    [Fact]
+    public async Task AllowsAsync_ProxyModel_UsesBasePolicyForClassAndInstanceActions()
+    {
+        _options.AddPolicy<Document, OwnerPolicy>();
+        _options.After((_, _, _, _) => true);
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User { Id = 1 });
+
+        Assert.True(await gate.AllowsAsync<DocumentProxy>(Ability.Create));
+        Assert.True(await gate.AllowsAsync(Ability.View, new DocumentProxy(1)));
+        Assert.False(await gate.AllowsAsync(Ability.View, new DocumentProxy(2)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InspectAsync_MultipleMappings_UsesOnlyTheNearestPolicy(bool proxy)
+    {
+        _options.AddPolicy<Document, OwnerPolicy>();
+        _options.AddPolicy<RestrictedDocument, RestrictedPolicy>();
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User { Id = 1 });
+        var document = proxy ? new DocumentProxy(1) : new RestrictedDocument(1);
+
+        var result = await gate.InspectAsync(Ability.View, document);
+
+        Assert.Equal(StatusCodes.Status404NotFound, result.StatusCode);
+        Assert.True(await gate.DeniesAsync(Ability.Create, document.GetType()));
+    }
+
+    [Fact]
     public void Register_InvalidBeforeSignature_RejectsPolicy()
     {
         _options.AddPolicy<Document, InvalidHookPolicy>();
@@ -504,7 +548,15 @@ public sealed class GateTests
         Publish
     }
 
-    private sealed record Document(long OwnerId);
+    private record Document(long OwnerId);
+    private record RestrictedDocument(long OwnerId) : Document(OwnerId);
+    private sealed record DocumentProxy(long OwnerId) : RestrictedDocument(OwnerId);
+
+    private sealed class RestrictedPolicy
+    {
+        public AuthorizationResponse View(User user, RestrictedDocument document)
+            => AuthorizationResponse.DenyAsNotFound();
+    }
 
     private sealed class Editor
     {

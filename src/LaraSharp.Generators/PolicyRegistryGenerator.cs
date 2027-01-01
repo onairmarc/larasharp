@@ -43,7 +43,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
         }
 
         var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-        var registrations = new Dictionary<ITypeSymbol, (INamedTypeSymbol FirstPolicy, bool Accepted)>(SymbolEqualityComparer.Default);
+        var registrations = new Dictionary<ITypeSymbol, (INamedTypeSymbol FirstPolicy, bool Accepted)>(new ModelComparer(compilation));
 
         foreach (var type in classes)
         {
@@ -88,6 +88,20 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
         }
     }
 
+    private sealed class ModelComparer(Compilation compilation) : IEqualityComparer<ITypeSymbol>
+    {
+        public bool Equals(ITypeSymbol? x, ITypeSymbol? y) =>
+            x is null || y is null ? x is null && y is null : compilation.ClassifyCommonConversion(x, y).IsIdentity;
+
+        // Identity conversions treat dynamic and object alike even inside type arguments and arrays.
+        public int GetHashCode(ITypeSymbol model) => model switch
+        {
+            IArrayTypeSymbol array => array.Rank,
+            { TypeKind: TypeKind.Dynamic } => SymbolEqualityComparer.Default.GetHashCode(compilation.ObjectType),
+            _ => SymbolEqualityComparer.Default.GetHashCode(model.OriginalDefinition)
+        };
+    }
+
     private static INamedTypeSymbol? FindPolicyBase(INamedTypeSymbol type, INamedTypeSymbol policy)
     {
         for (var current = type.BaseType; current is not null; current = current.BaseType)
@@ -121,7 +135,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 
                 if (!method.IsGenericMethod && parameters.Length is 1 or 2 && parameters.All(parameter => parameter.RefKind == RefKind.None) &&
                     SymbolEqualityComparer.Default.Equals(parameters[0].Type, principal) &&
-                    (parameters.Length == 1 || SymbolEqualityComparer.Default.Equals(parameters[1].Type, model)) &&
+                    (parameters.Length == 1 || compilation.ClassifyCommonConversion(parameters[1].Type, model).IsIdentity) &&
                     method.RefKind == RefKind.None && IsActionResult(compilation, method.ReturnType))
                 {
                     continue;

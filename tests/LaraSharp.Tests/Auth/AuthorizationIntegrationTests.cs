@@ -251,12 +251,15 @@ public sealed class AuthorizationIntegrationTests
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
             .WithRoutes<AccountRoutes>()
             .WithRoutes<BoundRoutes>());
+        var routes = host.Services.GetServices<IRouteDefinition>().OfType<BoundRoutes>().Single();
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         using var hidden = await host.SendAsync(path, HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 0 }));
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Equal(0, routes.HandlerCalls);
         using var visible = await host.SendAsync(path, HttpMethod.Post, content: JsonContent.Create(new Widget { Quantity = 1 }));
         Assert.Equal(HttpStatusCode.OK, visible.StatusCode);
+        Assert.Equal(1, routes.HandlerCalls);
     }
 
     [Fact]
@@ -296,10 +299,24 @@ public sealed class AuthorizationIntegrationTests
 
     public sealed class BoundRoutes : IRouteDefinition
     {
+        private int _handlerCalls;
+
+        public int HandlerCalls => Volatile.Read(ref _handlerCalls);
+
         public void Map(Router routes)
         {
-            routes.Post("/bound", (Widget widget) => widget.Name).RequireCan<Widget>(Ability.View, "widget");
-            routes.Post("/inferred/{id:long}", (long id, Widget item) => new { id, item.Name }).RequireCan<Widget>(Ability.View);
+            routes.Post("/bound", (Widget widget) =>
+            {
+                Interlocked.Increment(ref _handlerCalls);
+
+                return widget.Name;
+            }).RequireCan<Widget>(Ability.View, "widget");
+            routes.Post("/inferred/{id:long}", (long id, Widget item) =>
+            {
+                Interlocked.Increment(ref _handlerCalls);
+
+                return new { id, item.Name };
+            }).RequireCan<Widget>(Ability.View);
         }
     }
 

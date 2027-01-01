@@ -13,7 +13,7 @@ internal sealed class PolicyActions
     internal PolicyActions(Type user, Type model, Type policy)
     {
         _policy = policy;
-        var principal = PrincipalType(policy, user);
+        var principal = PrincipalType(policy, user, model);
 
         foreach (var method in policy.GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
@@ -58,13 +58,19 @@ internal sealed class PolicyActions
         }
     }
 
-    private static Type PrincipalType(Type policy, Type user)
+    private static Type PrincipalType(Type policy, Type user, Type model)
     {
         for (var current = policy.BaseType; current is not null; current = current.BaseType)
         {
             if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(Policy<,>))
             {
-                return current.GetGenericArguments()[0];
+                var arguments = current.GetGenericArguments();
+                if (arguments[1] != model)
+                {
+                    throw new InvalidOperationException($"Policy {policy} declares model {arguments[1]} but was registered for {model}.");
+                }
+
+                return arguments[0];
             }
         }
 
