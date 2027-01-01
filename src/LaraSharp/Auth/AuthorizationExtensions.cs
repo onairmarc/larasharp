@@ -14,7 +14,7 @@ public static class AuthorizationExtensions
         ArgumentNullException.ThrowIfNull(ability);
         ArgumentException.ThrowIfNullOrWhiteSpace(parameter);
 
-        return builder.RequireAuthorization(new EndpointAuthorization(EndpointAuthorization.SignedIn)).AddEndpointFilterFactory((factory, next) =>
+        return builder.RequireAuthorization(EndpointAuthorization.ForUser()).AddEndpointFilterFactory((factory, next) =>
         {
             var index = Array.FindIndex(factory.MethodInfo.GetParameters(), argument =>
                 argument.Name == parameter && argument.ParameterType == typeof(TModel));

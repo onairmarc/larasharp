@@ -1,5 +1,11 @@
 namespace LaraSharp.Auth.RBAC.Database;
 
+internal interface IRBACGrant
+{
+    long Id { get; }
+    string Name { get; }
+}
+
 internal static class RBACModels
 {
     internal const int MaxNameLength = 255;

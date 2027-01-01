@@ -6,7 +6,7 @@ namespace LaraSharp.Auth.RBAC;
 
 [Table("roles")]
 [Index(nameof(Name), IsUnique = true)]
-public sealed class Role
+public sealed class Role : Database.IRBACGrant
 {
     [Column("id")]
     public long Id { get; private set; }
