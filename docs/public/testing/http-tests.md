@@ -31,13 +31,13 @@ Console.WriteLine("Both book requests passed.");
 
 ```
 
-Run `dotnet run --file CheckBooks.cs` from the directory containing the file. You'll see `Both book requests passed.` Change the expected title to
-`Emma` and run it again to see the test fail with the actual book.
+Run `dotnet run --file CheckBooks.cs` from the directory containing the file. You'll see `Both book requests passed.` Change the expected title to `Emma` and
+run it again to see the test fail with the actual book.
 
 ## Testing Authenticated Requests
 
-When a test only needs to check what an authenticated user can do, use `ActingAsAsync` to set the identity and token abilities on a test request.
-Start with a host configured with `WithAuthentication()` and `WithApiTokens()` and a user from your test database.
+When a test only needs to check what an authenticated user can do, use `ActingAsAsync` to set the identity and token abilities on a test request. Start with a
+host configured with `WithAuthentication()` and `WithApiTokens()` and a user from your test database.
 
 Add this helper to your test project, which needs references to LaraSharp and the ASP.NET Core shared framework:
 
@@ -64,6 +64,5 @@ public static class ProfileTests
 }
 ```
 
-Call `await ProfileTests.CheckReadOnlyAsync(app.NativeApp.Services, user);` from your test. The helper returns without an exception when only the read
-ability is present. It creates no persistent credential. To test issuing, sending, and revoking a real token, follow the
-[API token example](../security/api-tokens.md).
+Call `await ProfileTests.CheckReadOnlyAsync(app.NativeApp.Services, user);` from your test. The helper returns without an exception when only the read ability
+is present. It creates no persistent credential. To test issuing, sending, and revoking a real token, follow the [API token example](../security/api-tokens.md).

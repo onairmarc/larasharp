@@ -8,13 +8,13 @@ displayed_sidebar: docs
 Give a command-line client access to a user's profile without sharing the user's password. The example app issues a personal access token with one ability,
 `profile:read`. An ability names an action the token may perform.
 
-[Sign in to the example app](./authentication.md). For requests from the app's own
-pages, you can keep using the browser session. Use a token when a separate client needs its own credential.
+[Sign in to the example app](./authentication.md). For requests from the app's own pages, you can keep using the browser session. Use a token when a separate
+client needs its own credential.
 
 ## Try a Token
 
-Open [your profile](http://localhost:5180/profile) and run this in the browser console. The first two requests use your session to get an antiforgery token
-and issue a personal access token. The remaining requests omit cookies so you can see exactly when the new credential works.
+Open [your profile](http://localhost:5180/profile) and run this in the browser console. The first two requests use your session to get an antiforgery token and
+issue a personal access token. The remaining requests omit cookies so you can see exactly when the new credential works.
 
 ```js
 await (async () => {
@@ -45,16 +45,16 @@ If `POST /tokens` returns `401`, sign in again. For `400`, fetch a fresh antifor
 
 ## Issue a Token
 
-In `src/LaraSharp.ExampleApp/Program.cs`, the app calls `WithApiTokens()` after `WithAuthentication()` and registers `WithRoutes<TokenRoutes>()`.
-Open `Routes/TokenRoutes.cs`. With `LaraSharp.Auth` and `LaraSharp.Routing` imported, `Map` protects the two operations separately:
+In `src/LaraSharp.ExampleApp/Program.cs`, the app calls `WithApiTokens()` after `WithAuthentication()` and registers `WithRoutes<TokenRoutes>()`. Open
+`Routes/TokenRoutes.cs`. With `LaraSharp.Auth` and `LaraSharp.Routing` imported, `Map` protects the two operations separately:
 
 ```csharp title="Routes/TokenRoutes.cs"
 routes.Post("/tokens", IssueAsync).RequireAuthorization().DisableCookieRedirect();
 routes.Delete("/api/token", RevokeAsync).RequireApiToken();
 ```
 
-`IssueAsync` loads the signed-in user through `Auth<User>` and receives `ApiTokens<User>` as a handler parameter. To limit new tokens to one hour, replace
-its `CreateTokenAsync` call with:
+`IssueAsync` loads the signed-in user through `Auth<User>` and receives `ApiTokens<User>` as a handler parameter. To limit new tokens to one hour, replace its
+`CreateTokenAsync` call with:
 
 ```csharp title="Routes/TokenRoutes.cs"
 var token = await tokens.CreateTokenAsync(
@@ -68,8 +68,8 @@ var token = await tokens.CreateTokenAsync(
 The example's original settings have no expiration. Omitting `abilities` grants all abilities. An empty list grants none. Save any pending database changes
 before issuing a token.
 
-Return `token.PlainTextToken` only at creation. LaraSharp stores a hash of the credential. The example sets `Cache-Control: no-store` on the response.
-Keep the token out of logs and URLs, and use HTTPS outside local development.
+Return `token.PlainTextToken` only at creation. LaraSharp stores a hash of the credential. The example sets `Cache-Control: no-store` on the response. Keep the
+token out of logs and URLs, and use HTTPS outside local development.
 
 ## Protect an API Endpoint
 

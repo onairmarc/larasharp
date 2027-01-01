@@ -21,5 +21,5 @@ Sign visitors in with [cookies](../security/authentication.md), issue [personal 
 
 ### Database Migrations
 
-Applications and packages can share a [migration history](../database/migrations.md). The built-in migration runner supports MySQL.
-For SQLite, use Entity Framework Core's own migration tools.
+Applications and packages can share a [migration history](../database/migrations.md). The built-in migration runner supports MySQL. For SQLite, use Entity
+Framework Core's own migration tools.

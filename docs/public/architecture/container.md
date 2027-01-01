@@ -6,8 +6,8 @@ slug: /container
 
 ## Binding
 
-Suppose two services need to agree on a reference number for the current request. Register a scoped service so they share the same number for one request
-and get a fresh number on the next.
+Suppose two services need to agree on a reference number for the current request. Register a scoped service so they share the same number for one request and
+get a fresh number on the next.
 
 In the [Bookshop application](../getting-started/installation.md), create `Services/RequestReference.cs`:
 
@@ -50,12 +50,12 @@ Visit `/reference` twice. Each response contains a different `reference`, but `s
 
 ## Binding Interfaces to Implementations
 
-If callers should depend on a contract, declare `public interface IRequestReference { Guid Id { get; } }` in the same namespace and change the class
-declaration to `public sealed class RequestReference : IRequestReference`. Replace the registration with:
+If callers should depend on a contract, declare `public interface IRequestReference { Guid Id { get; } }` in the same namespace and change the class declaration
+to `public sealed class RequestReference : IRequestReference`. Replace the registration with:
 
 ```csharp title="Program.cs"
 builder.AddScoped<IRequestReference, RequestReference>();
 ```
 
-Change both handler parameters to `IRequestReference`. The container supplies `RequestReference` for each one. For registrations that need a factory,
-use `builder.NativeBuilder.Services` to access ASP.NET Core's `IServiceCollection`. Move related registrations into a [service provider](service-providers.md).
+Change both handler parameters to `IRequestReference`. The container supplies `RequestReference` for each one. For registrations that need a factory, use
+`builder.NativeBuilder.Services` to access ASP.NET Core's `IServiceCollection`. Move related registrations into a [service provider](service-providers.md).

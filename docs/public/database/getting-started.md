@@ -61,7 +61,7 @@ routes.Get("/database", async (BookshopContext db, CancellationToken token) =>
     await db.Database.CanConnectAsync(token) ? "Connected" : "Unavailable");
 ```
 
-Run `dotnet run` in the same shell and visit `/database` at the address printed in your terminal. ASP.NET Core supplies the context for each request.
-If you see `Unavailable`, check the server address, database name, and credentials.
+Run `dotnet run` in the same shell and visit `/database` at the address printed in your terminal. ASP.NET Core supplies the context for each request. If you see
+`Unavailable`, check the server address, database name, and credentials.
 
 Once you see `Connected`, remove the diagnostic route. Registering a context leaves the schema unchanged. Next, [create the books table](./migrations.md).

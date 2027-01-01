@@ -12,6 +12,8 @@ exclude_patterns = [
     "**/node_modules/**",
     "**/testdata/**",
     "**/vendor/**",
+    "**/bun.lock",
+    "**/tsconfig.json"
 ]
 
 test_patterns = [

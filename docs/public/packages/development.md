@@ -9,8 +9,8 @@ library, then let each application enable them with one [service provider](../ar
 
 ## Creating the Library
 
-Start with the `Bookshop` application from [Installation](../getting-started/installation.md). From the directory that contains the `Bookshop` folder, create
-a class library beside it and reference the library from your application:
+Start with the `Bookshop` application from [Installation](../getting-started/installation.md). From the directory that contains the `Bookshop` folder, create a
+class library beside it and reference the library from your application:
 
 ```shell
 dotnet new classlib -n StaffPicks -f net11.0
@@ -19,8 +19,8 @@ dotnet add StaffPicks/StaffPicks.csproj package LaraSharp
 dotnet add Bookshop/Bookshop.csproj reference StaffPicks/StaffPicks.csproj
 ```
 
-Use the same target framework and LaraSharp version in both projects. If you installed LaraSharp from a local feed, use the same feed and version when adding
-it to `StaffPicks`.
+Use the same target framework and LaraSharp version in both projects. If you installed LaraSharp from a local feed, use the same feed and version when adding it
+to `StaffPicks`.
 
 ## Defining the Package Route
 

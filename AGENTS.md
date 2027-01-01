@@ -17,10 +17,10 @@ Before working with a plan, read the [planning lifecycle](docs/_planning/README.
 
 ## Documentation placement
 
-Write public documentation for application and package developers in [docs/public/](docs/public/). Docusaurus loads documentation pages only from this directory.
-When writing, organizing, or reviewing pages, follow the [public documentation guide](docs/standards/policies/documentation.md#public-documentation)
-for topic placement, Laravel-style explanations, and verified C# examples.
-Keep the [Docusaurus configuration](site_docs/docusaurus.config.ts) and theme in `site_docs/`. Reserve `site/` for the marketing site.
+Write public documentation for application and package developers in [docs/public/](docs/public/). Docusaurus loads documentation pages only from this
+directory. When writing, organizing, or reviewing pages, follow the [public documentation guide](docs/standards/policies/documentation.md#public-documentation)
+for topic placement, Laravel-style explanations, and verified C# examples. Keep the [Docusaurus configuration](site_docs/docusaurus.config.ts) and theme in
+`site_docs/`. Reserve `site/` for the marketing site.
 
 Keep contributor guidance in each module's `README.md`, standards in `docs/standards/`, and plans in `docs/_planning/`.
 

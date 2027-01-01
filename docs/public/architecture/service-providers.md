@@ -55,8 +55,8 @@ var app = await builder.BuildAsync();
 await app.RunAsync();
 ```
 
-`WithProvider` creates the provider and calls `Register` immediately. Give your provider a public parameterless constructor and register it only once.
-LaraSharp rejects duplicate providers and providers that implement `IDisposable` or `IAsyncDisposable`.
+`WithProvider` creates the provider and calls `Register` immediately. Give your provider a public parameterless constructor and register it only once. LaraSharp
+rejects duplicate providers and providers that implement `IDisposable` or `IAsyncDisposable`.
 
 ## Using the Service
 
@@ -89,7 +89,7 @@ public override void Boot(LaraSharp.Application app)
 
 Restart the application and run `curl -i http://localhost:5000/hours`. Look for `X-Store-Hours` above the response body.
 
-During `BuildAsync`, LaraSharp calls `Boot` on each provider in registration order before it maps your route definitions. `Boot` runs once at startup.
-The middleware you added with `Use` runs on each request.
+During `BuildAsync`, LaraSharp calls `Boot` on each provider in registration order before it maps your route definitions. `Boot` runs once at startup. The
+middleware you added with `Use` runs on each request.
 
 To share a provider and its routes across applications, see [Package development](../packages/development.md).

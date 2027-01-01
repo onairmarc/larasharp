@@ -34,13 +34,13 @@ routes.Get("/books/{id:int}", (int id, BookController controller) => controller.
 
 Visit `/books/42` to see `{"id":42,"title":"Persuasion"}`. Try `/books/7` to get `404 Not Found`.
 
-`[Controller]` tells LaraSharp to generate a scoped registration for `BookController`. The route still decides which action to call.
-This example uses an ASP.NET Core minimal API handler, so you don't need to configure MVC.
+`[Controller]` tells LaraSharp to generate a scoped registration for `BookController`. The route still decides which action to call. This example uses an
+ASP.NET Core minimal API handler, so you don't need to configure MVC.
 
 ## Dependency Injection and Controllers
 
-LaraSharp loads generated registrations from assemblies selected by `WithRoutes`. Here, `WebRoutes` and `BookController` both belong to `Bookshop`.
-For a controller in another assembly without a selected route definition, register it with `builder.AddScoped<BookController>()` before `BuildAsync()`.
+LaraSharp loads generated registrations from assemblies selected by `WithRoutes`. Here, `WebRoutes` and `BookController` both belong to `Bookshop`. For a
+controller in another assembly without a selected route definition, register it with `builder.AddScoped<BookController>()` before `BuildAsync()`.
 
 When the controller needs a database context or another service, request it in the controller's constructor. The
 [service container](../architecture/container.md) resolves those dependencies when the route runs.

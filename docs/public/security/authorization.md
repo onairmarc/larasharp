@@ -4,11 +4,11 @@ slug: /authorization
 
 # Authorization
 
-Suppose only inventory readers may view widgets, and even readers should see only widgets in stock. Use a **permission** to control access to the route and
-a **policy** to decide whether to show a particular widget.
+Suppose only inventory readers may view widgets, and even readers should see only widgets in stock. Use a **permission** to control access to the route and a
+**policy** to decide whether to show a particular widget.
 
-Start with an empty development database, then [create an account and sign in to the example app](./authentication.md).
-Visit [the first widget](http://localhost:5180/api/widgets/1). Your new account has no roles, so the app returns `403` before looking up the widget.
+Start with an empty development database, then [create an account and sign in to the example app](./authentication.md). Visit
+[the first widget](http://localhost:5180/api/widgets/1). Your new account has no roles, so the app returns `403` before looking up the widget.
 
 ## Require a Permission
 
@@ -21,8 +21,8 @@ routes.Get("/widgets/{id:long}", ShowAsync)
     .RequirePermission("widgets.view");
 ```
 
-The file imports `LaraSharp.Routing` and `LaraSharp.Auth`. `RequireApiAuth()` returns `401` for guests. `RequirePermission` checks whether the signed-in user
-or service account has `widgets.view` through an assigned role. If the client uses a bearer token, the token must also allow `widgets.view`.
+The file imports `LaraSharp.Routing` and `LaraSharp.Auth`. `RequireApiAuth()` returns `401` for guests. `RequirePermission` checks whether the signed-in user or
+service account has `widgets.view` through an assigned role. If the client uses a bearer token, the token must also allow `widgets.view`.
 
 ## Give a Reader Access
 
@@ -73,13 +73,13 @@ dotnet run --project src/LaraSharp.ExampleApp
 ```
 
 Open the two paths printed in your terminal under `http://localhost:5180` in the signed-in browser. The first returns JSON with the widget's ID, name, and
-quantity. The second returns `404`. Remove the temporary block and its imports before restarting. The assignments and widgets persist, and widget names
-must be unique.
+quantity. The second returns `404`. Remove the temporary block and its imports before restarting. The assignments and widgets persist, and widget names must be
+unique.
 
 ## Check a Specific Widget
 
-Once the route grants access, `ShowAsync` loads the widget and returns `404` if it's missing. For an existing widget, the handler asks the **gate** to
-evaluate the view action for the current identity. It receives `IGate gate` from `LaraSharp.Auth.Access` and calls:
+Once the route grants access, `ShowAsync` loads the widget and returns `404` if it's missing. For an existing widget, the handler asks the **gate** to evaluate
+the view action for the current identity. It receives `IGate gate` from `LaraSharp.Auth.Access` and calls:
 
 ```csharp title="Routes/WidgetRoutes.cs"
 await gate.AuthorizeAsync(Ability.View, widget);
@@ -104,8 +104,8 @@ public sealed class WidgetPolicy : Policy<IPrincipalIdentity, Widget>
 }
 ```
 
-`DenyAsNotFound()` gives sold-out and missing widgets the same `404` response. Use `await gate.AllowsAsync(Ability.View, widget)` when you need a Boolean,
-such as when deciding whether to show a link. Keep `AuthorizeAsync` in the handler so a direct request still enforces the policy.
+`DenyAsNotFound()` gives sold-out and missing widgets the same `404` response. Use `await gate.AllowsAsync(Ability.View, widget)` when you need a Boolean, such
+as when deciding whether to show a link. Keep `AuthorizeAsync` in the handler so a direct request still enforces the policy.
 
-To try the same route from a client, follow the [API token guide](./api-tokens.md). Its `profile:read` token receives `403` on the widget route even when
-the owner has the `reader` role. Issue a token with `widgets.view` to let that client read available widgets.
+To try the same route from a client, follow the [API token guide](./api-tokens.md). Its `profile:read` token receives `403` on the widget route even when the
+owner has the `reader` role. Issue a token with `widgets.view` to let that client read available widgets.

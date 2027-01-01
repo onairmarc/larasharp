@@ -4,11 +4,11 @@ displayed_sidebar: docs
 
 # LaraSharp
 
-Build your first LaraSharp application with [Installation](getting-started/installation.md). You'll create a bookshop, register a route, and serve your
-first page with ASP.NET Core.
+Build your first LaraSharp application with [Installation](getting-started/installation.md). You'll create a bookshop, register a route, and serve your first
+page with ASP.NET Core.
 
-If you've used Laravel in PHP, Go, or Rust, start with [Directory Structure](getting-started/structure.md) to find familiar files in a C# project.
-Then follow a [request](architecture/lifecycle.md) from `Program.cs` to a route handler and back to the browser.
+If you've used Laravel in PHP, Go, or Rust, start with [Directory Structure](getting-started/structure.md) to find familiar files in a C# project. Then follow a
+[request](architecture/lifecycle.md) from `Program.cs` to a route handler and back to the browser.
 
 ## Prologue
 

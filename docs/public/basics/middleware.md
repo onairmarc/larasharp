@@ -6,8 +6,8 @@ slug: /middleware
 
 ## Defining Middleware
 
-Suppose your bookshop's API clients need to know which catalog version they're reading. Instead of adding a header in every handler,
-write middleware that sets the header before passing the request along.
+Suppose your bookshop's API clients need to know which catalog version they're reading. Instead of adding a header in every handler, write middleware that sets
+the header before passing the request along.
 
 In the [Bookshop application](../getting-started/installation.md), create `Http/Middleware/CatalogVersion.cs`:
 
@@ -35,11 +35,11 @@ routes.Get("/catalog/version", () => "Current catalog")
     .WithMiddleware<CatalogVersion>();
 ```
 
-Restart the server and run `curl -i http://localhost:5180/catalog/version`. Look for `X-Catalog-Version: 1` in the response headers.
-The home page won't include that header.
+Restart the server and run `curl -i http://localhost:5180/catalog/version`. Look for `X-Catalog-Version: 1` in the response headers. The home page won't include
+that header.
 
-LaraSharp generates a scoped registration for `IMiddleware` classes in the assembly selected by `WithRoutes<WebRoutes>()`.
-If your middleware lives in a separate library without a registered route definition, call `builder.AddScoped<CatalogVersion>()` before `BuildAsync()`.
+LaraSharp generates a scoped registration for `IMiddleware` classes in the assembly selected by `WithRoutes<WebRoutes>()`. If your middleware lives in a
+separate library without a registered route definition, call `builder.AddScoped<CatalogVersion>()` before `BuildAsync()`.
 
 ## Middleware Groups
 
@@ -56,8 +56,8 @@ routes.Prefix("/catalog")
     });
 ```
 
-Compare `/catalog/version` with `/catalog/status` using `curl -i`. Only the first response includes the header. A request to `/catalog/missing`
-doesn't run the group middleware either, because it doesn't match a member route.
+Compare `/catalog/version` with `/catalog/status` using `curl -i`. Only the first response includes the header. A request to `/catalog/missing` doesn't run the
+group middleware either, because it doesn't match a member route.
 
-`ReplaceMiddleware<TBefore, TAfter>()` switches a middleware type for a route. LaraSharp applies exclusions after replacements.
-These operations affect route middleware only. Middleware registered on `app.NativeApp` still runs.
+`ReplaceMiddleware<TBefore, TAfter>()` switches a middleware type for a route. LaraSharp applies exclusions after replacements. These operations affect route
+middleware only. Middleware registered on `app.NativeApp` still runs.

@@ -5,8 +5,8 @@ slug: /migrations
 # Migrations
 
 Use a migration to create the same `books` table in each copy of your application. Start with the `Bookshop` project from
-[installation](../getting-started/installation.md) and [configure its MySQL connection](./getting-started.md). Use a development database where your account
-can create and drop tables.
+[installation](../getting-started/installation.md) and [configure its MySQL connection](./getting-started.md). Use a development database where your account can
+create and drop tables.
 
 ## Write a Migration
 
@@ -60,13 +60,13 @@ var app = await Application.Configure(args)
 await app.RunAsync();
 ```
 
-Run `dotnet run`, then inspect the `bookshop` database in your MySQL client. You'll see `books` and `migrations`. LaraSharp records the migration name and
-batch number in `migrations`, so restarting the app skips `CreateBooks`. Native EF Core migrations have a separate history.
+Run `dotnet run`, then inspect the `bookshop` database in your MySQL client. You'll see `books` and `migrations`. LaraSharp records the migration name and batch
+number in `migrations`, so restarting the app skips `CreateBooks`. Native EF Core migrations have a separate history.
 
 ## Run or Roll Back a Batch Manually
 
-If several instances share a database, run migrations from one process at a time. Remove `.MigrateOnStartup()` and add `using LaraSharp.Database.Migrations;`
-to `Program.cs`. For a one-time run, change `var app` to `await using var app` and replace `await app.RunAsync();` with:
+If several instances share a database, run migrations from one process at a time. Remove `.MigrateOnStartup()` and add `using LaraSharp.Database.Migrations;` to
+`Program.cs`. For a one-time run, change `var app` to `await using var app` and replace `await app.RunAsync();` with:
 
 ```csharp title="Program.cs"
 await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -76,7 +76,7 @@ Console.WriteLine(await runner.MigrateAsync());
 
 Run `dotnet run`. The command prints the number of migrations applied and exits. Expect `0` if you already ran `CreateBooks` on startup.
 
-To undo the latest batch, replace `MigrateAsync()` with `RollbackAsync()`. This calls `Down` in reverse order for the entire batch.
-**Rolling back `CreateBooks` deletes the table and all its books.** Try this example only on a disposable database.
+To undo the latest batch, replace `MigrateAsync()` with `RollbackAsync()`. This calls `Down` in reverse order for the entire batch. **Rolling back `CreateBooks`
+deletes the table and all its books.** Try this example only on a disposable database.
 
 If a migration fails, inspect both the schema and the `migrations` table before retrying. MySQL can commit a schema change before LaraSharp records it.

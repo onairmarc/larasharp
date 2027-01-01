@@ -4,9 +4,9 @@ slug: /authentication
 
 # Authentication
 
-To let visitors return to their profile without typing a password on every request, sign them in with a cookie. The example app includes a sign-in form,
-a protected profile, and a sign-out button. To follow along, install the [.NET 11 SDK](../getting-started/installation.md) and create an empty MySQL
-database named `larasharp_example`. Use a local account that can create tables. Stop any server listening on port 5180.
+To let visitors return to their profile without typing a password on every request, sign them in with a cookie. The example app includes a sign-in form, a
+protected profile, and a sign-out button. To follow along, install the [.NET 11 SDK](../getting-started/installation.md) and create an empty MySQL database
+named `larasharp_example`. Use a local account that can create tables. Stop any server listening on port 5180.
 
 ## Running the Example Application
 
@@ -19,8 +19,8 @@ cd larasharp
 
 ## Create a Development Account
 
-Create `src/LaraSharp.ExampleApp/appsettings.Development.json` with the following settings. Replace the database credentials and choose a development
-password of at least six characters that includes uppercase and lowercase letters, a digit, and a symbol. Keep this file out of version control.
+Create `src/LaraSharp.ExampleApp/appsettings.Development.json` with the following settings. Replace the database credentials and choose a development password
+of at least six characters that includes uppercase and lowercase letters, a digit, and a symbol. Keep this file out of version control.
 
 ```json
 {
@@ -49,10 +49,11 @@ Open [your profile](http://localhost:5180/profile). The app redirects you to `/l
 
 ## Protect a Group of Routes
 
-In `src/LaraSharp.ExampleApp/Program.cs`, `WithAuthentication(options => options.LoginPath = "/login")` sets the sign-in path.
-`WithRoutes<AccountRoutes>()` registers the handlers. The app already includes both calls.
+In `src/LaraSharp.ExampleApp/Program.cs`, `WithAuthentication(options => options.LoginPath = "/login")` sets the sign-in path. `WithRoutes<AccountRoutes>()`
+registers the handlers. The app already includes both calls.
 
-Open `Routes/AccountRoutes.cs` in the example app. The file imports `LaraSharp.Auth` and `LaraSharp.Routing`. Its `Map` method groups routes by who can use them:
+Open `Routes/AccountRoutes.cs` in the example app. The file imports `LaraSharp.Auth` and `LaraSharp.Routing`. Its `Map` method groups routes by who can use
+them:
 
 ```csharp title="Routes/AccountRoutes.cs"
 routes.Group(guest =>
@@ -93,11 +94,11 @@ keeps the email and checkbox selection and clears the password. The handler uses
 
 ## Read the Current User and Sign out
 
-`ProfileAsync` calls `await auth.UserAsync()` to load the user. If the account no longer exists, the handler calls `await auth.LogoutAsync()` and redirects
-to `/login`. Otherwise, `Views/AccountViews.cs` displays the email and a **Sign out** form.
+`ProfileAsync` calls `await auth.UserAsync()` to load the user. If the account no longer exists, the handler calls `await auth.LogoutAsync()` and redirects to
+`/login`. Otherwise, `Views/AccountViews.cs` displays the email and a **Sign out** form.
 
-Both forms include a hidden token for [CSRF protection](../basics/csrf.md). If a form returns `400` after you switch accounts in another tab,
-reload the page to get a token for the current identity.
+Both forms include a hidden token for [CSRF protection](../basics/csrf.md). If a form returns `400` after you switch accounts in another tab, reload the page to
+get a token for the current identity.
 
 Open [the current user endpoint](http://localhost:5180/api/user) in the same browser. You'll see your ID and email. Select **Sign out** on your profile, then
 reload the endpoint. It returns `401` because the API requires authentication. To call it from a separate client, [issue an API token](./api-tokens.md).

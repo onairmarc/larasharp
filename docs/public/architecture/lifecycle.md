@@ -23,16 +23,16 @@ Start the application and refresh the home page twice. You'll see the first mess
 `Program.cs` is the entry point. `Application.Configure(args)` creates the ASP.NET Core builder. Each `WithProvider` call immediately runs the
 [service provider's](service-providers.md) `Register` method, so providers can add services before the container is built.
 
-`BuildAsync()` loads generated registrations and builds the host. If you enabled startup migrations, it runs them next. LaraSharp then boots
-authentication if configured, boots your providers in order, and calls `Map` on each registered route definition.
+`BuildAsync()` loads generated registrations and builds the host. If you enabled startup migrations, it runs them next. LaraSharp then boots authentication if
+configured, boots your providers in order, and calls `Map` on each registered route definition.
 
 ## Handling a Request
 
 `RunAsync()` starts the web server. When a request arrives, ASP.NET Core matches the HTTP method and path to an endpoint. Middleware can return a response
 early. For example, an unauthenticated visitor may receive a redirect to the login page before your profile handler runs.
 
-For a matched endpoint, [route middleware](../basics/middleware.md) wraps the handler. ASP.NET Core binds route parameters and resolves services from
-the request's [service container](container.md) scope. Keep user-specific data there or on `HttpContext`. Route definitions are singletons shared by requests.
+For a matched endpoint, [route middleware](../basics/middleware.md) wraps the handler. ASP.NET Core binds route parameters and resolves services from the
+request's [service container](container.md) scope. Keep user-specific data there or on `HttpContext`. Route definitions are singletons shared by requests.
 
 ## Returning a Response
 

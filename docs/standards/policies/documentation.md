@@ -9,8 +9,8 @@ Accurate human and agent guidance makes changes safer and keeps architectural de
 - Update affected documentation in the same change. Keep architecture and rationale in documentation; see [code comments](./code-comments.md).
 - Use module `AGENTS.md` files as routing indexes and module `README.md` files as documentation indexes. Whenever you change a module, review its documentation
   index and correct any guidance the change makes inaccurate.
-- Keep contributor-facing contracts and project setup in `src/<project>/README.md`. For test setup, link to [testing](./testing.md) and the relevant suite under `tests/`.
-  Keep shared guidance in `docs/standards/`. The [marketing site](../../../site/README.md) has a separate audience.
+- Keep contributor-facing contracts and project setup in `src/<project>/README.md`. For test setup, link to [testing](./testing.md) and the relevant suite under
+  `tests/`. Keep shared guidance in `docs/standards/`. The [marketing site](../../../site/README.md) has a separate audience.
 - Do not create or reorganize module technical-reference layouts without explicit permission. Once approved, use `question` to offer at least three concrete
   layouts, explain their tradeoffs, put the recommended one first, and implement only the selected layout.
 - Update technical references when public signatures, events, contracts, or workflows change.
@@ -30,16 +30,16 @@ Write for developers building applications and packages with LaraSharp. Use Lara
 ### Where pages belong
 
 - Keep publishable pages in `docs/public/`. Use `index.md` as the entry point. Keep agent instructions, contributor notes, and plans outside this directory.
-- Group pages by what readers want to do. For example, use `getting-started/installation.md`, `basics/routing.md`, or `database/migrations.md`.
-  Use short, lowercase names with hyphens. Create a category when it has content.
-- Extend the existing topic for related tasks. For example, explain route parameters and route groups under routing. Give a task its own page when readers
-  can follow it independently. Link to related pages with relative Markdown links so Docusaurus can check them.
+- Group pages by what readers want to do. For example, use `getting-started/installation.md`, `basics/routing.md`, or `database/migrations.md`. Use short,
+  lowercase names with hyphens. Create a category when it has content.
+- Extend the existing topic for related tasks. For example, explain route parameters and route groups under routing. Give a task its own page when readers can
+  follow it independently. Link to related pages with relative Markdown links so Docusaurus can check them.
 - Order topics from first use to advanced techniques. Put the common path first, then variations, troubleshooting, and detailed reference material as needed.
 
 ### How to teach a feature
 
-Address the reader as “you.” Write like a colleague walking them through their first implementation. Use short paragraphs, explain new terms as they appear,
-and assume no prior Laravel or PHP experience. Keep the focus on what the reader can accomplish.
+Address the reader as “you.” Write like a colleague walking them through their first implementation. Use short paragraphs, explain new terms as they appear, and
+assume no prior Laravel or PHP experience. Keep the focus on what the reader can accomplish.
 
 1. Open with a concrete goal and when it helps. For example, “To greet a visitor by name, add a parameter to your route.” State any required setup.
 2. Show the smallest working example early. Name the file to edit, include required imports and registration steps, and use `csharp` fences for idiomatic C#.
@@ -47,8 +47,8 @@ and assume no prior Laravel or PHP experience. Keep the focus on what the reader
 4. Build on the same example as the task grows. Explain when to choose each option and put important defaults, limits, or recovery steps beside the affected code.
    Link to the next useful task.
 
-Use LaraSharp names and conventions throughout. Mention a PHP difference only when it helps readers avoid a mistake. Describe features available today.
-Keep implementation history, design rationale for maintainers, and planned capabilities in internal guides.
+Use LaraSharp names and conventions throughout. Mention a PHP difference only when it helps readers avoid a mistake. Describe features available today. Keep
+implementation history, design rationale for maintainers, and planned capabilities in internal guides.
 
 Check examples against the example app or package and run the steps that demonstrate the result. From `site_docs/`, run `bun run build` to check that pages
 render and links resolve. The site build does not compile C# snippets.

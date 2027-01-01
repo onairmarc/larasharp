@@ -16,8 +16,8 @@ Visit `/books` to see `All books`. The first argument is the path to match. The 
 
 ### Available Router Methods
 
-Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, or `Query` to match a single HTTP method. To respond to several methods with the same handler,
-pass their names to `Match`:
+Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, or `Query` to match a single HTTP method. To respond to several methods with the same handler, pass
+their names to `Match`:
 
 ```csharp title="Routes/Web.cs"
 routes.Match(["GET", "HEAD"], "/catalog", () => Results.Ok());
@@ -51,8 +51,8 @@ var builder = Application.Configure(args)
     .WithRoutes<ApiRoutes>(prefix: "/api");
 ```
 
-Request `/api/books` to get `["Persuasion","Emma"]`. The `/books` page still returns plain text. Register each route definition once.
-The prefix changes the URL only. Choose [middleware](middleware.md) and authentication separately.
+Request `/api/books` to get `["Persuasion","Emma"]`. The `/books` page still returns plain text. Register each route definition once. The prefix changes the URL
+only. Choose [middleware](middleware.md) and authentication separately.
 
 ## Route Parameters
 
@@ -64,8 +64,8 @@ To display a book by its ID, add a parameter between braces in `Routes/Web.cs`. 
 routes.Get("/books/{id:int}", (int id) => $"Book {id}");
 ```
 
-Visit `/books/42` to see `Book 42`. The `int` constraint tells the router to match only integers. A request to `/books/abc` returns `404 Not Found`
-unless another route matches it.
+Visit `/books/42` to see `Book 42`. The `int` constraint tells the router to match only integers. A request to `/books/abc` returns `404 Not Found` unless
+another route matches it.
 
 ### Optional Parameters
 
@@ -104,5 +104,5 @@ routes.Prefix("/staff").Group(staff =>
 });
 ```
 
-This creates `/staff/orders` and `/staff/returns`. Both are public. To run code before each handler, attach [middleware to the group](middleware.md#middleware-groups).
-For a real staff area, require [authorization](../security/authorization.md).
+This creates `/staff/orders` and `/staff/returns`. Both are public. To run code before each handler, attach
+[middleware to the group](middleware.md#middleware-groups). For a real staff area, require [authorization](../security/authorization.md).
