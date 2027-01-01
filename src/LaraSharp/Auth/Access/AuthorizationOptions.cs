@@ -6,8 +6,8 @@ namespace LaraSharp.Auth.Access;
 
 public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where TUser : Authenticatable
 {
-    private readonly Dictionary<Type, Type> _policies = [];
-    private readonly Dictionary<Type, Type> _discovered = [];
+    private readonly Dictionary<Type, Type> _explicitPolicies = [];
+    private readonly Dictionary<Type, Type> _discoveredPolicies = [];
     private readonly Dictionary<string, Type> _classGates = new(StringComparer.Ordinal);
 
     public AuthorizationOptions() : base(new(), guests: false)
@@ -18,18 +18,18 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
 
     public void AddPolicy<TModel, TPolicy>() where TPolicy : class
     {
-        _policies.Add(typeof(TModel), typeof(TPolicy));
-        _discovered.Remove(typeof(TModel));
+        _explicitPolicies.Add(typeof(TModel), typeof(TPolicy));
+        _discoveredPolicies.Remove(typeof(TModel));
     }
 
     internal void AddDiscoveredPolicy(Type model, Type policy)
     {
-        if (_policies.ContainsKey(model))
+        if (_explicitPolicies.ContainsKey(model))
         {
             return;
         }
 
-        if (!_discovered.TryAdd(model, policy) && _discovered[model] != policy)
+        if (!_discoveredPolicies.TryAdd(model, policy) && _discoveredPolicies[model] != policy)
         {
             throw new InvalidOperationException($"Multiple policies for {model}. Register one explicitly with AddPolicy.");
         }
@@ -39,32 +39,9 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
     public void AddGate<TGate>(AbilityName ability) where TGate : class
         => _classGates.Add(ability.Value, typeof(TGate));
 
-    internal void Register(IServiceCollection services)
+    internal GateSettings<TUser?> Register(IServiceCollection services)
     {
         var policies = RegisterPolicies(services);
-        var settings = RegisterGates(services);
-
-        services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
-        services.TryAddScoped<IPolicyResolver<ServiceAccount>>(provider => new PolicyResolver<ServiceAccount>(provider, policies));
-        services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
-            () => provider.GetRequiredService<Auth<TUser>>().IdentityAsync()));
-        services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
-    }
-
-    private Dictionary<Type, PolicyActions> RegisterPolicies(IServiceCollection services)
-    {
-        var policies = new Dictionary<Type, PolicyActions>();
-        foreach (var (model, policy) in _policies.Concat(_discovered))
-        {
-            policies.Add(model, new PolicyActions(typeof(TUser), model, policy));
-            services.TryAddScoped(policy);
-        }
-
-        return policies;
-    }
-
-    private GateSettings<TUser?> RegisterGates(IServiceCollection services)
-    {
         var gates = new Dictionary<string, GateCheck<TUser?>>(Callbacks.Gates, StringComparer.Ordinal);
         foreach (var (ability, gate) in _classGates)
         {
@@ -72,7 +49,25 @@ public sealed class AuthorizationOptions<TUser> : GateDefinitions<TUser> where T
             services.TryAddScoped(gate);
         }
 
-        return new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
+        var settings = new GateSettings<TUser?>(gates, [.. Callbacks.Before], [.. Callbacks.After], [.. Callbacks.Observers]);
+        services.TryAddScoped<IPolicyResolver<TUser>>(provider => new PolicyResolver<TUser>(provider, policies));
+        services.TryAddScoped<IPolicyResolver<ServiceAccount>>(provider => new PolicyResolver<ServiceAccount>(provider, policies));
+        services.TryAddScoped<IGate<TUser>>(provider => new Gate<TUser>(provider, settings,
+            () => provider.GetRequiredService<Auth<TUser>>().IdentityAsync()));
+        services.TryAddScoped<IGate>(provider => provider.GetRequiredService<IGate<TUser>>());
+        return settings;
+    }
+
+    private Dictionary<Type, PolicyActions> RegisterPolicies(IServiceCollection services)
+    {
+        var policies = new Dictionary<Type, PolicyActions>();
+        foreach (var (model, policy) in _explicitPolicies.Concat(_discoveredPolicies))
+        {
+            policies.Add(model, new PolicyActions(typeof(TUser), model, policy));
+            services.TryAddScoped(policy);
+        }
+
+        return policies;
     }
 }
 
@@ -150,10 +145,10 @@ internal sealed class GateCallbacks<TUser>
     internal List<GateObserver<TUser>> Observers { get; } = [];
 }
 
-internal delegate Task<AuthorizationResponse> GateCheck<TUser>(IServiceProvider services, TUser? user);
-internal delegate ValueTask<bool?> BeforeGate<TUser>(TUser? user, string ability, object? resource);
-internal delegate bool? AfterGate<TUser>(TUser? user, string ability, object? resource, AuthorizationResponse? response);
-internal delegate void GateObserver<TUser>(TUser? user, string ability, object? resource, AuthorizationResponse response);
+internal delegate Task<AuthorizationResponse> GateCheck<TUser>(IServiceProvider services, TUser user);
+internal delegate ValueTask<bool?> BeforeGate<TUser>(TUser user, string ability, object? resource);
+internal delegate bool? AfterGate<TUser>(TUser user, string ability, object? resource, AuthorizationResponse? response);
+internal delegate void GateObserver<TUser>(TUser user, string ability, object? resource, AuthorizationResponse response);
 
 internal sealed record GateSettings<TUser>(
     IReadOnlyDictionary<string, GateCheck<TUser>> Gates,

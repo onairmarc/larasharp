@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using LaraSharp.Auth.Database;
 using LaraSharp.Database.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,22 +33,10 @@ public sealed class ServiceAccounts
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, ServiceAccount.MaxNameLength);
-        if (_database.ChangeTracker.HasChanges())
-        {
-            throw new InvalidOperationException("Save or discard pending database changes before creating a service account.");
-        }
 
         var account = new ServiceAccount { Name = name };
-        var entry = _database.Add(account);
-        try
-        {
-            await _database.SaveChangesAsync(cancellationToken);
-            return account;
-        }
-        finally
-        {
-            entry.State = EntityState.Detached;
-        }
+        await _database.InsertAuthRecordAsync(account, "creating a service account", cancellationToken);
+        return account;
     }
 
     public Task<ServiceAccount?> FindAsync(long id, CancellationToken cancellationToken = default)

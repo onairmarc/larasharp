@@ -14,7 +14,7 @@ public static class AuthorizationExtensions
         ArgumentNullException.ThrowIfNull(ability);
         ArgumentException.ThrowIfNullOrWhiteSpace(parameter);
 
-        return builder.RequireAuthorization(EndpointAuthorization.ForUser()).AddEndpointFilterFactory((factory, next) =>
+        return builder.RequireAuthorization(EndpointAuthorization.ForIdentity()).AddEndpointFilterFactory((factory, next) =>
         {
             var index = Array.FindIndex(factory.MethodInfo.GetParameters(), argument =>
                 argument.Name == parameter && argument.ParameterType == typeof(TModel));
@@ -41,7 +41,7 @@ public static class AuthorizationExtensions
     {
         ArgumentNullException.ThrowIfNull(ability);
 
-        return builder.RequireAuthorization(EndpointAuthorization.ForUser<IGate>(async gate =>
+        return builder.RequireAuthorization(EndpointAuthorization.ForIdentity<IGate>(async gate =>
         {
             var response = await gate.InspectAsync(ability);
             if (response.StatusCode == StatusCodes.Status404NotFound)
@@ -72,6 +72,6 @@ public static class AuthorizationExtensions
         }
 
         var required = names.ToArray();
-        return builder.RequireAuthorization(EndpointAuthorization.ForUser<IAccess>(access => check(access, required)));
+        return builder.RequireAuthorization(EndpointAuthorization.ForIdentity<IAccess>(access => check(access, required)));
     }
 }

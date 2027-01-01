@@ -34,9 +34,14 @@ public sealed class Auth<TUser> where TUser : Authenticatable
         => CurrentServiceAccount() is { } account ? account : await UserAsync();
 
     internal PrincipalId? CurrentPrincipalId()
-        => CurrentServiceAccount() is { } account
-            ? new PrincipalId(account.Id, IsServiceAccount: true)
-            : Id() is long id ? new PrincipalId(id) : null;
+    {
+        if (CurrentServiceAccount() is { } account)
+        {
+            return new PrincipalId(account.Id, IsServiceAccount: true);
+        }
+
+        return Id() is long id ? new PrincipalId(id) : null;
+    }
 
     public bool TokenCan(string ability)
         => ApiIdentity.TokenCan(_signIn.Context, ability);

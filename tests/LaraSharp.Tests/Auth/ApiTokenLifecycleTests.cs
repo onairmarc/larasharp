@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using LaraSharp.Auth;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -66,6 +67,20 @@ public sealed class ApiTokenLifecycleTests
 
         await Assert.ThrowsAsync<ArgumentException>(parameter, () => tokens.CreateTokenAsync(user, name, [ability], cancellationToken: ct));
         Assert.False(await database.Set<PersonalAccessToken>().AnyAsync(ct));
+    }
+
+    [Fact]
+    public async Task ApiTokens_UnconfiguredUserType_RejectsOwnerBeforeDatabaseAccess()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var database = new DbContext(new DbContextOptions<DbContext>());
+        var tokens = new ApiTokens<User>(database, ApiTokenOptions.Create(null), TimeProvider.System, new HttpContextAccessor());
+        IPrincipalIdentity owner = new OtherUser { Id = 1 };
+
+        await Assert.ThrowsAsync<ArgumentException>("owner", () => tokens.CreateTokenAsync(owner, "desktop", cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>("owner", () => tokens.GetTokensAsync(owner, cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentException>("owner", () => tokens.RevokeTokenAsync(owner, 1, ct));
+        await Assert.ThrowsAsync<ArgumentException>("owner", () => tokens.RevokeAllTokensAsync(owner, ct));
     }
 
     [Fact]
@@ -225,4 +240,6 @@ public sealed class ApiTokenLifecycleTests
         Assert.Equal(1, await tokens.PruneExpiredAsync(ct));
         Assert.Empty(await tokens.GetTokensAsync(user, cancellationToken: ct));
     }
+
+    private sealed class OtherUser : Authenticatable;
 }

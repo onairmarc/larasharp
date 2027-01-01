@@ -9,13 +9,14 @@ internal sealed class AuthorizationMethod
     private delegate TResult Invoke<TResult>(object target, IPrincipalIdentity? principal, string? ability, object? resource);
 
     private readonly Invoke<ValueTask<AuthorizationResponse?>> _invoke;
+    private readonly Type _principal;
+    private readonly bool _guests;
     private readonly bool _requiresModel;
-    internal bool Guests { get; }
 
-    internal AuthorizationMethod(MethodInfo method, bool before = false)
+    internal AuthorizationMethod(MethodInfo method, ParameterInfo[] parameters, bool before = false)
     {
-        var parameters = method.GetParameters();
-        Guests = new NullabilityInfoContext().Create(parameters[0]).ReadState == NullabilityState.Nullable;
+        _principal = parameters[0].ParameterType;
+        _guests = new NullabilityInfoContext().Create(parameters[0]).ReadState == NullabilityState.Nullable;
         var target = Expression.Parameter(typeof(object), "target");
         var principal = Expression.Parameter(typeof(IPrincipalIdentity), "principal");
         var ability = Expression.Parameter(typeof(string), "ability");
@@ -73,18 +74,21 @@ internal sealed class AuthorizationMethod
             throw new InvalidOperationException($"{gate} requires a public CheckAsync({user.Name}) method.");
         }
 
-        var check = new AuthorizationMethod(method);
-        return (services, account) => account is null && !check.Guests
-            ? Task.FromResult(AuthorizationResponse.Deny())
-            : check.CheckAsync(services.GetRequiredService(gate), account, null);
+        var check = new AuthorizationMethod(method, method.GetParameters());
+        return (services, account) => check.Accepts(account)
+            ? check.CheckAsync(services.GetRequiredService(gate), account, null)
+            : Task.FromResult(AuthorizationResponse.Deny());
     }
+
+    internal bool Accepts(IPrincipalIdentity? principal)
+        => principal is null ? _guests : _principal.IsInstanceOfType(principal);
 
     internal async Task<AuthorizationResponse> CheckAsync(object target, IPrincipalIdentity? principal, object? resource)
         => await _invoke(target, principal, null, resource)
             ?? throw new InvalidOperationException($"{target.GetType()} returned no authorization result.");
 
     internal ValueTask<AuthorizationResponse?> BeforeAsync(object target, IPrincipalIdentity? principal, string ability, object resource)
-        => (principal is null && !Guests) || (resource is Type && _requiresModel)
+        => !Accepts(principal) || (resource is Type && _requiresModel)
             ? default
             : _invoke(target, principal, ability, resource);
 }

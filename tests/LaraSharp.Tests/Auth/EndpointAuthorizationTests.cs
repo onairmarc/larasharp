@@ -37,10 +37,10 @@ public sealed class EndpointAuthorizationTests
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         await using var scope = host.Services.CreateAsyncScope();
-        var rbac = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var rbac = scope.ServiceProvider.GetRequiredService<IRBAC>();
         await rbac.ForRole("editor").GivePermissionAsync("reports.edit");
         await rbac.ForRole("reader").GivePermissionAsync("reports.read");
-        var access = rbac.ForUser(new User { Id = 1 });
+        var access = rbac.For(new User { Id = 1 });
         await access.AssignRoleAsync(existingRole);
 
         using var denied = await host.SendAsync(path);
@@ -61,9 +61,9 @@ public sealed class EndpointAuthorizationTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
         await using var scope = host.Services.CreateAsyncScope();
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
         await access.ForRole("reader").GivePermissionAsync("reports.read");
-        await access.ForUser(new User { Id = 1 }).AssignRoleAsync("reader");
+        await access.For(new User { Id = 1 }).AssignRoleAsync("reader");
         using var allowed = await host.SendAsync("/preview");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }

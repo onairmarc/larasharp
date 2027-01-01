@@ -84,9 +84,9 @@ public sealed class AuthorizationIntegrationTests
             .WithAuthorization(options => options.AddGate("reports.list", user => user.EmailVerifiedAt.HasValue))
             .WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
         await access.ForRole("reader").SyncPermissionsAsync("reports.read", "reports.list");
-        await access.ForUser(new User { Id = 1 }).AssignRoleAsync("reader");
+        await access.For(new User { Id = 1 }).AssignRoleAsync("reader");
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         using var response = await host.SendAsync("/reports");
@@ -97,13 +97,13 @@ public sealed class AuthorizationIntegrationTests
     public async Task WithRBAC_ExternalStore_UsesRegisteredServiceWithoutDatabaseArtifacts()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
-            .AddScoped<IRBACStore<User>, ExternalStore>()
+            .AddScoped<IRBACStore, ExternalStore>()
             .WithRBAC(options => options.UseDatabaseStore = false)
             .WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
         var services = scope.ServiceProvider;
-        Assert.Same(services.GetRequiredService<IRBAC<User>>(), services.GetRequiredService<IAccess>());
-        Assert.IsType<ExternalStore>(services.GetRequiredService<IRBACStore<User>>());
+        Assert.Same(services.GetRequiredService<IRBAC>(), services.GetRequiredService<IAccess>());
+        Assert.IsType<ExternalStore>(services.GetRequiredService<IRBACStore>());
         Assert.Null(services.GetRequiredService<BrowserAuthHost.Accounts>().Model.FindEntityType(typeof(Role)));
         Assert.Single(services.GetRequiredService<MigrationRegistry>());
         using var login = await host.LoginAsync();
@@ -120,8 +120,8 @@ public sealed class AuthorizationIntegrationTests
         var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
         var account = new ServiceAccount { Name = "Unsaved" };
         database.Add(account);
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
-        await Assert.ThrowsAsync<InvalidOperationException>(() => access.ForUser(new User { Id = 1 }).AssignRoleAsync("editor"));
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => access.For(new User { Id = 1 }).AssignRoleAsync("editor"));
         Assert.True(database.ChangeTracker.HasChanges());
         Assert.Equal(0, account.Id);
     }
@@ -163,7 +163,7 @@ public sealed class AuthorizationIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
         await using var scope = host.Services.CreateAsyncScope();
-        var store = scope.ServiceProvider.GetRequiredService<IRBACStore<User>>();
+        var store = scope.ServiceProvider.GetRequiredService<IRBACStore>();
         await store.ChangeRolePermissionsAsync("reader", ["reports.read", "reports.list"], RBACChange.Add);
         await store.ChangeRolesAsync(new PrincipalId(1), 42, ["reader"], RBACChange.Add);
         using var wrongTeam = await host.SendAsync("/reports");
@@ -188,14 +188,14 @@ public sealed class AuthorizationIntegrationTests
         using var denied = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
         await access.ForRole("reader").GivePermissionAsync("reports.read");
-        await access.ForUser(user).AssignRoleAsync("reader");
+        await access.For(user).AssignRoleAsync("reader");
         using var forbidden = await host.SendBearerAsync("/export", limited.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         using var allowed = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-        await access.ForUser(user).RemoveRoleAsync("reader");
+        await access.For(user).RemoveRoleAsync("reader");
         using var revoked = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
     }
@@ -208,19 +208,19 @@ public sealed class AuthorizationIntegrationTests
             .WithRBAC().WithApiTokens().WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
         var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("Reporter", ct);
         var user = new User { Id = 1 };
         Assert.Equal(user.Id, account.Id);
         await access.ForRole("reader").GivePermissionAsync("reports.read");
-        await access.ForUser(user).AssignRoleAsync("reader");
+        await access.For(user).AssignRoleAsync("reader");
         var personal = await tokens.CreateTokenAsync(user, "Human", cancellationToken: ct);
         var all = await tokens.CreateTokenAsync(account, "All", cancellationToken: ct);
         var limited = await tokens.CreateTokenAsync(account, "Limited", ["reports.write"], cancellationToken: ct);
 
         using var unrelated = await host.SendBearerAsync("/export", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, unrelated.StatusCode);
-        await access.ForServiceAccount(account).AssignRoleAsync("reader");
+        await access.For(account).AssignRoleAsync("reader");
         using var allowed = await host.SendBearerAsync("/export", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         using var restricted = await host.SendBearerAsync("/export", limited.PlainTextToken);
@@ -231,7 +231,7 @@ public sealed class AuthorizationIntegrationTests
         Assert.Equal(HttpStatusCode.Forbidden, wrongOwner.StatusCode);
         using var humanOnly = await host.SendBearerAsync("/human", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, humanOnly.StatusCode);
-        await access.ForServiceAccount(account).SyncRolesAsync();
+        await access.For(account).SyncRolesAsync();
         using var revoked = await host.SendBearerAsync("/export", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
         using var unaffected = await host.SendBearerAsync("/export", personal.PlainTextToken);
@@ -275,7 +275,7 @@ public sealed class AuthorizationIntegrationTests
         Assert.False(await verified.AllowsAsync(Ability.View, new PackageNote { Text = " \t " }));
     }
 
-    private sealed class ExternalStore : IRBACStore<User>
+    private sealed class ExternalStore : IRBACStore
     {
         public Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
             => Task.FromResult(new RBACGrants(new HashSet<string>(), new HashSet<string> { "external.read" }));
@@ -302,9 +302,9 @@ public sealed class AuthorizationIntegrationTests
             routes.Get("/external", () => "external").RequirePermission("external.read");
             routes.Get("/service", () => "service").RequireServiceAccount();
             routes.Get("/human", () => "human").RequireApiAuth().RequireUser();
-            routes.Post("/rollback", async (BrowserAuthHost.Accounts db, IRBAC<User> access, Auth<User> auth, CancellationToken token) =>
+            routes.Post("/rollback", async (BrowserAuthHost.Accounts db, IRBAC access, Auth<User> auth, CancellationToken token) =>
             {
-                var selected = access.ForUser((await auth.UserAsync())!);
+                var selected = access.For((await auth.UserAsync())!);
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
                 await access.ForRole("reader").GivePermissionAsync("read");
                 await selected.AssignRoleAsync("reader");
@@ -312,9 +312,9 @@ public sealed class AuthorizationIntegrationTests
                 await transaction.RollbackAsync(token);
                 return new[] { granted, await access.HasPermissionAsync("read") };
             }).RequireApiAuth();
-            routes.Post("/change", async (IRBAC<User> access, Auth<User> auth) =>
+            routes.Post("/change", async (IRBAC access, Auth<User> auth) =>
             {
-                var selected = access.ForUser((await auth.UserAsync())!);
+                var selected = access.For((await auth.UserAsync())!);
                 var initial = await access.HasPermissionAsync("read");
                 await access.ForRole("writer").GivePermissionAsync("read");
                 await selected.AssignRoleAsync("writer");

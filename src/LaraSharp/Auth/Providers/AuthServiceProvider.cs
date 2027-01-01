@@ -141,20 +141,20 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
     {
         if (options.UseDatabaseStore)
         {
-            services.TryAddScoped<IRBACStore<TUser>>(provider =>
-                new EfRBACStore<TUser>(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
+            services.TryAddScoped<IRBACStore>(provider =>
+                new EfRBACStore(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
         }
 
-        services.TryAddScoped<IRBAC<TUser>>(provider =>
+        services.TryAddScoped<IRBAC>(provider =>
         {
             var auth = provider.GetRequiredService<Auth<TUser>>();
             return new RoleBasedAccess<TUser>(
-                provider.GetRequiredService<IRBACStore<TUser>>(),
+                provider.GetRequiredService<IRBACStore>(),
                 auth.CurrentPrincipalId,
                 provider.GetService<ITenantProvider>(),
                 permission => auth.CurrentAccessToken()?.Can(permission) ?? true);
         });
-        services.TryAddScoped<IAccess>(provider => provider.GetRequiredService<IRBAC<TUser>>());
+        services.TryAddScoped<IAccess>(provider => provider.GetRequiredService<IRBAC>());
     }
 
     protected override void RegisterTokenServices(IServiceCollection services, ApiTokenSettings tokens)

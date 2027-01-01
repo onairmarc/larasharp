@@ -94,9 +94,9 @@ public sealed class RBACServiceTests
         Assert.False(await unresolved.HasPermissionAsync("write"));
         Assert.Throws<InvalidOperationException>(() => unresolved.ForTeam(7));
         Assert.Throws<InvalidOperationException>(() => unresolved.ForRole(Names.Editor));
-        var selected = unresolved.ForUser(new User { Id = 1 });
+        var selected = unresolved.For(new User { Id = 1 });
         await Assert.ThrowsAsync<InvalidOperationException>(() => selected.AssignRoleAsync("Editor"));
-        var account = unresolved.ForServiceAccount(new ServiceAccount { Id = 1, Name = "Importer" });
+        var account = unresolved.For(new ServiceAccount { Id = 1, Name = "Importer" });
         await Assert.ThrowsAsync<InvalidOperationException>(() => account.AssignRoleAsync("Editor"));
         Assert.Throws<ArgumentOutOfRangeException>(() => service.ForTeam(0));
         Assert.Empty(store.Reads);
@@ -110,8 +110,8 @@ public sealed class RBACServiceTests
     {
         var store = new Store();
         var service = new RoleBasedAccess<User>(store, () => new PrincipalId(id));
-        var selected = service.ForUser(new User { Id = id });
-        var account = service.ForServiceAccount(new ServiceAccount { Id = id, Name = "Importer" });
+        var selected = service.For(new User { Id = id });
+        var account = service.For(new ServiceAccount { Id = id, Name = "Importer" });
 
         Assert.False(await service.HasPermissionAsync(Names.Write));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => selected.AssignRoleAsync(Names.Editor));
@@ -128,8 +128,8 @@ public sealed class RBACServiceTests
         var store = new Store();
         var team = new RoleBasedAccess<User>(store, () => new PrincipalId(1)).ForTeam(7);
         var access = isServiceAccount
-            ? team.ForServiceAccount(new ServiceAccount { Id = 2, Name = "Importer" })
-            : team.ForUser(new User { Id = 2 });
+            ? team.For(new ServiceAccount { Id = 2, Name = "Importer" })
+            : team.For(new User { Id = 2 });
 
         await access.AssignRoleAsync(Names.Editor, "Editor");
         await access.RemoveRoleAsync("admin");
@@ -142,6 +142,15 @@ public sealed class RBACServiceTests
         });
         Assert.Equal(new[] { "Editor", "admin", null }, store.Changes.Select(change => change.Name));
         Assert.Equal(new[] { RBACChange.Add, RBACChange.Remove, RBACChange.Sync }, store.Changes.Select(change => change.Operation));
+    }
+
+    [Fact]
+    public void For_UnconfiguredUserType_RejectsOwnerBeforeWritingRoles()
+    {
+        var store = new Store();
+        IRBAC access = new RoleBasedAccess<User>(store, () => null);
+        Assert.Throws<ArgumentException>("owner", () => access.For(new OtherUser { Id = 1 }));
+        Assert.Empty(store.Changes);
     }
 
     [Fact]
@@ -182,9 +191,11 @@ public sealed class RBACServiceTests
         Alias = Read
     }
 
+    private sealed class OtherUser : Authenticatable;
+
     private sealed record Tenant(long? TenantId) : ITenantProvider;
 
-    private sealed class Store : IRBACStore<User>
+    private sealed class Store : IRBACStore
     {
         public RBACGrants Grants { get; set; } = new(new HashSet<string> { "Editor", "manager" }, new HashSet<string> { "write", "read" });
         public List<(PrincipalId Principal, long? TeamId)> Reads { get; } = [];

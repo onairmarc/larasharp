@@ -1,6 +1,6 @@
 namespace LaraSharp.Auth.RBAC;
 
-public interface IRBACStore<TUser> where TUser : Authenticatable
+public interface IRBACStore
 {
     Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId);
 

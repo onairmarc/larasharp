@@ -54,7 +54,7 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             var expected = original.Concat(["service_accounts", "roles", "permissions", "role_user", "role_service_account", "permission_role"]);
             Assert.Equal(expected.Order(StringComparer.Ordinal), migrated.Order(StringComparer.Ordinal));
 
-            var store = services.GetRequiredService<IRBACStore<Member>>();
+            var store = services.GetRequiredService<IRBACStore>();
             var principal = new PrincipalId(user.Id);
             await store.ChangeRolePermissionsAsync("reader", ["notes.read"], RBACChange.Add);
             await store.ChangeRolesAsync(principal, 42, ["reader"], RBACChange.Add);
@@ -106,7 +106,7 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             await services.GetRequiredService<MigrationRunner>().MigrateAsync(cancellation);
             var db = services.GetRequiredService<BrowserAuthHost.Accounts>();
             var users = services.GetRequiredService<UserManager<Member>>();
-            var store = services.GetRequiredService<IRBACStore<Member>>();
+            var store = services.GetRequiredService<IRBACStore>();
             var removed = new Member { Email = "removed@example.com" };
             var survivor = new Member { Email = "survivor@example.com" };
             foreach (var user in new[] { removed, survivor })

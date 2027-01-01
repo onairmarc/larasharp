@@ -35,8 +35,8 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
             await using var second = app.NativeApp.Services.CreateAsyncScope();
             var services = first.ServiceProvider;
             await services.GetRequiredService<MigrationRunner>().MigrateAsync(cancellation);
-            var firstStore = services.GetRequiredService<IRBACStore<Member>>();
-            var secondStore = second.ServiceProvider.GetRequiredService<IRBACStore<Member>>();
+            var firstStore = services.GetRequiredService<IRBACStore>();
+            var secondStore = second.ServiceProvider.GetRequiredService<IRBACStore>();
             var db = services.GetRequiredService<BrowserAuthHost.Accounts>();
             var secondDb = second.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
             PrincipalId principal;
@@ -57,7 +57,7 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
                 await firstStore.ChangeRolesAsync(principal, 42, ["reader"], RBACChange.Add);
             }
 
-            Task SyncAsync(IRBACStore<Member> store, params string[] names) => target switch
+            Task SyncAsync(IRBACStore store, params string[] names) => target switch
             {
                 Target.UserRoles or Target.ServiceAccountRoles => store.ChangeRolesAsync(principal, 42, names, RBACChange.Sync),
                 Target.NewRole or Target.ExistingRole => store.ChangeRolePermissionsAsync("reader", names, RBACChange.Sync),

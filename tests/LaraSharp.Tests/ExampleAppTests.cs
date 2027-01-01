@@ -103,9 +103,9 @@ public class ExampleAppTests
         using var missingPermission = await client.GetAsync(path, cancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, missingPermission.StatusCode);
 
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
         await access.ForRole("reader").GivePermissionAsync("widgets.view");
-        await access.ForUser(user).AssignRoleAsync("reader");
+        await access.For(user).AssignRoleAsync("reader");
         client.DefaultRequestHeaders.Authorization = new("Bearer", writer.PlainTextToken);
         using var missingAbility = await client.GetAsync(path, cancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, missingAbility.StatusCode);
@@ -124,7 +124,7 @@ public class ExampleAppTests
         Assert.Equal(available.Quantity, widget.GetProperty("quantity").GetInt32());
 
         var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("Inventory", cancellationToken);
-        await access.ForServiceAccount(account).AssignRoleAsync("reader");
+        await access.For(account).AssignRoleAsync("reader");
         var service = await tokens.CreateTokenAsync(account, "Inventory", cancellationToken: cancellationToken);
         client.DefaultRequestHeaders.Authorization = new("Bearer", service.PlainTextToken);
         using var serviceVisible = await client.GetAsync(path, cancellationToken);

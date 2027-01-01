@@ -6,7 +6,6 @@ namespace LaraSharp.Auth.Access;
 internal sealed class PolicyActions
 {
     private readonly Type _policy;
-    private readonly Type _principal;
     private readonly AuthorizationMethod? _before;
     private readonly Dictionary<string, AuthorizationMethod> _classActions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AuthorizationMethod> _instanceActions = new(StringComparer.OrdinalIgnoreCase);
@@ -14,36 +13,21 @@ internal sealed class PolicyActions
     internal PolicyActions(Type user, Type model, Type policy)
     {
         _policy = policy;
-        _principal = user;
-        for (var current = policy.BaseType; current is not null; current = current.BaseType)
-        {
-            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(Policy<,>))
-            {
-                _principal = current.GetGenericArguments()[0];
-                break;
-            }
-        }
+        var principal = PrincipalType(policy, user);
 
         foreach (var method in policy.GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
             var parameters = method.GetParameters();
-            var acceptsPrincipal = !method.ContainsGenericParameters && parameters is [var account, ..] && account.ParameterType == _principal;
+            var acceptsPrincipal = !method.ContainsGenericParameters && parameters is [var account, ..] && account.ParameterType == principal;
 
             if (method.Name == "BeforeAsync")
             {
-                var validParameters = parameters switch
-                {
-                    [_] => true,
-                    [_, var ability] => ability.ParameterType == typeof(string),
-                    [_, var ability, var resource] => ability.ParameterType == typeof(string) && resource.ParameterType == model,
-                    _ => false
-                };
-                if (_before is not null || !acceptsPrincipal || !validParameters)
+                if (_before is not null || !acceptsPrincipal || !MatchesBefore(parameters, model))
                 {
                     throw new InvalidOperationException($"Expected one {policy}.BeforeAsync accepting the principal, optional ability name, and optional model.");
                 }
 
-                _before = new AuthorizationMethod(method, before: true);
+                _before = new AuthorizationMethod(method, parameters, before: true);
                 continue;
             }
 
@@ -64,12 +48,34 @@ internal sealed class PolicyActions
             }
 
             var name = method.Name.EndsWith("Async", StringComparison.Ordinal) ? method.Name[..^5] : method.Name;
-            if (!actions.TryAdd(name, new AuthorizationMethod(method)))
+            if (!actions.TryAdd(name, new AuthorizationMethod(method, parameters)))
             {
                 throw new InvalidOperationException($"Ambiguous policy action {policy}.{name}.");
             }
         }
     }
+
+    private static Type PrincipalType(Type policy, Type user)
+    {
+        for (var current = policy.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(Policy<,>))
+            {
+                return current.GetGenericArguments()[0];
+            }
+        }
+
+        return user;
+    }
+
+    private static bool MatchesBefore(ParameterInfo[] parameters, Type model)
+        => parameters switch
+        {
+            [_] => true,
+            [_, var ability] => ability.ParameterType == typeof(string),
+            [_, var ability, var resource] => ability.ParameterType == typeof(string) && resource.ParameterType == model,
+            _ => false
+        };
 
     internal async Task<AuthorizationResponse?> InspectAsync(IServiceProvider services, IPrincipalIdentity? principal, string ability, object resource)
     {
@@ -79,7 +85,7 @@ internal sealed class PolicyActions
             return null;
         }
 
-        if (principal is null ? !action.Guests : !_principal.IsInstanceOfType(principal))
+        if (!action.Accepts(principal))
         {
             return AuthorizationResponse.Deny();
         }

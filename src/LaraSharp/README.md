@@ -170,7 +170,7 @@ To limit a route to human users, chain `RequireApiAuth().RequireUser()`. `Requir
 ```csharp
 var account = await accounts.CreateAsync("Inventory sync");
 await rbac.ForRole("inventory-reader").SyncPermissionsAsync("widgets.view", "widgets.list");
-await rbac.ForServiceAccount(account).AssignRoleAsync("inventory-reader");
+await rbac.For(account).AssignRoleAsync("inventory-reader");
 var issued = await tokens.CreateTokenAsync(account, "Warehouse", abilities: ["widgets.view"]);
 ```
 
@@ -226,7 +226,7 @@ Class gates and policies opt into guest access with a nullable user parameter on
 
 #### Roles and permissions
 
-Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current identity's global permissions. Use `IRBAC<User>` to select a team or manage assignments.
+Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current identity's global permissions. Use `IRBAC` to select a team or manage assignments.
 Both interfaces resolve to the same scoped service by default.
 
 A role groups permissions. Users and service accounts inherit permissions only through their assigned roles. Check permissions for access decisions.
@@ -236,19 +236,18 @@ stored name stable through renames. Without the attribute, the member name is th
 ```csharp
 await access.ForRole("reader").SyncPermissionsAsync("widgets.view", "widgets.list");
 
-await access.ForTeam(42).ForUser(user).AssignRoleAsync("reader");
+await access.ForTeam(42).For(user).AssignRoleAsync("reader");
 bool canView = await access.ForTeam(42).HasPermissionAsync("widgets.view");
 ```
 
 `HasPermissionAsync`, `HasAnyPermissionAsync`, and `HasAllPermissionsAsync` check the current identity. Each permission must appear in both the owner's grants
 and the token's allowed abilities. Sessions and unrestricted tokens use all current grants. Empty checks deny access.
 
-`ForRole` supports `GivePermissionAsync`, `RemovePermissionAsync`, and `SyncPermissionsAsync`. `ForUser` and `ForServiceAccount` expose `AssignRoleAsync`,
-`RemoveRoleAsync`, and `SyncRolesAsync`. Sync replaces assignments in the selected scope. An empty sync clears
-them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped context. Finish unrelated pending changes
-before modifying grants.
+Use `ForRole(name)` to grant, remove, or sync permissions. Use `For(user)` or `For(account)` to assign, remove, or sync roles.
+Sync replaces assignments in the selected scope. An empty sync clears them. The EF store creates missing catalog entries on assignment and saves changes
+through the application's scoped context. Save or discard unrelated changes before modifying grants.
 
-Custom `IRBACStore<TUser>` implementations must distinguish users from service accounts using `PrincipalId.IsServiceAccount`. Numeric IDs can overlap.
+Custom `IRBACStore` implementations must distinguish users from service accounts using `PrincipalId.IsServiceAccount`. Numeric IDs can overlap.
 
 `access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage
 their permissions through the unscoped service. Register a scoped `ITenantProvider` to use `access.ForCurrentTenant()`. Without a tenant, checks return false
@@ -313,8 +312,8 @@ routes.Get("/widgets/{id:long}", ShowAsync)
 
 The bearer token must allow `widgets.view` and its owner must have `widgets.view`. A first-party session still needs the user permission.
 
-Use `builder.AddScoped<IRBACStore<User>, CompanyStore>()` with `WithRBAC(options => options.UseDatabaseStore = false)` to supply external storage and
-omit the RBAC models and migration. Set only `RegisterMigrations = false` to keep the EF model and manage the schema yourself. Register `IRBAC<User>`,
+Use `builder.AddScoped<IRBACStore, CompanyStore>()` with `WithRBAC(options => options.UseDatabaseStore = false)` to supply external storage and
+omit the RBAC models and migration. Set only `RegisterMigrations = false` to keep the EF model and manage the schema yourself. Register `IRBAC`,
 `IGate<User>`, or `IPolicyResolver<User>` to replace evaluation services separately. A custom gate implements `ForUser` and `InspectAsync`. The interface
 derives `AllowsAsync`, `DeniesAsync`, and `AuthorizeAsync` from the same decision. Framework defaults use `TryAddScoped`.
 

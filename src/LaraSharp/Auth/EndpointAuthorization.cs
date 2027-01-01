@@ -13,9 +13,9 @@ internal sealed class EndpointAuthorization(Func<HttpContext, Task<bool>> allows
     private static bool SignedIn(HttpContext context)
         => context.RequestServices.GetService<RequestIdentity>()?.SignedIn() == true;
 
-    internal static EndpointAuthorization ForUser() => new(SignedIn);
+    internal static EndpointAuthorization ForIdentity() => new(SignedIn);
 
-    internal static EndpointAuthorization ForUser<TService>(Func<TService, Task<bool>> check) where TService : class
+    internal static EndpointAuthorization ForIdentity<TService>(Func<TService, Task<bool>> check) where TService : class
         => new(context => SignedIn(context)
             ? check(context.RequestServices.GetRequiredService<TService>())
             : Task.FromResult(false));

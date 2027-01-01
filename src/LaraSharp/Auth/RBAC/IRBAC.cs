@@ -6,19 +6,17 @@ public sealed record RBACOptions
     public bool UseDatabaseStore { get; set; } = true;
 }
 
-public interface IRBAC<TUser> : IAccess where TUser : Authenticatable
+public interface IRBAC : IAccess
 {
-    IRBAC<TUser> ForTeam(long id);
+    IRBAC ForTeam(long id);
 
     /// <summary>Without a tenant, checks deny access and mutations throw.</summary>
-    IRBAC<TUser> ForCurrentTenant();
+    IRBAC ForCurrentTenant();
 
-    IUserRoles ForUser(TUser user);
-
-    IUserRoles ForServiceAccount(ServiceAccount account);
+    RoleAssignments For(IPrincipalIdentity owner);
 
     /// <summary>Role definitions apply across teams. Change them through the unscoped service.</summary>
-    IPermissionAssignments ForRole(RoleName role);
+    RolePermissions ForRole(RoleName role);
 }
 
 /// <summary>Checks the current principal's permissions. When a token is present, it must allow each permission that counts toward a match.</summary>
@@ -29,22 +27,18 @@ public interface IAccess
     Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions);
 }
 
-public interface IUserRoles
+public sealed class RoleAssignments(Func<RBACChange, RoleName[], Task> apply)
 {
-    protected Task ChangeRolesAsync(RBACChange change, RoleName[] roles);
-
-    Task AssignRoleAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Add, roles);
-    Task RemoveRoleAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Remove, roles);
-    Task SyncRolesAsync(params RoleName[] roles) => ChangeRolesAsync(RBACChange.Sync, roles);
+    public Task AssignRoleAsync(params RoleName[] roles) => apply(RBACChange.Add, roles);
+    public Task RemoveRoleAsync(params RoleName[] roles) => apply(RBACChange.Remove, roles);
+    public Task SyncRolesAsync(params RoleName[] roles) => apply(RBACChange.Sync, roles);
 }
 
-public interface IPermissionAssignments
+public sealed class RolePermissions(Func<RBACChange, PermissionName[], Task> apply)
 {
-    protected Task ChangePermissionsAsync(RBACChange change, PermissionName[] permissions);
-
-    Task GivePermissionAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Add, permissions);
-    Task RemovePermissionAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Remove, permissions);
-    Task SyncPermissionsAsync(params PermissionName[] permissions) => ChangePermissionsAsync(RBACChange.Sync, permissions);
+    public Task GivePermissionAsync(params PermissionName[] permissions) => apply(RBACChange.Add, permissions);
+    public Task RemovePermissionAsync(params PermissionName[] permissions) => apply(RBACChange.Remove, permissions);
+    public Task SyncPermissionsAsync(params PermissionName[] permissions) => apply(RBACChange.Sync, permissions);
 }
 
 public interface ITenantProvider

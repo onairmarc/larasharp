@@ -8,7 +8,7 @@ namespace LaraSharp.Auth;
 public static class ApiAuthExtensions
 {
     public static TBuilder RequireUser<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder
-        => builder.RequireAuthorization(EndpointAuthorization.ForUser(),
+        => builder.RequireAuthorization(EndpointAuthorization.ForIdentity(),
             new EndpointAuthorization(context => ApiIdentity.CurrentServiceAccount(context) is null));
 
     public static TBuilder RequireServiceAccount<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder

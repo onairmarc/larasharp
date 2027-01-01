@@ -200,10 +200,8 @@ public sealed class GateTests
         _options.IncludingGuests.AddGate("export", _ => true);
         _options.AddDiscoveredPolicy(typeof(Document), typeof(SharedPolicy));
         _options.AddPolicy<string, PagePolicy>();
-        _options.Register(_services);
+        var settings = _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
-        var callbacks = _options.Callbacks;
-        var settings = new GateSettings<User?>(callbacks.Gates, [.. callbacks.Before], [.. callbacks.After], [.. callbacks.Observers]);
         IGate<User> gate = new Gate<User>(provider, settings, () => Task.FromResult<IPrincipalIdentity?>(account));
 
         Assert.True(await gate.AllowsAsync<Document>(Ability.Create));

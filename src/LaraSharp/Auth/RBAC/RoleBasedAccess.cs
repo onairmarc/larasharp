@@ -1,16 +1,15 @@
 namespace LaraSharp.Auth.RBAC;
 
-internal sealed class RoleBasedAccess<TUser>(
-    IRBACStore<TUser> store,
-    Func<PrincipalId?> currentPrincipal,
-    ITenantProvider? tenant = null,
-    Func<string, bool>? tokenAllows = null) : IRBAC<TUser> where TUser : Authenticatable
+internal sealed record RoleBasedAccess<TUser>(
+    IRBACStore Store,
+    Func<PrincipalId?> CurrentPrincipal,
+    ITenantProvider? Tenant = null,
+    Func<string, bool>? TokenAllows = null) : IRBAC where TUser : Authenticatable
 {
-    private IRBACStore<TUser> Store { get; } = store;
     private long? TeamId { get; init; }
     private bool MissingTenant { get; init; }
 
-    public IRBAC<TUser> ForTeam(long id)
+    public IRBAC ForTeam(long id)
     {
         RequireScope();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
@@ -19,19 +18,27 @@ internal sealed class RoleBasedAccess<TUser>(
             throw new InvalidOperationException("The team ID conflicts with the selected RBAC scope.");
         }
 
-        return new RoleBasedAccess<TUser>(Store, currentPrincipal, tenant, tokenAllows) { TeamId = id };
+        return this with { TeamId = id };
     }
 
-    public IRBAC<TUser> ForCurrentTenant()
-        => tenant?.TenantId is long id
+    public IRBAC ForCurrentTenant()
+        => Tenant?.TenantId is long id
             ? ForTeam(id)
-            : new RoleBasedAccess<TUser>(Store, currentPrincipal, tenant, tokenAllows) { MissingTenant = true };
+            : this with { MissingTenant = true };
 
-    public IUserRoles ForUser(TUser user) => new UserRoles(this, new PrincipalId(user.Id));
+    public RoleAssignments For(IPrincipalIdentity owner)
+    {
+        var principal = PrincipalId.From<TUser>(owner);
+        return new RoleAssignments((change, roles) =>
+        {
+            RequireScope();
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(principal.Id);
+            var names = roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal);
+            return Store.ChangeRolesAsync(principal, TeamId, names, change);
+        });
+    }
 
-    public IUserRoles ForServiceAccount(ServiceAccount account) => new UserRoles(this, new PrincipalId(account.Id, IsServiceAccount: true));
-
-    public IPermissionAssignments ForRole(RoleName role)
+    public RolePermissions ForRole(RoleName role)
     {
         RequireScope();
         if (TeamId.HasValue)
@@ -39,7 +46,11 @@ internal sealed class RoleBasedAccess<TUser>(
             throw new InvalidOperationException("Role permissions apply globally. Use the unscoped RBAC service.");
         }
 
-        return new RoleAccess(Store, role);
+        return new RolePermissions((change, permissions) =>
+        {
+            var names = permissions.Select(permission => permission.Value).ToHashSet(StringComparer.Ordinal);
+            return Store.ChangeRolePermissionsAsync(role.Value, names, change);
+        });
     }
 
     public Task<bool> HasPermissionAsync(PermissionName permission) => HasAllPermissionsAsync(permission);
@@ -50,13 +61,14 @@ internal sealed class RoleBasedAccess<TUser>(
 
     private async Task<bool> CheckAsync(PermissionName[] permissions, bool requireAll)
     {
-        if (permissions.Length == 0 || MissingTenant || currentPrincipal() is not { Id: > 0 } principal)
+        if (permissions.Length == 0 || MissingTenant || CurrentPrincipal() is not { Id: > 0 } principal)
         {
             return false;
         }
 
         var grants = await Store.GetAsync(principal, TeamId);
-        bool Allowed(PermissionName permission) => grants.Permissions.Contains(permission.Value) && (tokenAllows?.Invoke(permission.Value) ?? true);
+        bool Allowed(PermissionName permission)
+            => grants.Permissions.Contains(permission.Value) && (TokenAllows?.Invoke(permission.Value) ?? true);
 
         return requireAll ? permissions.All(Allowed) : permissions.Any(Allowed);
     }
@@ -66,23 +78,6 @@ internal sealed class RoleBasedAccess<TUser>(
         if (MissingTenant)
         {
             throw new InvalidOperationException("RBAC requires a current tenant for this scope.");
-        }
-    }
-
-    private sealed class RoleAccess(IRBACStore<TUser> store, RoleName role) : IPermissionAssignments
-    {
-        Task IPermissionAssignments.ChangePermissionsAsync(RBACChange change, PermissionName[] permissions)
-            => store.ChangeRolePermissionsAsync(role.Value, permissions.Select(permission => permission.Value).ToHashSet(StringComparer.Ordinal), change);
-    }
-
-    private sealed class UserRoles(RoleBasedAccess<TUser> scope, PrincipalId principal) : IUserRoles
-    {
-        Task IUserRoles.ChangeRolesAsync(RBACChange change, RoleName[] roles)
-        {
-            scope.RequireScope();
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(principal.Id);
-            var names = roles.Select(role => role.Value).ToHashSet(StringComparer.Ordinal);
-            return scope.Store.ChangeRolesAsync(principal, scope.TeamId, names, change);
         }
     }
 }
