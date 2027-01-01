@@ -10,14 +10,7 @@ public sealed class ExampleDbContextFactory : IDesignTimeDbContextFactory<Exampl
 
     private static async Task<ExampleDbContext> CreateOptionsAsync(string[] args)
     {
-        var app = await LaraSharp.Application.Configure(args)
-            .WithDatabase<ExampleDbContext>(
-                models: ExampleDbContext.ConfigureModels,
-                defaultConnectionString: "Data Source=example.db")
-            .WithAuthentication()
-            .WithApiTokens()
-            .WithRBAC()
-            .BuildAsync();
+        var app = await ExampleDbContext.ConfigureApplication(args).BuildAsync();
 
         try
         {

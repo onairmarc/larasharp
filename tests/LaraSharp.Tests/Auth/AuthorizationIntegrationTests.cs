@@ -31,14 +31,35 @@ public sealed class AuthorizationIntegrationTests
 
         Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(options => options.AddGate("export", _ => true)));
         await using var app = await builder
+            .WithAuthorization<Member>(options => options.AddGate("preview", _ => true))
             .WithAuthorization<Member>(options => options.AddGate("export", member => member.CanExport))
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var gate = scope.ServiceProvider.GetRequiredService<IGate<Member>>();
 
         Assert.Same(gate, scope.ServiceProvider.GetRequiredService<IGate>());
+        Assert.True(await gate.ForUser(new Member()).AllowsAsync("preview"));
         Assert.True(await gate.ForUser(new Member { CanExport = true }).AllowsAsync("export"));
         Assert.False(await gate.ForUser(new Member()).AllowsAsync("export"));
+    }
+
+    [Fact]
+    public async Task WithAuthorization_CallbackFails_PreventsBuildingWithPartialRules()
+    {
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(defaultConnectionString: "Data Source=:memory:")
+            .WithAuthentication();
+
+        var failure = Assert.Throws<ArgumentException>(() => builder.WithAuthorization(options =>
+        {
+            options.Before((_, _, _) => true);
+            throw new ArgumentException("Invalid authorization rules.");
+        }));
+
+        var retry = Assert.Throws<InvalidOperationException>(() => builder.WithAuthorization(_ => { }));
+        var build = await Assert.ThrowsAsync<InvalidOperationException>(builder.BuildAsync);
+        Assert.Same(failure, retry.GetBaseException());
+        Assert.Same(failure, build.GetBaseException());
     }
 
     [Fact]

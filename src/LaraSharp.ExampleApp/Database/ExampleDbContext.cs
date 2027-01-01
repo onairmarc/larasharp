@@ -1,3 +1,4 @@
+using LaraSharp.Auth;
 using LaraSharp.Database.Models;
 using LaraSharp.ExampleApp.Models;
 using LaraSharp.ExamplePackage.Models;
@@ -7,6 +8,13 @@ namespace LaraSharp.ExampleApp.Database;
 
 public sealed class ExampleDbContext(DbContextOptions<ExampleDbContext> options) : DbContext(options)
 {
+    internal static Foundation.ApplicationBuilder ConfigureApplication(string[] args, Action<BrowserAuthOptions>? configureAuth = null)
+        => Application.Configure(args)
+            .WithDatabase<ExampleDbContext>(models: ConfigureModels, defaultConnectionString: "Data Source=example.db")
+            .WithAuthentication(configureAuth)
+            .WithApiTokens()
+            .WithRBAC();
+
     internal static void ConfigureModels(ModelOptions models)
     {
         models.AddRegistry<Generated.Models>();

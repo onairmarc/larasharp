@@ -189,6 +189,9 @@ Authorization decides what a user may do. Use `WithAuthorization()` to define na
 `WithAuthentication()` registers `IGate` from `LaraSharp.Auth.Access` and enables policy discovery.
 Import `LaraSharp.Auth` for endpoint extensions.
 
+Successful `WithAuthorization` calls accumulate rules. If a configuration callback throws, discard the builder and start again. The builder rejects further
+authorization setup and host construction because the callback may have registered only some of its rules.
+
 ```csharp
 builder.WithAuthentication()
     .WithRBAC()

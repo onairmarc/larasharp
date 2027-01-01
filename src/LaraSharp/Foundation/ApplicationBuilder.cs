@@ -134,7 +134,15 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 throw new InvalidOperationException("Call WithAuthentication before WithAuthorization and use the same user type for both.");
             }
 
-            configure(auth.Authorization);
+            try
+            {
+                configure(auth.Authorization);
+            }
+            catch (Exception error)
+            {
+                FailProvider(auth.GetType(), "authorization configuration", error);
+                throw;
+            }
         });
 
     private ApplicationBuilder ConfigureAuthentication(Action register)

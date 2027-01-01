@@ -38,22 +38,26 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     public async Task ChangeRolesAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
     {
         var scope = Scope(teamId);
+        var requested = RequestedNames(names);
         var current = await UserRoles(userId, scope).AsTracking()
+            .Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Role.Name))
             .Select(link => new { Link = link, link.Role.Name })
             .ToDictionaryAsync(row => row.Name, row => row.Link, StringComparer.Ordinal);
 
-        await ReconcileAsync(current, names, change, ResolveRolesAsync,
+        await ReconcileAsync(current, requested, change, ResolveRolesAsync,
             role => new UserRole { UserId = userId, TeamId = scope, Role = role });
     }
 
     public async Task ChangePermissionsAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
     {
         var scope = Scope(teamId);
+        var requested = RequestedNames(names);
         var current = await UserPermissions(userId, scope).AsTracking()
+            .Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Permission.Name))
             .Select(link => new { Link = link, link.Permission.Name })
             .ToDictionaryAsync(row => row.Name, row => row.Link, StringComparer.Ordinal);
 
-        await ReconcileAsync(current, names, change, ResolvePermissionsAsync,
+        await ReconcileAsync(current, requested, change, ResolvePermissionsAsync,
             permission => new UserPermission { UserId = userId, TeamId = scope, Permission = permission });
     }
 
@@ -61,26 +65,23 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     {
         ValidateName(role);
         var roles = await FindRolesAsync([role]);
-        Dictionary<string, RolePermission> current;
-        if (!roles.TryGetValue(role, out var owner))
+        var owner = roles.GetValueOrDefault(role);
+        if (owner is null && (change == RBACChange.Remove || names.Count == 0))
         {
-            if (change == RBACChange.Remove || names.Count == 0)
-            {
-                return;
-            }
-
-            owner = new Role { Name = role };
-            current = new(StringComparer.Ordinal);
+            return;
         }
-        else
-        {
-            current = await database.Set<RolePermission>().AsTracking()
+
+        var requested = RequestedNames(names);
+        var current = owner is null
+            ? new Dictionary<string, RolePermission>(StringComparer.Ordinal)
+            : await database.Set<RolePermission>().AsTracking()
                 .Where(link => link.RoleId == owner.Id)
+                .Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Permission.Name))
                 .Select(link => new { Link = link, link.Permission.Name })
                 .ToDictionaryAsync(row => row.Name, row => row.Link, StringComparer.Ordinal);
-        }
 
-        await ReconcileAsync(current, names, change, ResolvePermissionsAsync,
+        owner ??= new Role { Name = role };
+        await ReconcileAsync(current, requested, change, ResolvePermissionsAsync,
             permission => new RolePermission { Role = owner, Permission = permission });
     }
 
@@ -107,8 +108,7 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
         return names.Select(name => permissions.GetValueOrDefault(name) ?? new Permission { Name = name });
     }
 
-    private static (string[] Additions, TLink[] Removals) GetChanges<TLink>(
-        Dictionary<string, TLink> current, IReadOnlyCollection<string> names, RBACChange change)
+    private static HashSet<string> RequestedNames(IReadOnlyCollection<string> names)
     {
         var requested = names.ToHashSet(StringComparer.Ordinal);
         foreach (var name in requested)
@@ -116,6 +116,12 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
             ValidateName(name);
         }
 
+        return requested;
+    }
+
+    private static (string[] Additions, TLink[] Removals) GetChanges<TLink>(
+        Dictionary<string, TLink> current, HashSet<string> requested, RBACChange change)
+    {
         string[] MissingNames() => requested.Where(name => !current.ContainsKey(name)).ToArray();
 
         return change switch
@@ -128,7 +134,7 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     }
 
     private async Task ReconcileAsync<TLink, TGrant>(
-        Dictionary<string, TLink> current, IReadOnlyCollection<string> names, RBACChange change,
+        Dictionary<string, TLink> current, HashSet<string> names, RBACChange change,
         Func<string[], Task<IEnumerable<TGrant>>> resolve, Func<TGrant, TLink> assign)
         where TLink : class
     {

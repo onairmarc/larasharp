@@ -324,30 +324,16 @@ public class ExampleSqliteMigrationIntegrationTests
     [Fact]
     public async Task Example_RuntimeAndDesignTime_UseSameSelectedModels()
     {
-        await using var app = await Application.Configure([])
-            .WithDatabase<ExampleDbContext>(
-                models: ExampleDbContext.ConfigureModels,
-                defaultConnectionString: "Data Source=example.db")
-            .WithAuthentication()
-            .WithApiTokens()
-            .WithRBAC()
-            .BuildAsync();
+        await using var app = await ExampleDbContext.ConfigureApplication([]).BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);
 
+        Type[] expected = [typeof(Widget), typeof(User), typeof(PersonalAccessToken), typeof(LaraSharp.Auth.RBAC.Role), typeof(PackageNote)];
         foreach (var context in new[] { runtime, designTime })
+        foreach (var model in new[] { context.Model, context.GetService<IDesignTimeModel>().Model })
         {
-            Assert.NotNull(context.Model.FindEntityType(typeof(Widget)));
-            Assert.NotNull(context.Model.FindEntityType(typeof(User)));
-            Assert.NotNull(context.Model.FindEntityType(typeof(PersonalAccessToken)));
-            Assert.NotNull(context.Model.FindEntityType(typeof(LaraSharp.Auth.RBAC.Role)));
-            Assert.NotNull(context.Model.FindEntityType(typeof(PackageNote)));
-            var designModel = context.GetService<IDesignTimeModel>().Model;
-            Assert.NotNull(designModel.FindEntityType(typeof(Widget)));
-            Assert.NotNull(designModel.FindEntityType(typeof(User)));
-            Assert.NotNull(designModel.FindEntityType(typeof(PersonalAccessToken)));
-            Assert.NotNull(designModel.FindEntityType(typeof(PackageNote)));
+            Assert.All(expected, type => Assert.NotNull(model.FindEntityType(type)));
         }
 
         Assert.Equal(runtime.Model.GetEntityTypes().Select(type => type.Name).Order(),

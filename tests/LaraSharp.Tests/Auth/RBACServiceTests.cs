@@ -47,12 +47,14 @@ public sealed class RBACServiceTests
     [Fact]
     public async Task Checks_EmptyRequirements_DenyAccess()
     {
-        var service = new RoleBasedAccess<User>(new Store(), () => 1);
+        var store = new Store();
+        var service = new RoleBasedAccess<User>(store, () => 1);
 
         Assert.False(await service.HasAllRolesAsync());
         Assert.False(await service.HasAnyRoleAsync());
         Assert.False(await service.HasAllPermissionsAsync());
         Assert.False(await service.HasAnyPermissionAsync());
+        Assert.Empty(store.Reads);
     }
 
     [Fact]

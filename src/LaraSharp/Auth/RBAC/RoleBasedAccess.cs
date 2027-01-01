@@ -113,39 +113,17 @@ internal abstract class AccessChecks : IAccess
         => (await GrantsAsync())?.Roles.Contains(role.Value) == true;
 
     public async Task<bool> HasAnyRoleAsync(params RoleName[] roles)
-    {
-        var grants = await GrantsAsync();
-        return grants != null && roles.Any(role => grants.Roles.Contains(role.Value));
-    }
+        => roles.Length > 0 && await GrantsAsync() is { } grants && roles.Any(role => grants.Roles.Contains(role.Value));
 
     public async Task<bool> HasAllRolesAsync(params RoleName[] roles)
-    {
-        if (roles.Length == 0)
-        {
-            return false;
-        }
-
-        var grants = await GrantsAsync();
-        return grants != null && roles.All(role => grants.Roles.Contains(role.Value));
-    }
+        => roles.Length > 0 && await GrantsAsync() is { } grants && roles.All(role => grants.Roles.Contains(role.Value));
 
     public async Task<bool> HasPermissionAsync(PermissionName permission)
         => (await GrantsAsync())?.Permissions.Contains(permission.Value) == true;
 
     public async Task<bool> HasAnyPermissionAsync(params PermissionName[] permissions)
-    {
-        var grants = await GrantsAsync();
-        return grants != null && permissions.Any(permission => grants.Permissions.Contains(permission.Value));
-    }
+        => permissions.Length > 0 && await GrantsAsync() is { } grants && permissions.Any(permission => grants.Permissions.Contains(permission.Value));
 
     public async Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions)
-    {
-        if (permissions.Length == 0)
-        {
-            return false;
-        }
-
-        var grants = await GrantsAsync();
-        return grants != null && permissions.All(permission => grants.Permissions.Contains(permission.Value));
-    }
+        => permissions.Length > 0 && await GrantsAsync() is { } grants && permissions.All(permission => grants.Permissions.Contains(permission.Value));
 }

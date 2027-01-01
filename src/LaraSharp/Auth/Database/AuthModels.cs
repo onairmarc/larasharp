@@ -1,3 +1,4 @@
+using LaraSharp.Auth.RBAC;
 using LaraSharp.Auth.RBAC.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -20,22 +21,25 @@ internal sealed record AuthModels(Type UserType, bool ApiTokens = false, bool RB
 
     internal void ConfigureRelationships(IConventionModelBuilder builder)
     {
-        if (RBAC)
-        {
-            RBACModels.Configure(builder, UserType);
-        }
-
-        if (!ApiTokens)
-        {
-            return;
-        }
-
         // EF discovers the key properties after model initialization.
         var owner = builder.Metadata.FindEntityType(UserType)!;
-        var token = builder.Metadata.FindEntityType(typeof(PersonalAccessToken))!;
-        var userId = token.FindProperty(nameof(PersonalAccessToken.UserId))!;
+        if (RBAC)
+        {
+            ConfigureUser(typeof(UserRole), nameof(UserRole.UserId));
+            ConfigureUser(typeof(UserPermission), nameof(UserPermission.UserId));
+        }
 
-        token.Builder.HasRelationship(owner, [userId], fromDataAnnotation: true)
-            ?.OnDelete(DeleteBehavior.Cascade, fromDataAnnotation: true);
+        if (ApiTokens)
+        {
+            ConfigureUser(typeof(PersonalAccessToken), nameof(PersonalAccessToken.UserId));
+        }
+
+        void ConfigureUser(Type type, string property)
+        {
+            var entity = builder.Metadata.FindEntityType(type)!;
+            var userId = entity.FindProperty(property)!;
+            entity.Builder.HasRelationship(owner, [userId], fromDataAnnotation: true)
+                ?.OnDelete(DeleteBehavior.Cascade, fromDataAnnotation: true);
+        }
     }
 }
