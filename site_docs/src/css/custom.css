@@ -1,0 +1,23 @@
+:root {
+    --ifm-color-primary: #68217a;
+    --ifm-color-primary-dark: #5e1e6e;
+    --ifm-color-primary-darker: #581c68;
+    --ifm-color-primary-darkest: #491755;
+    --ifm-color-primary-light: #722486;
+    --ifm-color-primary-lighter: #78268c;
+    --ifm-color-primary-lightest: #872b9f;
+}
+
+[data-theme='dark'] {
+    --ifm-color-primary: #ce97dc;
+    --ifm-color-primary-dark: #c181d5;
+    --ifm-color-primary-darker: #bb76d1;
+    --ifm-color-primary-darkest: #a956c6;
+    --ifm-color-primary-light: #dbade3;
+    --ifm-color-primary-lighter: #e1b8e7;
+    --ifm-color-primary-lightest: #f3d8f2;
+}
+
+.navbar__title {
+    color: var(--ifm-color-primary);
+}
