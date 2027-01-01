@@ -23,6 +23,13 @@ const config: Config = {
         ],
     ],
     themeConfig: {
+        image: 'img/larasharp-og.png',
+        metadata: [
+            {property: 'og:image:width', content: '1200'},
+            {property: 'og:image:height', content: '630'},
+            {property: 'og:image:alt', content: 'LaraSharp logo and wordmark'},
+            {name: 'twitter:image:alt', content: 'LaraSharp logo and wordmark'},
+        ],
         colorMode: {respectPrefersColorScheme: true},
         navbar: {
             title: 'LaraSharp',
