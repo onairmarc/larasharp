@@ -19,20 +19,20 @@ internal sealed class UserRole
     public required Role Role { get; init; }
 }
 
-[Table("permission_user")]
-[PrimaryKey(nameof(UserId), nameof(TeamId), nameof(PermissionId))]
-internal sealed class UserPermission
+[Table("role_service_account")]
+[PrimaryKey(nameof(ServiceAccountId), nameof(TeamId), nameof(RoleId))]
+internal sealed class ServiceAccountRole
 {
-    [Column("user_id")]
-    public long UserId { get; init; }
+    [Column("service_account_id")]
+    public long ServiceAccountId { get; init; }
 
     [Column("team_id")]
     public long TeamId { get; init; }
 
-    [Column("permission_id")]
-    public long PermissionId { get; private set; }
+    [Column("role_id")]
+    public long RoleId { get; private set; }
 
-    public required Permission Permission { get; init; }
+    public required Role Role { get; init; }
 }
 
 [Table("permission_role")]

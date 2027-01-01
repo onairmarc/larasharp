@@ -7,22 +7,23 @@ namespace LaraSharp.Auth.RBAC.Database;
 
 internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccessor http) : IRBACStore<TUser> where TUser : Authenticatable
 {
-    private readonly Dictionary<(long User, long Team), RBACGrants> _grants = [];
+    private readonly Dictionary<(PrincipalId Principal, long Team), RBACGrants> _grants = [];
     private bool InTransaction => database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null;
 
-    public async Task<RBACGrants> GetAsync(long userId, long? teamId)
+    public async Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
     {
         var scope = Scope(teamId);
         var cache = http.HttpContext is not null && !InTransaction;
-        if (cache && _grants.TryGetValue((userId, scope), out var cached))
+        if (cache && _grants.TryGetValue((principal, scope), out var cached))
         {
             return cached;
         }
 
-        var roles = UserRoles(userId, scope);
-        var inherited = database.Set<RolePermission>().Where(grant => roles.Any(link => link.RoleId == grant.RoleId));
-        var grants = await roles.Select(link => new { IsRole = true, link.Role.Name })
-            .Concat(UserPermissions(userId, scope).Select(link => new { IsRole = false, link.Permission.Name }))
+        var roles = principal.IsServiceAccount
+            ? ServiceAccountRoles(principal.Id, scope).Select(link => link.Role)
+            : UserRoles(principal.Id, scope).Select(link => link.Role);
+        var inherited = database.Set<RolePermission>().Where(grant => roles.Any(role => role.Id == grant.RoleId));
+        var grants = await roles.Select(role => new { IsRole = true, role.Name })
             .Concat(inherited.Select(link => new { IsRole = false, link.Permission.Name }))
             .ToListAsync();
 
@@ -31,40 +32,46 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
             grants.Where(grant => !grant.IsRole).Select(grant => grant.Name).ToFrozenSet(StringComparer.Ordinal));
         if (cache)
         {
-            _grants[(userId, scope)] = result;
+            _grants[(principal, scope)] = result;
         }
 
         return result;
     }
 
-    public async Task ChangeRolesAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
+    public async Task ChangeRolesAsync(PrincipalId principal, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
     {
         var scope = Scope(teamId);
         var requested = RequestedNames(names);
         await using var transaction = await BeginSyncAsync(change);
-        await LockUserAsync(userId, change);
-        var links = RequiresLock(change)
-            ? database.Set<UserRole>().FromSql($"SELECT * FROM role_user WHERE user_id = {userId} AND team_id = {scope} FOR UPDATE")
-            : UserRoles(userId, scope).Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Role.Name));
+        var lockRows = RequiresLock(change);
+        if (principal.IsServiceAccount)
+        {
+            if (lockRows)
+            {
+                await database.Database.ExecuteSqlAsync($"SELECT id FROM service_accounts WHERE id = {principal.Id} FOR UPDATE");
+            }
 
-        var current = await links.AsTracking().ToDictionaryAsync(link => link.RoleId);
-        await ApplyAsync(transaction, change, current, requested, name => new Role { Name = name },
-            role => new UserRole { UserId = userId, TeamId = scope, Role = role });
-    }
+            var links = lockRows
+                ? database.Set<ServiceAccountRole>().FromSql($"SELECT * FROM role_service_account WHERE service_account_id = {principal.Id} AND team_id = {scope} FOR UPDATE")
+                : ServiceAccountRoles(principal.Id, scope).Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Role.Name));
+            var current = await links.AsTracking().ToDictionaryAsync(link => link.RoleId);
+            await ApplyAsync(transaction, change, current, requested, name => new Role { Name = name },
+                role => new ServiceAccountRole { ServiceAccountId = principal.Id, TeamId = scope, Role = role });
+        }
+        else
+        {
+            if (lockRows)
+            {
+                await database.Database.ExecuteSqlAsync($"SELECT id FROM users WHERE id = {principal.Id} FOR UPDATE");
+            }
 
-    public async Task ChangePermissionsAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
-    {
-        var scope = Scope(teamId);
-        var requested = RequestedNames(names);
-        await using var transaction = await BeginSyncAsync(change);
-        await LockUserAsync(userId, change);
-        var links = RequiresLock(change)
-            ? database.Set<UserPermission>().FromSql($"SELECT * FROM permission_user WHERE user_id = {userId} AND team_id = {scope} FOR UPDATE")
-            : UserPermissions(userId, scope).Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Permission.Name));
-
-        var current = await links.AsTracking().ToDictionaryAsync(link => link.PermissionId);
-        await ApplyAsync(transaction, change, current, requested, name => new Permission { Name = name },
-            permission => new UserPermission { UserId = userId, TeamId = scope, Permission = permission });
+            var links = lockRows
+                ? database.Set<UserRole>().FromSql($"SELECT * FROM role_user WHERE user_id = {principal.Id} AND team_id = {scope} FOR UPDATE")
+                : UserRoles(principal.Id, scope).Where(link => change == RBACChange.Sync || EF.Constant(requested).Contains(link.Role.Name));
+            var current = await links.AsTracking().ToDictionaryAsync(link => link.RoleId);
+            await ApplyAsync(transaction, change, current, requested, name => new Role { Name = name },
+                role => new UserRole { UserId = principal.Id, TeamId = scope, Role = role });
+        }
     }
 
     public async Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
@@ -95,11 +102,6 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
             ? await database.Database.BeginTransactionAsync()
             : null;
 
-    private Task LockUserAsync(long userId, RBACChange change)
-        => RequiresLock(change)
-            ? database.Database.ExecuteSqlAsync($"SELECT id FROM users WHERE id = {userId} FOR UPDATE")
-            : Task.CompletedTask;
-
     private async Task<Role?> LockRoleAsync(string role, bool create)
     {
         if (create)
@@ -117,8 +119,8 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     private IQueryable<UserRole> UserRoles(long userId, long scope)
         => database.Set<UserRole>().Where(link => link.UserId == userId && link.TeamId == scope);
 
-    private IQueryable<UserPermission> UserPermissions(long userId, long scope)
-        => database.Set<UserPermission>().Where(link => link.UserId == userId && link.TeamId == scope);
+    private IQueryable<ServiceAccountRole> ServiceAccountRoles(long accountId, long scope)
+        => database.Set<ServiceAccountRole>().Where(link => link.ServiceAccountId == accountId && link.TeamId == scope);
 
     private IQueryable<RolePermission> RolePermissions(long roleId, string[] requested, RBACChange change)
         => RequiresLock(change)
@@ -136,7 +138,7 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     }
 
     private async Task<IEnumerable<TGrant>> ResolveAsync<TGrant>(string[] names, RBACChange change, Func<string, TGrant> create)
-        where TGrant : class, IRBACGrant
+        where TGrant : RBACGrant
     {
         if (change == RBACChange.Remove || names.Length == 0)
         {
@@ -150,8 +152,13 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
         return names.Select(name => catalog.GetValueOrDefault(name) ?? create(name));
     }
 
-    private static string[] RequestedNames(IReadOnlyCollection<string> names)
+    private string[] RequestedNames(IReadOnlyCollection<string> names)
     {
+        if (database.ChangeTracker.HasChanges())
+        {
+            throw new InvalidOperationException("Save or discard pending database changes before modifying roles or permissions.");
+        }
+
         var requested = names.Distinct(StringComparer.Ordinal).ToArray();
         foreach (var name in requested)
         {
@@ -164,7 +171,7 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     private async Task ApplyAsync<TLink, TGrant>(IDbContextTransaction? transaction, RBACChange change,
         Dictionary<long, TLink> current, string[] names, Func<string, TGrant> create, Func<TGrant, TLink> assign)
         where TLink : class
-        where TGrant : class, IRBACGrant
+        where TGrant : RBACGrant
     {
         if (!Enum.IsDefined(change))
         {
@@ -209,7 +216,7 @@ internal sealed class EfRBACStore<TUser>(DbContext database, IHttpContextAccesso
     private static void ValidateName(string name)
     {
         RBACNames.Validate(name);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, RBACModels.MaxNameLength, nameof(name));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, RBACGrant.MaxNameLength, nameof(name));
     }
 
     private static long Scope(long? teamId)

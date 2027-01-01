@@ -93,8 +93,8 @@ public class ExampleAppTests
         var user = new User { Email = BrowserAuthHost.Email };
         Assert.True((await users.CreateAsync(user)).Succeeded);
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
-        var reader = await tokens.CreateTokenAsync(user, "Reader", ["widgets:read"], cancellationToken: cancellationToken);
-        var writer = await tokens.CreateTokenAsync(user, "Writer", ["widgets:write"], cancellationToken: cancellationToken);
+        var reader = await tokens.CreateTokenAsync(user, "Reader", ["widgets.view"], cancellationToken: cancellationToken);
+        var writer = await tokens.CreateTokenAsync(user, "Writer", ["widgets.write"], cancellationToken: cancellationToken);
 
         await app.NativeApp.StartAsync(cancellationToken);
         using var client = app.NativeApp.GetTestClient();
@@ -103,7 +103,9 @@ public class ExampleAppTests
         using var missingPermission = await client.GetAsync(path, cancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, missingPermission.StatusCode);
 
-        await scope.ServiceProvider.GetRequiredService<IRBAC<User>>().ForUser(user).GivePermissionAsync("widgets.view");
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        await access.ForRole("reader").GivePermissionAsync("widgets.view");
+        await access.ForUser(user).AssignRoleAsync("reader");
         client.DefaultRequestHeaders.Authorization = new("Bearer", writer.PlainTextToken);
         using var missingAbility = await client.GetAsync(path, cancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, missingAbility.StatusCode);
@@ -120,6 +122,15 @@ public class ExampleAppTests
         Assert.Equal(available.Id, widget.GetProperty("id").GetInt64());
         Assert.Equal(available.Name, widget.GetProperty("name").GetString());
         Assert.Equal(available.Quantity, widget.GetProperty("quantity").GetInt32());
+
+        var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("Inventory", cancellationToken);
+        await access.ForServiceAccount(account).AssignRoleAsync("reader");
+        var service = await tokens.CreateTokenAsync(account, "Inventory", cancellationToken: cancellationToken);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", service.PlainTextToken);
+        using var serviceVisible = await client.GetAsync(path, cancellationToken);
+        Assert.Equal(HttpStatusCode.OK, serviceVisible.StatusCode);
+        using var serviceHidden = await client.GetAsync($"/api/widgets/{soldOut.Id}", cancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, serviceHidden.StatusCode);
     }
 
     [Fact]

@@ -336,7 +336,7 @@ public class ExampleSqliteMigrationIntegrationTests
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);
 
-        Type[] expected = [typeof(Widget), typeof(User), typeof(PersonalAccessToken), typeof(LaraSharp.Auth.RBAC.Role), typeof(PackageNote)];
+        Type[] expected = [typeof(Widget), typeof(User), typeof(ServiceAccount), typeof(PersonalAccessToken), typeof(LaraSharp.Auth.RBAC.Role), typeof(PackageNote)];
         foreach (var context in new[] { runtime, designTime })
         foreach (var model in new[] { context.Model, context.GetService<IDesignTimeModel>().Model })
         {

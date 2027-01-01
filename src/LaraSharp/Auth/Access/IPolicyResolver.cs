@@ -1,13 +1,13 @@
 namespace LaraSharp.Auth.Access;
 
-public interface IPolicyResolver<TUser> where TUser : Authenticatable
+public interface IPolicyResolver<TUser> where TUser : class, IPrincipalIdentity
 {
     /// <summary>Return null when no policy action matches the model and ability.</summary>
     Task<AuthorizationResponse?> ResolveAsync(TUser? user, AbilityName ability, object resource);
 }
 
 internal sealed class PolicyResolver<TUser>(IServiceProvider services, Dictionary<Type, PolicyActions> policies)
-    : IPolicyResolver<TUser> where TUser : Authenticatable
+    : IPolicyResolver<TUser> where TUser : class, IPrincipalIdentity
 {
     public Task<AuthorizationResponse?> ResolveAsync(TUser? user, AbilityName ability, object resource)
     {

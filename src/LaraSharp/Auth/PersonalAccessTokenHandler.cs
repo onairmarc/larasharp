@@ -48,7 +48,14 @@ internal sealed class PersonalAccessTokenHandler<TUser>(
 
     private async Task<ApiIdentity?> ResolveOwnerAsync(PersonalAccessToken token)
     {
-        var owner = await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture));
+        if (token.ServiceAccountId is { } accountId)
+        {
+            var account = await tokens.FindEnabledAccountAsync(accountId, Context.RequestAborted);
+
+            return account is null ? null : new ApiIdentity(account);
+        }
+
+        var owner = await signIn.UserManager.FindByIdAsync(token.UserId!.Value.ToString(CultureInfo.InvariantCulture));
 
         return owner is null ? null : await ApiIdentity.CreateAsync(signIn, owner);
     }

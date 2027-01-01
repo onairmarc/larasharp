@@ -9,21 +9,21 @@ namespace LaraSharp.Auth.Database.Migrations;
 internal sealed class CreateRBACTables : Migration
 {
     public static MigrationRegistration Registration
-        => new("202612310002_create_RBAC_tables", () => new CreateRBACTables());
+        => new("202612310004_create_RBAC_tables", () => new CreateRBACTables());
 
     protected override void Up(Schema schema)
     {
         CreateCatalog(schema, "roles");
         CreateCatalog(schema, "permissions");
         CreateAssignments(schema, "role_user", "user_id", "users", "role_id", "roles", scoped: true);
-        CreateAssignments(schema, "permission_user", "user_id", "users", "permission_id", "permissions", scoped: true);
+        CreateAssignments(schema, "role_service_account", "service_account_id", "service_accounts", "role_id", "roles", scoped: true);
         CreateAssignments(schema, "permission_role", "role_id", "roles", "permission_id", "permissions", scoped: false);
     }
 
     public override void Down(Schema schema)
     {
         schema.Drop("permission_role");
-        schema.Drop("permission_user");
+        schema.Drop("role_service_account");
         schema.Drop("role_user");
         schema.Drop("permissions");
         schema.Drop("roles");

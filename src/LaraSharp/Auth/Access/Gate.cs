@@ -1,4 +1,3 @@
-using LaraSharp.Auth.RBAC;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth.Access;
@@ -34,16 +33,28 @@ public interface IGate
         => AuthorizeAsync(ability, typeof(TModel));
 }
 
-internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?> settings, Func<Task<TUser?>> resolveUser)
+internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?> settings, Func<Task<IPrincipalIdentity?>> resolveIdentity)
     : IGate<TUser> where TUser : Authenticatable
 {
     public IGate<TUser> ForUser(TUser? user)
-        => new Gate<TUser>(services, settings, () => Task.FromResult(user));
+        => new Gate<TUser>(services, settings, () => Task.FromResult<IPrincipalIdentity?>(user));
 
     public async Task<AuthorizationResponse> InspectAsync(AbilityName ability, object? resource = null)
     {
         ArgumentNullException.ThrowIfNull(ability);
-        var user = await resolveUser();
+        var identity = await resolveIdentity();
+        if (identity is ServiceAccount account)
+        {
+            if (resource is null)
+            {
+                return AuthorizationResponse.Deny();
+            }
+
+            var resolver = services.GetRequiredService<IPolicyResolver<ServiceAccount>>();
+            return await resolver.ResolveAsync(account, ability, resource) ?? AuthorizationResponse.Deny();
+        }
+
+        var user = (TUser?)identity;
         var decision = await RunBeforeAsync(user, ability.Value, resource)
             ?? await DecideAsync(user, ability, resource);
         var response = RunAfter(user, ability.Value, resource, decision) ?? AuthorizationResponse.Deny();
@@ -79,13 +90,6 @@ internal sealed class Gate<TUser>(IServiceProvider services, GateSettings<TUser?
         if (settings.Gates.TryGetValue(ability.Value, out var gate))
         {
             return await gate(services, user) ?? throw new InvalidOperationException($"Gate {ability} returned no authorization result.");
-        }
-
-        if (user is not null
-            && services.GetService<RBACOptions>() is { PermissionsAsGates: true }
-            && services.GetService<IRBAC<TUser>>() is { } permissions)
-        {
-            return await permissions.ForUser(user).HasPermissionAsync(ability.Value);
         }
 
         return null;

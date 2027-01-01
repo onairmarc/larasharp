@@ -6,7 +6,7 @@ namespace LaraSharp.Auth.Access;
 
 internal sealed class AuthorizationMethod
 {
-    private delegate TResult Invoke<TResult>(object target, Authenticatable? user, string? ability, object? resource);
+    private delegate TResult Invoke<TResult>(object target, IPrincipalIdentity? principal, string? ability, object? resource);
 
     private readonly Invoke<ValueTask<AuthorizationResponse?>> _invoke;
     private readonly bool _requiresModel;
@@ -17,10 +17,10 @@ internal sealed class AuthorizationMethod
         var parameters = method.GetParameters();
         Guests = new NullabilityInfoContext().Create(parameters[0]).ReadState == NullabilityState.Nullable;
         var target = Expression.Parameter(typeof(object), "target");
-        var user = Expression.Parameter(typeof(Authenticatable), "user");
+        var principal = Expression.Parameter(typeof(IPrincipalIdentity), "principal");
         var ability = Expression.Parameter(typeof(string), "ability");
         var resource = Expression.Parameter(typeof(object), "resource");
-        ParameterExpression[] inputs = before ? [user, ability, resource] : [user, resource];
+        ParameterExpression[] inputs = before ? [principal, ability, resource] : [principal, resource];
         _requiresModel = parameters.Length == inputs.Length;
         var arguments = parameters.Select((parameter, index) => Expression.Convert(inputs[index], parameter.ParameterType));
         var call = Expression.Call(Expression.Convert(target, method.DeclaringType!), method, arguments);
@@ -33,7 +33,7 @@ internal sealed class AuthorizationMethod
             => allowed is { } decision ? (AuthorizationResponse)decision : null;
 
         Invoke<TResult> Compile<TResult>()
-            => Expression.Lambda<Invoke<TResult>>(call, target, user, ability, resource).Compile();
+            => Expression.Lambda<Invoke<TResult>>(call, target, principal, ability, resource).Compile();
 
         Invoke<ValueTask<AuthorizationResponse?>>? Bind<T>(Func<T, AuthorizationResponse?> convert)
         {
@@ -79,12 +79,12 @@ internal sealed class AuthorizationMethod
             : check.CheckAsync(services.GetRequiredService(gate), account, null);
     }
 
-    internal async Task<AuthorizationResponse> CheckAsync(object target, Authenticatable? user, object? resource)
-        => await _invoke(target, user, null, resource)
+    internal async Task<AuthorizationResponse> CheckAsync(object target, IPrincipalIdentity? principal, object? resource)
+        => await _invoke(target, principal, null, resource)
             ?? throw new InvalidOperationException($"{target.GetType()} returned no authorization result.");
 
-    internal ValueTask<AuthorizationResponse?> BeforeAsync(object target, Authenticatable? user, string ability, object resource)
-        => (user is null && !Guests) || (resource is Type && _requiresModel)
+    internal ValueTask<AuthorizationResponse?> BeforeAsync(object target, IPrincipalIdentity? principal, string ability, object resource)
+        => (principal is null && !Guests) || (resource is Type && _requiresModel)
             ? default
-            : _invoke(target, user, ability, resource);
+            : _invoke(target, principal, ability, resource);
 }

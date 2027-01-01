@@ -45,13 +45,14 @@ models with an application.
 
 ## Policy registry generator
 
-`PolicyRegistryGenerator` emits an assembly-level `GeneratedPolicyAttribute` for each concrete subclass of `LaraSharp.Auth.Access.Policy<TUser, TModel>` in the
+`PolicyRegistryGenerator` emits an assembly-level `GeneratedPolicyAttribute` for each concrete subclass of `LaraSharp.Auth.Access.Policy<TPrincipal, TModel>` in the
 consuming compilation. Each attribute identifies the model and policy types. The generator follows indirect inheritance and counts partial classes once.
+Use the selected user type for human-only policies or `IPrincipalIdentity` for policies that also accept service accounts.
 It registers `dynamic` as `object`, so declaring policies for both types triggers `LARAVEL031`.
 
 - `LARAVEL030`: The policy or a containing type is open generic or inaccessible to assembly-level code.
 - `LARAVEL031`: Two policies in the compilation target the same model.
-- `LARAVEL032`: A public instance method ending in `Async`, except `BeforeAsync`, has an invalid signature. Use a non-generic method that takes `TUser` and
+- `LARAVEL032`: A public instance method ending in `Async`, except `BeforeAsync`, has an invalid signature. Use a non-generic method that takes `TPrincipal` and
   optionally `TModel` by value. Return `bool` or `LaraSharp.Auth.Access.AuthorizationResponse` directly or through `Task<T>` or `ValueTask<T>`.
 
 All three diagnostics are errors. The generator omits conflicting or invalid mappings.

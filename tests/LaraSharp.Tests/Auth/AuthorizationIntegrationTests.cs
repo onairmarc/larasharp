@@ -80,7 +80,7 @@ public sealed class AuthorizationIntegrationTests
     public async Task RequireCan_ExplicitGateDenies_DoesNotFallBackToMatchingPermission()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
-            .WithRBAC(options => options.PermissionsAsGates = true)
+            .WithRBAC()
             .WithAuthorization(options => options.AddGate("reports.list", user => user.EmailVerifiedAt.HasValue))
             .WithRoutes<ProtectedRoutes>());
         await using var scope = host.Services.CreateAsyncScope();
@@ -113,7 +113,21 @@ public sealed class AuthorizationIntegrationTests
     }
 
     [Fact]
-    public async Task HasPermissionAsync_SameRequest_RefreshesDirectAndInheritedPermissions()
+    public async Task AssignRoleAsync_PendingChanges_LeavesTheSharedContextUntouched()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRBAC());
+        await using var scope = host.Services.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        var account = new ServiceAccount { Name = "Unsaved" };
+        database.Add(account);
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => access.ForUser(new User { Id = 1 }).AssignRoleAsync("editor"));
+        Assert.True(database.ChangeTracker.HasChanges());
+        Assert.Equal(0, account.Id);
+    }
+
+    [Fact]
+    public async Task HasPermissionAsync_SameRequest_RefreshesRoleAssignmentsAndPermissions()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRBAC().WithRoutes<ProtectedRoutes>());
         using var login = await host.LoginAsync();
@@ -138,7 +152,8 @@ public sealed class AuthorizationIntegrationTests
     public async Task RequirePermission_Session_ReflectsRoleChangesWithoutLogin()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
-            .WithRBAC(options => options.PermissionsAsGates = true)
+            .WithRBAC()
+            .WithAuthorization(options => options.AddGate("reports.list", _ => true))
             .WithRoutes<ProtectedRoutes>());
         using var guest = await host.SendAsync("/reports");
         Assert.Equal(HttpStatusCode.Unauthorized, guest.StatusCode);
@@ -150,10 +165,10 @@ public sealed class AuthorizationIntegrationTests
         await using var scope = host.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<IRBACStore<User>>();
         await store.ChangeRolePermissionsAsync("reader", ["reports.read", "reports.list"], RBACChange.Add);
-        await store.ChangeRolesAsync(1, 42, ["reader"], RBACChange.Add);
+        await store.ChangeRolesAsync(new PrincipalId(1), 42, ["reader"], RBACChange.Add);
         using var wrongTeam = await host.SendAsync("/reports");
         Assert.Equal(HttpStatusCode.Forbidden, wrongTeam.StatusCode);
-        await store.ChangeRolesAsync(1, null, ["reader"], RBACChange.Add);
+        await store.ChangeRolesAsync(new PrincipalId(1), null, ["reader"], RBACChange.Add);
         using var allowed = await host.SendAsync("/reports");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
         await store.ChangeRolePermissionsAsync("reader", ["reports.read"], RBACChange.Sync);
@@ -168,20 +183,59 @@ public sealed class AuthorizationIntegrationTests
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var user = new User { Id = 1 };
-        var token = await tokens.CreateTokenAsync(user, "phone", ["read"], cancellationToken: TestContext.Current.CancellationToken);
-        var limited = await tokens.CreateTokenAsync(user, "other", ["write"], cancellationToken: TestContext.Current.CancellationToken);
+        var token = await tokens.CreateTokenAsync(user, "phone", ["reports.read"], cancellationToken: TestContext.Current.CancellationToken);
+        var limited = await tokens.CreateTokenAsync(user, "other", ["reports.write"], cancellationToken: TestContext.Current.CancellationToken);
         using var denied = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>().ForUser(user);
-        await access.GivePermissionAsync("reports.read");
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        await access.ForRole("reader").GivePermissionAsync("reports.read");
+        await access.ForUser(user).AssignRoleAsync("reader");
         using var forbidden = await host.SendBearerAsync("/export", limited.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         using var allowed = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-        await access.RemovePermissionAsync("reports.read");
+        await access.ForUser(user).RemoveRoleAsync("reader");
         using var revoked = await host.SendBearerAsync("/export", token.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+    }
+
+    [Fact]
+    public async Task RequirePermission_ServiceToken_UsesOnlyItsOwnersRolesAndAllowedPermissions()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
+            .WithRBAC().WithApiTokens().WithRoutes<ProtectedRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("Reporter", ct);
+        var user = new User { Id = 1 };
+        Assert.Equal(user.Id, account.Id);
+        await access.ForRole("reader").GivePermissionAsync("reports.read");
+        await access.ForUser(user).AssignRoleAsync("reader");
+        var personal = await tokens.CreateTokenAsync(user, "Human", cancellationToken: ct);
+        var all = await tokens.CreateTokenAsync(account, "All", cancellationToken: ct);
+        var limited = await tokens.CreateTokenAsync(account, "Limited", ["reports.write"], cancellationToken: ct);
+
+        using var unrelated = await host.SendBearerAsync("/export", all.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, unrelated.StatusCode);
+        await access.ForServiceAccount(account).AssignRoleAsync("reader");
+        using var allowed = await host.SendBearerAsync("/export", all.PlainTextToken);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        using var restricted = await host.SendBearerAsync("/export", limited.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, restricted.StatusCode);
+        using var service = await host.SendBearerAsync("/service", all.PlainTextToken);
+        Assert.Equal(HttpStatusCode.OK, service.StatusCode);
+        using var wrongOwner = await host.SendBearerAsync("/service", personal.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, wrongOwner.StatusCode);
+        using var humanOnly = await host.SendBearerAsync("/human", all.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, humanOnly.StatusCode);
+        await access.ForServiceAccount(account).SyncRolesAsync();
+        using var revoked = await host.SendBearerAsync("/export", all.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, revoked.StatusCode);
+        using var unaffected = await host.SendBearerAsync("/export", personal.PlainTextToken);
+        Assert.Equal(HttpStatusCode.OK, unaffected.StatusCode);
     }
 
     [Fact]
@@ -223,13 +277,10 @@ public sealed class AuthorizationIntegrationTests
 
     private sealed class ExternalStore : IRBACStore<User>
     {
-        public Task<RBACGrants> GetAsync(long userId, long? teamId)
+        public Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
             => Task.FromResult(new RBACGrants(new HashSet<string>(), new HashSet<string> { "external.read" }));
 
-        public Task ChangeRolesAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
-            => throw new NotSupportedException();
-
-        public Task ChangePermissionsAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
+        public Task ChangeRolesAsync(PrincipalId principal, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
             => throw new NotSupportedException();
 
         public Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
@@ -249,11 +300,14 @@ public sealed class AuthorizationIntegrationTests
         public void Map(Router routes)
         {
             routes.Get("/external", () => "external").RequirePermission("external.read");
+            routes.Get("/service", () => "service").RequireServiceAccount();
+            routes.Get("/human", () => "human").RequireApiAuth().RequireUser();
             routes.Post("/rollback", async (BrowserAuthHost.Accounts db, IRBAC<User> access, Auth<User> auth, CancellationToken token) =>
             {
                 var selected = access.ForUser((await auth.UserAsync())!);
                 await using var transaction = await db.Database.BeginTransactionAsync(token);
-                await selected.GivePermissionAsync("read");
+                await access.ForRole("reader").GivePermissionAsync("read");
+                await selected.AssignRoleAsync("reader");
                 var granted = await access.HasPermissionAsync("read");
                 await transaction.RollbackAsync(token);
                 return new[] { granted, await access.HasPermissionAsync("read") };
@@ -262,24 +316,23 @@ public sealed class AuthorizationIntegrationTests
             {
                 var selected = access.ForUser((await auth.UserAsync())!);
                 var initial = await access.HasPermissionAsync("read");
-                await selected.GivePermissionAsync("read");
-                var direct = await access.HasPermissionAsync("read");
+                await access.ForRole("writer").GivePermissionAsync("read");
+                await selected.AssignRoleAsync("writer");
+                var assigned = await access.HasPermissionAsync("read");
                 var reader = access.ForRole("reader");
                 await reader.GivePermissionAsync("read");
                 await selected.AssignRoleAsync("reader");
-                await selected.RemovePermissionAsync("read");
+                await selected.RemoveRoleAsync("writer");
                 var inherited = await access.HasPermissionAsync("read");
                 await reader.RemovePermissionAsync("read");
-                return new[] { initial, direct, inherited, await access.HasPermissionAsync("read") };
+                return new[] { initial, assigned, inherited, await access.HasPermissionAsync("read") };
             }).RequireApiAuth();
             routes.Get("/reports", () => "reports")
                 .RequireApiAuth()
-                .RequireAnyRole("reader", "admin")
                 .RequireAllPermissions("reports.read", "reports.list")
                 .RequireCan("reports.list");
             routes.Get("/export", () => "export")
                 .RequireApiAuth()
-                .RequireAbilities("read")
                 .RequirePermission("reports.read");
             routes.Get("/widgets/{quantity:int}", async (int quantity, IGate gate) =>
             {

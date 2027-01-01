@@ -1,6 +1,5 @@
 using LaraSharp.Auth;
 using LaraSharp.Auth.Access;
-using LaraSharp.Auth.RBAC;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -190,28 +189,35 @@ public sealed class GateTests
         Assert.Same(result, Assert.Single(observed));
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AllowsAsync_PermissionFallback_OnlyUsesUnclaimedResourceFreeAbilitiesForTheSelectedUser(bool enabled)
+    [Fact]
+    public async Task AllowsAsync_ServiceAccount_UsesSharedPoliciesWithoutInvokingUserOrGuestCallbacks()
     {
-        var store = new PermissionStore();
-        _services.AddSingleton(new RBACOptions { PermissionsAsGates = enabled });
-        _services.AddScoped<IRBAC<User>>(_ => new RoleBasedAccess<User>(store, () => 2));
-        _options.AddGate("export", _ => false);
-        _options.AddPolicy<Document, HiddenPolicy>();
+        var account = new ServiceAccount { Id = 1, Name = "Reporter" };
+        var calls = 0;
+        _options.IncludingGuests.Before((_, _, _) => { calls++; return null; });
+        _options.IncludingGuests.After((_, _, _, _) => { calls++; return null; });
+        _options.IncludingGuests.Evaluated((_, _, _, _) => calls++);
+        _options.IncludingGuests.AddGate("export", _ => true);
+        _options.AddDiscoveredPolicy(typeof(Document), typeof(SharedPolicy));
+        _options.AddPolicy<string, PagePolicy>();
         _options.Register(_services);
         using var provider = _services.BuildServiceProvider();
-        var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User { Id = 1 });
+        var callbacks = _options.Callbacks;
+        var settings = new GateSettings<User?>(callbacks.Gates, [.. callbacks.Before], [.. callbacks.After], [.. callbacks.Observers]);
+        IGate<User> gate = new Gate<User>(provider, settings, () => Task.FromResult<IPrincipalIdentity?>(account));
 
+        Assert.True(await gate.AllowsAsync<Document>(Ability.Create));
+        Assert.True(await gate.AllowsAsync(Ability.View, new Document(1)));
+        Assert.False(await gate.AllowsAsync(Ability.View, new Document(2)));
+        Assert.False(await gate.AllowsAsync("view", "public"));
         Assert.False(await gate.AllowsAsync("export"));
-        Assert.False(await gate.AllowsAsync("download", new Document(1)));
-        Assert.False(await gate.AllowsAsync("download", typeof(Document)));
-        Assert.False(await gate.AllowsAsync("download", new object()));
-        Assert.False(await gate.ForUser(null).AllowsAsync("download"));
-        Assert.Empty(store.Lookups);
-        Assert.Equal(enabled, await gate.AllowsAsync("download"));
-        Assert.Equal(enabled ? new long[] { 1 } : [], store.Lookups);
+        Assert.Equal(0, calls);
+
+        var user = gate.ForUser(new User { Id = 2 });
+        Assert.True(await user.AllowsAsync(Ability.View, new Document(2)));
+        Assert.True(await gate.ForUser(null).AllowsAsync("view", "public"));
+        Assert.False(await gate.ForUser(null).AllowsAsync(Ability.View, new Document(1)));
+        Assert.True(await gate.AllowsAsync(Ability.View, new Document(1)));
     }
 
     [Fact]
@@ -450,24 +456,15 @@ public sealed class GateTests
         public ValueTask<AuthorizationResponse> ViewAsync(User user, Document document) => ValueTask.FromResult(AuthorizationResponse.Allow());
     }
 
-    private sealed class PermissionStore : IRBACStore<User>
+    private sealed class SharedPolicy : Policy<IPrincipalIdentity, Document>
     {
-        public List<long> Lookups { get; } = [];
+        public bool Create(IPrincipalIdentity principal) => principal is ServiceAccount;
 
-        public Task<RBACGrants> GetAsync(long userId, long? teamId)
-        {
-            Lookups.Add(userId);
-            return Task.FromResult(new RBACGrants(new HashSet<string>(), new HashSet<string> { "export", "download" }));
-        }
+        public bool? BeforeAsync(IPrincipalIdentity principal, string ability, Document document)
+            => principal is ServiceAccount ? document.OwnerId == 1 : null;
 
-        public Task ChangeRolesAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
-            => throw new NotSupportedException();
-
-        public Task ChangePermissionsAsync(long userId, long? teamId, IReadOnlyCollection<string> names, RBACChange change)
-            => throw new NotSupportedException();
-
-        public Task ChangeRolePermissionsAsync(string role, IReadOnlyCollection<string> names, RBACChange change)
-            => throw new NotSupportedException();
+        public bool View(IPrincipalIdentity principal, Document document)
+            => principal is User user && user.Id == document.OwnerId;
     }
 
     private enum CustomAbility { Publish }

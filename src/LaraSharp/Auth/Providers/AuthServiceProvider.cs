@@ -19,6 +19,7 @@ namespace LaraSharp.Auth.Providers;
 internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceProvider
 {
     private bool _registeredRBAC;
+    private bool _registeredServiceAccountMigration;
     internal AuthModels Models { get; private set; } = new(userType);
 
     internal void RegisterRBAC(Foundation.ApplicationBuilder builder, Action<RBACOptions>? configure)
@@ -32,15 +33,26 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
         configure?.Invoke(options);
         if (options.UseDatabaseStore && options.RegisterMigrations)
         {
+            RegisterServiceAccountMigration(builder);
             builder.WithMigrations(CreateRBACTables.Registration);
         }
 
-        RegisterRBACServices(builder.NativeBuilder.Services, options with { });
+        RegisterRBACServices(builder.NativeBuilder.Services, options);
         Models = Models with { RBAC = options.UseDatabaseStore };
         _registeredRBAC = true;
     }
 
     protected abstract void RegisterRBACServices(IServiceCollection services, RBACOptions options);
+
+    private void RegisterServiceAccountMigration(Foundation.ApplicationBuilder builder)
+    {
+        if (!_registeredServiceAccountMigration)
+        {
+            builder.WithMigrations(CreateServiceAccounts.Registration);
+            _registeredServiceAccountMigration = true;
+        }
+    }
+
     internal abstract void RegisterAuthorization(IServiceCollection services, IEnumerable<Assembly> assemblies);
 
     internal void RegisterTokens(Foundation.ApplicationBuilder builder, Action<ApiTokenOptions>? configure)
@@ -54,7 +66,8 @@ internal abstract class AuthServiceProvider(Type userType) : Foundation.ServiceP
 
         if (options.RegisterMigrations)
         {
-            builder.WithMigrations(CreatePersonalAccessTokens.Registration);
+            RegisterServiceAccountMigration(builder);
+            builder.WithMigrations(CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration);
         }
 
         RegisterTokenServices(builder.NativeBuilder.Services, options);
@@ -110,6 +123,11 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
 
     internal override void RegisterAuthorization(IServiceCollection services, IEnumerable<Assembly> assemblies)
     {
+        if (Models.ApiTokens || Models.RBAC)
+        {
+            services.TryAddScoped(provider => new ServiceAccounts(database(provider)));
+        }
+
         foreach (var assembly in assemblies)
         foreach (var policy in assembly.GetCustomAttributes<GeneratedPolicyAttribute>())
         {
@@ -121,17 +139,21 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions options, Fun
 
     protected override void RegisterRBACServices(IServiceCollection services, RBACOptions options)
     {
-        services.AddTransient(_ => options with { });
         if (options.UseDatabaseStore)
         {
             services.TryAddScoped<IRBACStore<TUser>>(provider =>
                 new EfRBACStore<TUser>(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
         }
 
-        services.TryAddScoped<IRBAC<TUser>>(provider => new RoleBasedAccess<TUser>(
-            provider.GetRequiredService<IRBACStore<TUser>>(),
-            provider.GetRequiredService<Auth<TUser>>().Id,
-            provider.GetService<ITenantProvider>()));
+        services.TryAddScoped<IRBAC<TUser>>(provider =>
+        {
+            var auth = provider.GetRequiredService<Auth<TUser>>();
+            return new RoleBasedAccess<TUser>(
+                provider.GetRequiredService<IRBACStore<TUser>>(),
+                auth.CurrentPrincipalId,
+                provider.GetService<ITenantProvider>(),
+                permission => auth.CurrentAccessToken()?.Can(permission) ?? true);
+        });
         services.TryAddScoped<IAccess>(provider => provider.GetRequiredService<IRBAC<TUser>>());
     }
 

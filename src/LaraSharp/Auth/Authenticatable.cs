@@ -8,7 +8,7 @@ namespace LaraSharp.Auth;
 
 [Table("users")]
 [Index(nameof(NormalizedEmail), IsUnique = true)]
-public abstract class Authenticatable : Model
+public abstract class Authenticatable : Model, IPrincipalIdentity
 {
     internal const int MaxEmailLength = 256;
     private const int StampLength = 36;

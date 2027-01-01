@@ -12,7 +12,6 @@ public sealed class WidgetRoutes : IRouteDefinition
     {
         routes.Get("/widgets/{id:long}", ShowAsync)
             .RequireApiAuth()
-            .RequireAbilities("widgets:read")
             .RequirePermission("widgets.view");
     }
 

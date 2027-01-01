@@ -31,13 +31,16 @@ public sealed class EndpointAuthorizationTests
     [InlineData("/editor", "reader", "editor")]
     [InlineData("/editor-and-reader", "reader", "editor")]
     [InlineData("/editor-and-reader", "editor", "reader")]
-    public async Task RoleRequirements_MissingRole_DenyUntilAssigned(string path, string existingRole, string missingRole)
+    public async Task PermissionRequirements_MissingPermission_DenyUntilGranted(string path, string existingRole, string missingRole)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRBAC().WithRoutes<ProtectedRoutes>());
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         await using var scope = host.Services.CreateAsyncScope();
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>().ForUser(new User { Id = 1 });
+        var rbac = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        await rbac.ForRole("editor").GivePermissionAsync("reports.edit");
+        await rbac.ForRole("reader").GivePermissionAsync("reports.read");
+        var access = rbac.ForUser(new User { Id = 1 });
         await access.AssignRoleAsync(existingRole);
 
         using var denied = await host.SendAsync(path);
@@ -58,22 +61,23 @@ public sealed class EndpointAuthorizationTests
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
 
         await using var scope = host.Services.CreateAsyncScope();
-        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>().ForUser(new User { Id = 1 });
-        await access.GivePermissionAsync("reports.read");
+        var access = scope.ServiceProvider.GetRequiredService<IRBAC<User>>();
+        await access.ForRole("reader").GivePermissionAsync("reports.read");
+        await access.ForUser(new User { Id = 1 }).AssignRoleAsync("reader");
         using var allowed = await host.SendAsync("/preview");
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
     }
 
     [Fact]
-    public async Task RoleAndPermissionRequirements_InvalidNames_ThrowDuringRegistration()
+    public async Task PermissionRequirements_InvalidNames_ThrowDuringRegistration()
     {
         await using var app = await Application.Configure([]).BuildAsync();
         var endpoint = app.Routes.Get("/reports", () => "reports");
 
-        Assert.Throws<ArgumentException>(() => endpoint.RequireRole(default));
-        Assert.Throws<ArgumentNullException>(() => endpoint.RequireAllRoles(null!));
-        Assert.Throws<ArgumentException>(() => endpoint.RequireAllRoles());
-        Assert.Throws<ArgumentException>(() => endpoint.RequireAllRoles("reader", default));
+        Assert.Throws<ArgumentException>(() => endpoint.RequirePermission(default));
+        Assert.Throws<ArgumentNullException>(() => endpoint.RequireAllPermissions(null!));
+        Assert.Throws<ArgumentException>(() => endpoint.RequireAllPermissions());
+        Assert.Throws<ArgumentException>(() => endpoint.RequireAllPermissions("reports.read", default));
         Assert.Throws<ArgumentNullException>(() => endpoint.RequireAnyPermission(null!));
         Assert.Throws<ArgumentException>(() => endpoint.RequireAnyPermission());
         Assert.Throws<ArgumentException>(() => endpoint.RequireAnyPermission("reports.read", default));
@@ -84,8 +88,8 @@ public sealed class EndpointAuthorizationTests
         public void Map(Router routes)
         {
             routes.Get("/reports", () => "reports").RequireApiAuth().RequireCan("reports.view");
-            routes.Get("/editor", () => "editor").RequireApiAuth().RequireRole("editor");
-            routes.Get("/editor-and-reader", () => "both").RequireApiAuth().RequireAllRoles("reader", "editor");
+            routes.Get("/editor", () => "editor").RequireApiAuth().RequirePermission("reports.edit");
+            routes.Get("/editor-and-reader", () => "both").RequireApiAuth().RequireAllPermissions("reports.read", "reports.edit");
             routes.Get("/preview", () => "preview").RequireApiAuth().RequireAnyPermission("reports.edit", "reports.read");
         }
     }

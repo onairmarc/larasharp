@@ -27,6 +27,17 @@ public sealed class Auth<TUser> where TUser : Authenticatable
     public PersonalAccessToken? CurrentAccessToken()
         => ApiIdentity.CurrentToken(_signIn.Context);
 
+    public ServiceAccount? CurrentServiceAccount()
+        => ApiIdentity.CurrentServiceAccount(_signIn.Context);
+
+    public async Task<IPrincipalIdentity?> IdentityAsync()
+        => CurrentServiceAccount() is { } account ? account : await UserAsync();
+
+    internal PrincipalId? CurrentPrincipalId()
+        => CurrentServiceAccount() is { } account
+            ? new PrincipalId(account.Id, IsServiceAccount: true)
+            : Id() is long id ? new PrincipalId(id) : null;
+
     public bool TokenCan(string ability)
         => ApiIdentity.TokenCan(_signIn.Context, ability);
 
@@ -108,7 +119,7 @@ public sealed class Auth<TUser> where TUser : Authenticatable
 
     private ClaimsPrincipal? ApplicationPrincipal()
     {
-        if (CurrentScheme() is not { } scheme)
+        if (CurrentServiceAccount() is not null || CurrentScheme() is not { } scheme)
         {
             return null;
         }

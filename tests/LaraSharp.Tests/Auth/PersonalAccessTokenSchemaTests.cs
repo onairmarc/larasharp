@@ -53,10 +53,16 @@ public sealed class PersonalAccessTokenSchemaTests
         {
             var entity = model.FindEntityType(typeof(PersonalAccessToken));
             Assert.NotNull(entity);
-            var owner = Assert.Single(entity.GetForeignKeys());
+            var keys = entity.GetForeignKeys().ToDictionary(key => Assert.Single(key.Properties).Name);
+            var owner = keys[nameof(PersonalAccessToken.UserId)];
             Assert.Equal(typeof(Member), owner.PrincipalEntityType.ClrType);
-            Assert.Equal(nameof(PersonalAccessToken.UserId), Assert.Single(owner.Properties).Name);
             Assert.Equal(DeleteBehavior.Cascade, owner.DeleteBehavior);
+            var service = keys[nameof(PersonalAccessToken.ServiceAccountId)];
+            Assert.Equal(typeof(ServiceAccount), service.PrincipalEntityType.ClrType);
+            Assert.Equal(DeleteBehavior.Cascade, service.DeleteBehavior);
+            var creator = keys[nameof(PersonalAccessToken.CreatedBy)];
+            Assert.Equal(typeof(Member), creator.PrincipalEntityType.ClrType);
+            Assert.Equal(DeleteBehavior.SetNull, creator.DeleteBehavior);
         }
 
         var cancellation = TestContext.Current.CancellationToken;
@@ -92,8 +98,16 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             var owner = new User { Email = "ada@example.com" };
             Assert.True((await users.CreateAsync(owner)).Succeeded);
 
+            var original = new MigrationRunner(db, new MigrationRegistry([CreatePersonalAccessTokens.Registration]));
+            Assert.Equal(1, await original.MigrateAsync(cancellation));
+            var credential = TokenCredential.Generate("");
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO personal_access_tokens (id, user_id, name, token, abilities, created_at, updated_at)
+                VALUES (1, {owner.Id}, 'legacy', {credential.Hash()}, '["read"]', UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                """, cancellation);
+
             var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
-            Assert.Equal(1, await runner.MigrateAsync(cancellation));
+            Assert.Equal(2, await runner.MigrateAsync(cancellation));
             Assert.Equal(0, await runner.MigrateAsync(cancellation));
             var indexes = await db.Database.SqlQueryRaw<string>(
                 """
@@ -101,13 +115,20 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
                 WHERE table_schema = DATABASE() AND table_name = 'personal_access_tokens'
                 """).ToListAsync(cancellation);
             Assert.Contains("user_id:1", indexes);
+            Assert.Contains("service_account_id:1", indexes);
+            Assert.Contains("created_by:1", indexes);
             Assert.Contains("expires_at:1", indexes);
             Assert.Contains("token:0", indexes);
 
             var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+            var legacy = await tokens.VerifyCredentialAsync(credential.ForToken(1), cancellation);
+            Assert.NotNull(legacy);
+            Assert.Equal(owner.Id, legacy.UserId);
+            Assert.Null(legacy.ServiceAccountId);
+            Assert.Null(legacy.CreatedBy);
             var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(7));
             var issued = await tokens.CreateTokenAsync(owner, "phone", ["read"], expiry, cancellation);
-            var saved = await db.Set<PersonalAccessToken>().AsNoTracking().SingleAsync(cancellation);
+            var saved = await db.Set<PersonalAccessToken>().AsNoTracking().SingleAsync(token => token.Id == issued.AccessToken.Id, cancellation);
             Assert.True(saved.Id > 0);
             Assert.Equal(issued.AccessToken.Id, saved.Id);
             Assert.Equal(owner.Id, saved.UserId);
@@ -122,9 +143,19 @@ public sealed class PersonalAccessTokenMySqlSchemaTests(MySqlTestServer server) 
             var verified = await tokens.VerifyCredentialAsync(issued.PlainTextToken, cancellation);
             Assert.NotNull(verified);
             Assert.NotNull(await tokens.RecordUsageAsync(verified, cancellation));
-            var used = Assert.Single(await tokens.GetTokensAsync(owner, cancellationToken: cancellation));
+            var used = Assert.Single(await tokens.GetTokensAsync(owner, pageSize: 1, cancellationToken: cancellation));
             Assert.Equal(DateTimeKind.Utc, used.LastUsedAt?.Kind);
 
+            var service = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("sync", cancellation);
+            await tokens.CreateTokenAsync(service, "worker", cancellationToken: cancellation);
+            Assert.Equal(2, await runner.RollbackAsync(cancellation));
+            Assert.Equal(2, await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM personal_access_tokens").SingleAsync(cancellation));
+            Assert.Equal("user_id:NO", await db.Database.SqlQueryRaw<string>(
+                """
+                SELECT CONCAT(column_name, ':', is_nullable) AS Value FROM information_schema.columns
+                WHERE table_schema = DATABASE() AND table_name = 'personal_access_tokens'
+                  AND column_name IN ('created_by', 'service_account_id', 'user_id')
+                """).SingleAsync(cancellation));
             Assert.Equal(1, await runner.RollbackAsync(cancellation));
             Assert.Equal(0, await db.Database.SqlQueryRaw<int>(
                     "SELECT COUNT(*) AS Value FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'personal_access_tokens'")

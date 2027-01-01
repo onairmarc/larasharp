@@ -11,15 +11,15 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture<MySqlTestServer>
 {
-    public enum Target { UserRoles, UserPermissions, NewRole, ExistingRole }
+    public enum Target { UserRoles, ServiceAccountRoles, NewRole, ExistingRole }
 
     [Theory]
     [InlineData(Target.UserRoles, false)]
-    [InlineData(Target.UserPermissions, false)]
+    [InlineData(Target.ServiceAccountRoles, false)]
     [InlineData(Target.NewRole, false)]
     [InlineData(Target.ExistingRole, false)]
     [InlineData(Target.UserRoles, true)]
-    [InlineData(Target.UserPermissions, true)]
+    [InlineData(Target.ServiceAccountRoles, true)]
     [InlineData(Target.NewRole, true)]
     [InlineData(Target.ExistingRole, true)]
     public Task Sync_OverlappingReplacements_LeavesOnlyTheLastSet(Target target, bool priorSnapshot)
@@ -35,21 +35,31 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
             await using var second = app.NativeApp.Services.CreateAsyncScope();
             var services = first.ServiceProvider;
             await services.GetRequiredService<MigrationRunner>().MigrateAsync(cancellation);
-            var user = new Member { Email = "member@example.com" };
-            Assert.True((await services.GetRequiredService<UserManager<Member>>().CreateAsync(user)).Succeeded);
             var firstStore = services.GetRequiredService<IRBACStore<Member>>();
             var secondStore = second.ServiceProvider.GetRequiredService<IRBACStore<Member>>();
             var db = services.GetRequiredService<BrowserAuthHost.Accounts>();
             var secondDb = second.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+            PrincipalId principal;
+            if (target == Target.ServiceAccountRoles)
+            {
+                var account = await services.GetRequiredService<ServiceAccounts>().CreateAsync("Importer", cancellation);
+                principal = new PrincipalId(account.Id, IsServiceAccount: true);
+            }
+            else
+            {
+                var user = new Member { Email = "member@example.com" };
+                Assert.True((await services.GetRequiredService<UserManager<Member>>().CreateAsync(user)).Succeeded);
+                principal = new PrincipalId(user.Id);
+            }
+
             if (target == Target.ExistingRole)
             {
-                await firstStore.ChangeRolesAsync(user.Id, 42, ["reader"], RBACChange.Add);
+                await firstStore.ChangeRolesAsync(principal, 42, ["reader"], RBACChange.Add);
             }
 
             Task SyncAsync(IRBACStore<Member> store, params string[] names) => target switch
             {
-                Target.UserRoles => store.ChangeRolesAsync(user.Id, 42, names, RBACChange.Sync),
-                Target.UserPermissions => store.ChangePermissionsAsync(user.Id, 42, names, RBACChange.Sync),
+                Target.UserRoles or Target.ServiceAccountRoles => store.ChangeRolesAsync(principal, 42, names, RBACChange.Sync),
                 Target.NewRole or Target.ExistingRole => store.ChangeRolePermissionsAsync("reader", names, RBACChange.Sync),
                 _ => throw new ArgumentOutOfRangeException(nameof(target))
             };
@@ -61,7 +71,7 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
             await using var otherTransaction = priorSnapshot ? await secondDb.Database.BeginTransactionAsync(cancellation) : null;
             if (priorSnapshot)
             {
-                await secondStore.GetAsync(user.Id, 42);
+                await secondStore.GetAsync(principal, 42);
             }
 
             var replacement = SyncAsync(secondStore, "second", "shared");
@@ -74,11 +84,11 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
 
             if (target == Target.NewRole)
             {
-                await firstStore.ChangeRolesAsync(user.Id, 42, ["reader"], RBACChange.Add);
+                await firstStore.ChangeRolesAsync(principal, 42, ["reader"], RBACChange.Add);
             }
 
-            var grants = await firstStore.GetAsync(user.Id, 42);
-            var actual = target == Target.UserRoles ? grants.Roles : grants.Permissions;
+            var grants = await firstStore.GetAsync(principal, 42);
+            var actual = target is Target.UserRoles or Target.ServiceAccountRoles ? grants.Roles : grants.Permissions;
             Assert.Equal(["second", "shared"], actual.Order(StringComparer.Ordinal));
         });
 

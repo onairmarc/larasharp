@@ -47,7 +47,10 @@ public class PolicyRegistryGeneratorTests
             internal class Outer
             {
                 internal sealed class Comment : Model;
-                internal sealed class CommentPolicy : Policy<User, Comment>;
+                internal sealed class CommentPolicy : Policy<IPrincipalIdentity, Comment>
+                {
+                    public bool ViewAsync(IPrincipalIdentity principal, Comment comment) => true;
+                }
             }
             public class Unrelated { public void InvalidAsync() {} }
             """;
@@ -85,6 +88,7 @@ public class PolicyRegistryGeneratorTests
 
     [Theory]
     [InlineData("bool ViewAsync()")]
+    [InlineData("bool ViewAsync(IPrincipalIdentity principal, Post post)")]
     [InlineData("bool ViewAsync(Post post, User user)")]
     [InlineData("bool ViewAsync(User user, Model model)")]
     [InlineData("bool ViewAsync(User user, Post post, int extra)")]

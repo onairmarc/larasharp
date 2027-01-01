@@ -104,7 +104,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 
     private static bool ValidateActions(SourceProductionContext context, Compilation compilation, INamedTypeSymbol type, INamedTypeSymbol contract)
     {
-        var user = contract.TypeArguments[0];
+        var principal = contract.TypeArguments[0];
         var model = contract.TypeArguments[1];
         var valid = true;
         for (var current = type; current is not null && !SymbolEqualityComparer.Default.Equals(current, contract); current = current.BaseType)
@@ -119,7 +119,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 
                 var parameters = method.Parameters;
                 if (!method.IsGenericMethod && parameters.Length is 1 or 2 && parameters.All(parameter => parameter.RefKind == RefKind.None) &&
-                    SymbolEqualityComparer.Default.Equals(parameters[0].Type, user) &&
+                    SymbolEqualityComparer.Default.Equals(parameters[0].Type, principal) &&
                     (parameters.Length == 1 || SymbolEqualityComparer.Default.Equals(parameters[1].Type, model)) &&
                     method.RefKind == RefKind.None && IsActionResult(compilation, method.ReturnType))
                 {
@@ -127,7 +127,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
                 }
 
                 var location = method.Locations.FirstOrDefault(item => item.IsInSource) ?? type.Locations.FirstOrDefault();
-                context.ReportDiagnostic(Diagnostic.Create(InvalidAction, location, method, user, model));
+                context.ReportDiagnostic(Diagnostic.Create(InvalidAction, location, method, principal, model));
                 valid = false;
             }
         }

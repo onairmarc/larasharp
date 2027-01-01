@@ -66,8 +66,9 @@ Open [your profile](http://localhost:5180/profile). The app redirects guests to 
 
 ### Check widget access
 
-`GET /api/widgets/{id}` requires the `widgets.view` permission. A bearer token also needs `widgets:read`. The development account starts without grants.
-To grant access, resolve `IRBAC<User>` from `LaraSharp.Auth.RBAC` in a trusted scope and call `await access.ForUser(user).GivePermissionAsync("widgets.view")`.
+`GET /api/widgets/{id}` requires `widgets.view`. A bearer token must also allow that same name. The development account starts without roles.
+Resolve `IRBAC<User>` in a trusted scope, call `await access.ForRole("reader").GivePermissionAsync("widgets.view")`, then assign the role with
+`await access.ForUser(user).AssignRoleAsync("reader")` or `await access.ForServiceAccount(account).AssignRoleAsync("reader")`.
 The [widget route](Routes/WidgetRoutes.cs) loads the record and checks [WidgetPolicy](Policies/WidgetPolicy.cs). Missing and out-of-stock widgets both
 return 404. See [authorization](../LaraSharp/README.md#authorization) for role assignments and scoped checks.
 

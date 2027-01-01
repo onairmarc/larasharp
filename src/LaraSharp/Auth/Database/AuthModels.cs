@@ -1,5 +1,4 @@
 using LaraSharp.Auth.RBAC;
-using LaraSharp.Auth.RBAC.Database;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,9 +10,14 @@ internal sealed record AuthModels(Type UserType, bool ApiTokens = false, bool RB
     {
         var selected = models.Contains(UserType) ? models : models.Append(UserType);
 
+        if (RBAC || ApiTokens)
+        {
+            selected = selected.Append(typeof(ServiceAccount));
+        }
+
         if (RBAC)
         {
-            selected = selected.Concat(RBACModels.Types);
+            selected = selected.Concat([typeof(UserRole), typeof(ServiceAccountRole), typeof(RolePermission), typeof(Role), typeof(Permission)]);
         }
 
         return ApiTokens ? selected.Prepend(typeof(PersonalAccessToken)) : selected;
@@ -22,24 +26,26 @@ internal sealed record AuthModels(Type UserType, bool ApiTokens = false, bool RB
     internal void ConfigureRelationships(IConventionModelBuilder builder)
     {
         // EF discovers the key properties after model initialization.
-        var owner = builder.Metadata.FindEntityType(UserType)!;
         if (RBAC)
         {
-            ConfigureUser(typeof(UserRole), nameof(UserRole.UserId));
-            ConfigureUser(typeof(UserPermission), nameof(UserPermission.UserId));
+            ConfigureOwner(typeof(UserRole), nameof(UserRole.UserId), UserType);
+            ConfigureOwner(typeof(ServiceAccountRole), nameof(ServiceAccountRole.ServiceAccountId), typeof(ServiceAccount));
         }
 
         if (ApiTokens)
         {
-            ConfigureUser(typeof(PersonalAccessToken), nameof(PersonalAccessToken.UserId));
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.UserId), UserType);
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.ServiceAccountId), typeof(ServiceAccount));
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.CreatedBy), UserType, DeleteBehavior.SetNull);
         }
 
-        void ConfigureUser(Type type, string property)
+        void ConfigureOwner(Type type, string property, Type ownerType, DeleteBehavior onDelete = DeleteBehavior.Cascade)
         {
+            var owner = builder.Metadata.FindEntityType(ownerType)!;
             var entity = builder.Metadata.FindEntityType(type)!;
-            var userId = entity.FindProperty(property)!;
-            entity.Builder.HasRelationship(owner, [userId], fromDataAnnotation: true)
-                ?.OnDelete(DeleteBehavior.Cascade, fromDataAnnotation: true);
+            var ownerId = entity.FindProperty(property)!;
+            entity.Builder.HasRelationship(owner, [ownerId], fromDataAnnotation: true)
+                ?.OnDelete(onDelete, fromDataAnnotation: true);
         }
     }
 }

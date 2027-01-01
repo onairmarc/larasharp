@@ -1,5 +1,11 @@
 namespace LaraSharp.Auth.RBAC;
 
+public sealed record RBACOptions
+{
+    public bool RegisterMigrations { get; set; } = true;
+    public bool UseDatabaseStore { get; set; } = true;
+}
+
 public interface IRBAC<TUser> : IAccess where TUser : Authenticatable
 {
     IRBAC<TUser> ForTeam(long id);
@@ -7,24 +13,23 @@ public interface IRBAC<TUser> : IAccess where TUser : Authenticatable
     /// <summary>Without a tenant, checks deny access and mutations throw.</summary>
     IRBAC<TUser> ForCurrentTenant();
 
-    IUserAccess ForUser(TUser user);
+    IUserRoles ForUser(TUser user);
+
+    IUserRoles ForServiceAccount(ServiceAccount account);
 
     /// <summary>Role definitions apply across teams. Change them through the unscoped service.</summary>
     IPermissionAssignments ForRole(RoleName role);
 }
 
+/// <summary>Checks the current principal's permissions. When a token is present, it must allow each permission that counts toward a match.</summary>
 public interface IAccess
 {
-    Task<bool> HasRoleAsync(RoleName role);
-    Task<bool> HasAnyRoleAsync(params RoleName[] roles);
-    Task<bool> HasAllRolesAsync(params RoleName[] roles);
-
     Task<bool> HasPermissionAsync(PermissionName permission);
     Task<bool> HasAnyPermissionAsync(params PermissionName[] permissions);
     Task<bool> HasAllPermissionsAsync(params PermissionName[] permissions);
 }
 
-public interface IUserAccess : IAccess, IPermissionAssignments
+public interface IUserRoles
 {
     protected Task ChangeRolesAsync(RBACChange change, RoleName[] roles);
 

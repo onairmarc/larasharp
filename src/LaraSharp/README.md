@@ -114,9 +114,9 @@ Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app m
 
 ### API tokens
 
-Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Use the same calls in the EF design-time factory. The framework registers
-`202612310001_create_personal_access_tokens` and adds `PersonalAccessToken` to the EF model. Set `RegisterMigrations = false` in `WithApiTokens` if you manage
-the token table yourself. The shipped migration references `users.id` and deletes tokens when you delete their owner.
+Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Repeat these calls in the EF design-time factory. The migrations create
+`personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types. Rolling back that upgrade deletes service tokens
+and keeps user tokens. Set `RegisterMigrations = false` if you manage the schema yourself. Database-backed RBAC also registers the shared service account table.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
@@ -129,7 +129,7 @@ var builder = LaraSharp.Application.Configure(args)
     });
 ```
 
-Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
+Inject `ApiTokens<User>` to manage credentials for a saved user or service account. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
 session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs). Save or discard pending changes on the
 shared `DbContext` before calling `CreateTokenAsync()`. It rejects issuance if changes are pending. The serialized abilities must fit in 65,535 UTF-8 bytes,
 including JSON escaping.
@@ -153,13 +153,30 @@ api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:rea
   `RequireApiAuth()` group. Ordinary `RequireAuthorization()` routes keep the application's default scheme. Missing credentials return 401 and missing abilities
   return 403. With API tokens enabled, API authorization rejects principals that combine different authenticated identities. Only a selected bearer identity skips
   default CSRF checks. Explicit antiforgery requirements still apply.
-- `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
-  the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
+- `Auth<TUser>.Check()` recognizes either identity. `IdentityAsync()` returns the authenticated user or service account. For service tokens, `Id()` and `UserAsync()`
+  return null and `CurrentServiceAccount()` returns the account. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check token abilities
+  alone. First-party sessions pass ability checks. Use `RequirePermission` to enforce both the owner's grants and the token limit.
 - `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict
   deletion to that owner. `RevokeCurrentTokenAsync()` revokes the requesting token. Browser logout and security stamp changes leave tokens valid.
 - Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs.
 - For handler tests, import `LaraSharp.Testing` and call `await context.ActingAsAsync(user, "reports:read")` on a test `HttpContext` with scoped request services.
   This sets a request identity without creating a token in the database. Use a real credential to test HTTP authentication.
+
+#### Service accounts
+
+Inject `ServiceAccounts` to create and manage machine identities. A service account has its own roles and tokens, independent of the operator who created them.
+To limit a route to human users, chain `RequireApiAuth().RequireUser()`. `RequireServiceAccount()` accepts only a service account's bearer token.
+
+```csharp
+var account = await accounts.CreateAsync("Inventory sync");
+await rbac.ForRole("inventory-reader").SyncPermissionsAsync("widgets.view", "widgets.list");
+await rbac.ForServiceAccount(account).AssignRoleAsync("inventory-reader");
+var issued = await tokens.CreateTokenAsync(account, "Warehouse", abilities: ["widgets.view"]);
+```
+
+`CreatedBy` records the signed-in human issuer, if any. Deleting the issuer clears that reference. Deleting the owner revokes its tokens.
+`accounts.SetEnabledAsync(account.Id, false)` blocks issuance and authentication until you reenable the account. Use `tokens.RevokeAllTokensAsync(account)`
+to invalidate existing credentials permanently. Service tokens also work without RBAC when routes use standalone ability checks.
 
 #### First-party SPAs
 
@@ -185,7 +202,7 @@ indicates a different origin. Configure each development origin, including its p
 
 ### Authorization
 
-Authorization decides what a user may do. Use `WithAuthorization()` to define named gates or select policies explicitly. Add `WithRBAC()` for stored grants.
+Authorization decides what an identity may do. Use `WithAuthorization()` to define named gates or select policies explicitly. Add `WithRBAC()` for stored grants.
 `WithAuthentication()` registers `IGate` from `LaraSharp.Auth.Access` and enables policy discovery.
 Import `LaraSharp.Auth` for endpoint extensions.
 
@@ -209,44 +226,37 @@ Class gates and policies opt into guest access with a nullable user parameter on
 
 #### Roles and permissions
 
-Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current user's global roles and permissions. Use `IRBAC<User>` to select a team, user, or role
-and manage assignments. Both interfaces resolve to the same scoped service by default.
+Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current identity's global permissions. Use `IRBAC<User>` to select a team or manage assignments.
+Both interfaces resolve to the same scoped service by default.
 
-A role groups permissions. A user can receive the same permission directly and through multiple roles.
-Removing one grant leaves the others in effect. Names are case-sensitive and can't end in a space. Use strings or enums. `[RBACName("widgets.view")]` keeps the
+A role groups permissions. Users and service accounts inherit permissions only through their assigned roles. Check permissions for access decisions.
+Removing one role leaves grants from other roles in effect. Names are case-sensitive and can't end in a space. Use strings or enums. `[RBACName("widgets.view")]` keeps the
 stored name stable through renames. Without the attribute, the member name is the stored value. Enum aliases and undefined values are invalid.
 
 ```csharp
 await access.ForRole("reader").SyncPermissionsAsync("widgets.view", "widgets.list");
 
-var member = access.ForTeam(42).ForUser(user);
-await member.AssignRoleAsync("reader");
-await member.GivePermissionAsync("widgets.export");
-
-bool canView = await member.HasPermissionAsync("widgets.view");
-bool canExport = await member.HasAllPermissionsAsync("widgets.view", "widgets.export");
+await access.ForTeam(42).ForUser(user).AssignRoleAsync("reader");
+bool canView = await access.ForTeam(42).HasPermissionAsync("widgets.view");
 ```
 
-Call `access.HasRoleAsync("reader")` to check the current identity. `ForUser(user)` selects a specific account without changing the request identity.
-Select the team first for team assignments. Use `HasAnyRoleAsync`, `HasAllRolesAsync`, `HasAnyPermissionAsync`, or `HasAllPermissionsAsync` for multiple names.
-Empty checks deny access.
+`HasPermissionAsync`, `HasAnyPermissionAsync`, and `HasAllPermissionsAsync` check the current identity. Each permission must appear in both the owner's grants
+and the token's allowed abilities. Sessions and unrestricted tokens use all current grants. Empty checks deny access.
 
-`ForUser` and `ForRole` both support `GivePermissionAsync`, `RemovePermissionAsync`, and `SyncPermissionsAsync`. Only `ForUser` exposes `AssignRoleAsync`,
-`RemoveRoleAsync`, and `SyncRolesAsync`. Each method accepts one or more names. Sync replaces direct assignments in the selected scope. An empty sync clears
+`ForRole` supports `GivePermissionAsync`, `RemovePermissionAsync`, and `SyncPermissionsAsync`. `ForUser` and `ForServiceAccount` expose `AssignRoleAsync`,
+`RemoveRoleAsync`, and `SyncRolesAsync`. Sync replaces assignments in the selected scope. An empty sync clears
 them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped context. Finish unrelated pending changes
 before modifying grants.
 
-Custom assignment types implement `IPermissionAssignments.ChangePermissionsAsync(RBACChange change, PermissionName[] permissions)` explicitly.
-User assignments also implement `IUserAccess.ChangeRolesAsync(RBACChange change, RoleName[] roles)` explicitly. The public methods select `Add`, `Remove`,
-or `Sync` for you. Custom `IRBACStore<TUser>` implementations keep their existing contract.
+Custom `IRBACStore<TUser>` implementations must distinguish users from service accounts using `PrincipalId.IsServiceAccount`. Numeric IDs can overlap.
 
 `access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage
 their permissions through the unscoped service. Register a scoped `ITenantProvider` to use `access.ForCurrentTenant()`. Without a tenant, checks return false
 and writes throw. Resolve tenant membership in trusted application code before selecting a team. A route value alone doesn't prove membership.
 
-`WithRBAC()` adds `roles`, `permissions`, `role_user`, `permission_user`, and `permission_role` to EF and registers a reversible migration. Select it in the
+`WithRBAC()` adds `roles`, `permissions`, `role_user`, `role_service_account`, `service_accounts`, and `permission_role` to EF. Select it in the
 design-time factory too. Positive team IDs identify teams. The database reserves zero for global grants so composite keys prevent duplicate assignments.
-The scoped EF store reuses effective grants by user and team during a request outside transactions. Its writes clear that cache. Other requests see changes
+The scoped EF store reuses effective grants by identity and team during a request outside transactions. Its writes clear that cache. Other requests see changes
 on their next lookup. Cookies and tokens don't carry a copy of these grants.
 
 #### Gates and resource policies
@@ -271,8 +281,8 @@ or enums for custom actions. Return `bool` or `AuthorizationResponse` directly o
 
 The [policy generator](../LaraSharp.Generators/README.md) records mappings in each assembly. `WithRoutes<T>()` selects the assembly for discovery.
 `AddPolicy` overrides a discovered mapping. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or
-permission with the same name can't bypass the policy. `WithRBAC(options => options.PermissionsAsGates = true)` lets an unregistered, resource-free ability
-check the user's global permissions. The default is off.
+permission with the same name can't bypass the policy. Gates never fall back to permissions. A `Policy<User, Widget>` applies to human users.
+Use `Policy<IPrincipalIdentity, Widget>` with `IPrincipalIdentity` action parameters to accept both users and service accounts.
 
 For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp
 compiles delegates for class gates and policy methods at host build. A global `options.Before((user, ability, resource) => ...)` can return `true`
@@ -286,8 +296,8 @@ including decisions from `Before`.
 
 #### Route checks and overrides
 
-Use `RequireCan("verified")`, `RequireRole`, `RequireAnyRole`, `RequireAllRoles`, `RequirePermission`, `RequireAnyPermission`, and `RequireAllPermissions` on
-routes or groups. They require a signed-in LaraSharp user and add ASP.NET Core authorization requirements. Each requirement must pass. Route RBAC checks use the
+Use `RequireCan("verified")`, `RequirePermission`, `RequireAnyPermission`, and `RequireAllPermissions` on
+routes or groups. They require a signed-in LaraSharp identity and add ASP.NET Core authorization requirements. Each requirement must pass. Route RBAC checks use the
 global scope. Named gates can return `DenyAsNotFound()` to send a 404 instead of a 403.
 Load the resource in the handler before evaluating a policy, as in [WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
 
@@ -298,11 +308,10 @@ the authoritative record from storage. Never trust owner or tenant fields submit
 ```csharp
 routes.Get("/widgets/{id:long}", ShowAsync)
     .RequireApiAuth()
-    .RequireAbilities("widgets:read")
     .RequirePermission("widgets.view");
 ```
 
-The bearer token must allow `widgets:read` and its owner must have `widgets.view`. A first-party session still needs the user permission.
+The bearer token must allow `widgets.view` and its owner must have `widgets.view`. A first-party session still needs the user permission.
 
 Use `builder.AddScoped<IRBACStore<User>, CompanyStore>()` with `WithRBAC(options => options.UseDatabaseStore = false)` to supply external storage and
 omit the RBAC models and migration. Set only `RegisterMigrations = false` to keep the EF model and manage the schema yourself. Register `IRBAC<User>`,

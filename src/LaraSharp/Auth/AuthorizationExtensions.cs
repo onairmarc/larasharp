@@ -53,15 +53,6 @@ public static class AuthorizationExtensions
         }));
     }
 
-    public static TBuilder RequireRole<TBuilder>(this TBuilder builder, RoleName role) where TBuilder : IEndpointConventionBuilder
-        => builder.RequireAllRoles(role);
-
-    public static TBuilder RequireAnyRole<TBuilder>(this TBuilder builder, params RoleName[] roles) where TBuilder : IEndpointConventionBuilder
-        => RequireAccess(builder, roles, (access, names) => access.HasAnyRoleAsync(names));
-
-    public static TBuilder RequireAllRoles<TBuilder>(this TBuilder builder, params RoleName[] roles) where TBuilder : IEndpointConventionBuilder
-        => RequireAccess(builder, roles, (access, names) => access.HasAllRolesAsync(names));
-
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, PermissionName permission) where TBuilder : IEndpointConventionBuilder
         => builder.RequireAllPermissions(permission);
 
@@ -71,9 +62,8 @@ public static class AuthorizationExtensions
     public static TBuilder RequireAllPermissions<TBuilder>(this TBuilder builder, params PermissionName[] permissions) where TBuilder : IEndpointConventionBuilder
         => RequireAccess(builder, permissions, (access, names) => access.HasAllPermissionsAsync(names));
 
-    private static TBuilder RequireAccess<TBuilder, TName>(TBuilder builder, TName[] names, Func<IAccess, TName[], Task<bool>> check)
+    private static TBuilder RequireAccess<TBuilder>(TBuilder builder, PermissionName[] names, Func<IAccess, PermissionName[], Task<bool>> check)
         where TBuilder : IEndpointConventionBuilder
-        where TName : struct
     {
         ArgumentNullException.ThrowIfNull(names);
         if (names.Length == 0 || names.Contains(default))

@@ -4,15 +4,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LaraSharp.Auth.RBAC;
 
+[Table("roles")]
+public sealed class Role : RBACGrant;
+
 [Table("permissions")]
+public sealed class Permission : RBACGrant;
+
 [Index(nameof(Name), IsUnique = true)]
-public sealed class Permission : Database.IRBACGrant
+public abstract class RBACGrant
 {
+    internal const int MaxNameLength = 255;
+
+    internal RBACGrant() { }
+
     [Column("id")]
-    public long Id { get; private set; }
+    public long Id { get; internal set; }
 
     [Column("name")]
-    [MaxLength(Database.RBACModels.MaxNameLength)]
+    [MaxLength(MaxNameLength)]
     [MySqlCollation("utf8mb4_bin")]
     public required string Name { get; init; }
 

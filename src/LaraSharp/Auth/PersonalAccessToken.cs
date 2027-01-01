@@ -2,12 +2,15 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using LaraSharp.Auth.RBAC;
 using Microsoft.EntityFrameworkCore;
 
 namespace LaraSharp.Auth;
 
 [Table("personal_access_tokens")]
 [Index(nameof(UserId))]
+[Index(nameof(ServiceAccountId))]
+[Index(nameof(CreatedBy))]
 [Index(nameof(TokenHash), IsUnique = true)]
 [Index(nameof(ExpiresAt))]
 public sealed class PersonalAccessToken
@@ -26,7 +29,13 @@ public sealed class PersonalAccessToken
     public long Id { get; private set; }
 
     [Column("user_id")]
-    public long UserId { get; internal init; }
+    public long? UserId { get; internal init; }
+
+    [Column("service_account_id")]
+    public long? ServiceAccountId { get; internal init; }
+
+    [Column("created_by")]
+    public long? CreatedBy { get; internal init; }
 
     [Column("name")]
     [MaxLength(MaxNameLength)]
@@ -78,6 +87,9 @@ public sealed class PersonalAccessToken
 
     public bool Can(string ability)
         => Abilities.Contains(AllAbilities) || Abilities.Contains(ability, StringComparer.Ordinal);
+
+    public bool Can(PermissionName ability)
+        => Can(ability.Value);
 
     internal static IReadOnlyList<string> ValidateAbilities(IEnumerable<string>? abilities)
     {

@@ -6,6 +6,7 @@ namespace LaraSharp.Auth.Access;
 internal sealed class PolicyActions
 {
     private readonly Type _policy;
+    private readonly Type _principal;
     private readonly AuthorizationMethod? _before;
     private readonly Dictionary<string, AuthorizationMethod> _classActions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, AuthorizationMethod> _instanceActions = new(StringComparer.OrdinalIgnoreCase);
@@ -13,10 +14,20 @@ internal sealed class PolicyActions
     internal PolicyActions(Type user, Type model, Type policy)
     {
         _policy = policy;
+        _principal = user;
+        for (var current = policy.BaseType; current is not null; current = current.BaseType)
+        {
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(Policy<,>))
+            {
+                _principal = current.GetGenericArguments()[0];
+                break;
+            }
+        }
+
         foreach (var method in policy.GetMethods(BindingFlags.Public | BindingFlags.Instance))
         {
             var parameters = method.GetParameters();
-            var acceptsUser = !method.ContainsGenericParameters && parameters is [var account, ..] && account.ParameterType == user;
+            var acceptsPrincipal = !method.ContainsGenericParameters && parameters is [var account, ..] && account.ParameterType == _principal;
 
             if (method.Name == "BeforeAsync")
             {
@@ -27,16 +38,16 @@ internal sealed class PolicyActions
                     [_, var ability, var resource] => ability.ParameterType == typeof(string) && resource.ParameterType == model,
                     _ => false
                 };
-                if (_before is not null || !acceptsUser || !validParameters)
+                if (_before is not null || !acceptsPrincipal || !validParameters)
                 {
-                    throw new InvalidOperationException($"Expected one {policy}.BeforeAsync accepting the user, optional ability name, and optional model.");
+                    throw new InvalidOperationException($"Expected one {policy}.BeforeAsync accepting the principal, optional ability name, and optional model.");
                 }
 
                 _before = new AuthorizationMethod(method, before: true);
                 continue;
             }
 
-            if (method.IsSpecialName || !acceptsUser || method.DeclaringType == typeof(object))
+            if (method.IsSpecialName || !acceptsPrincipal || method.DeclaringType == typeof(object))
             {
                 continue;
             }
@@ -60,7 +71,7 @@ internal sealed class PolicyActions
         }
     }
 
-    internal async Task<AuthorizationResponse?> InspectAsync(IServiceProvider services, Authenticatable? user, string ability, object resource)
+    internal async Task<AuthorizationResponse?> InspectAsync(IServiceProvider services, IPrincipalIdentity? principal, string ability, object resource)
     {
         var actions = resource is Type ? _classActions : _instanceActions;
         if (!actions.TryGetValue(ability, out var action))
@@ -68,17 +79,17 @@ internal sealed class PolicyActions
             return null;
         }
 
-        if (user is null && !action.Guests)
+        if (principal is null ? !action.Guests : !_principal.IsInstanceOfType(principal))
         {
             return AuthorizationResponse.Deny();
         }
 
         var policy = services.GetRequiredService(_policy);
-        if (_before is not null && await _before.BeforeAsync(policy, user, ability, resource) is { } decision)
+        if (_before is not null && await _before.BeforeAsync(policy, principal, ability, resource) is { } decision)
         {
             return decision;
         }
 
-        return await action.CheckAsync(policy, user, resource);
+        return await action.CheckAsync(policy, principal, resource);
     }
 }
