@@ -9,16 +9,28 @@ namespace LaraSharp.Auth;
 internal sealed class ApiIdentity
 {
     private const string BindingClaim = "LaraSharp.ApiToken.Binding";
+    private const string ServiceAccountClaim = "LaraSharp.ApiToken.ServiceAccountId";
     internal const string ApiScheme = "LaraSharp.Api";
     internal const string TokenScheme = "LaraSharp.ApiToken";
 
     private readonly ClaimsIdentity _identity;
-    private readonly string _userIdClaimType;
+    private readonly string _ownerClaimType;
+    private readonly ServiceAccount? _account;
 
     private ApiIdentity(ClaimsIdentity source, ClaimsIdentityOptions claims)
     {
         _identity = new ClaimsIdentity(source.Claims, TokenScheme, claims.UserNameClaimType, claims.RoleClaimType);
-        _userIdClaimType = claims.UserIdClaimType;
+        _ownerClaimType = claims.UserIdClaimType;
+    }
+
+    internal ApiIdentity(ServiceAccount account)
+    {
+        _account = account;
+        _ownerClaimType = ServiceAccountClaim;
+        _identity = new ClaimsIdentity([
+            new Claim(ServiceAccountClaim, account.Id.ToString(CultureInfo.InvariantCulture)),
+            new Claim(ClaimTypes.Name, account.Name)
+        ], TokenScheme);
     }
 
     internal static async Task<ApiIdentity?> CreateAsync<TUser>(SignInManager<TUser> signIn, TUser user) where TUser : Authenticatable
@@ -32,7 +44,7 @@ internal sealed class ApiIdentity
     internal ClaimsPrincipal Bind(HttpContext context, PersonalAccessToken token)
     {
         // Claims transformations can clone an identity, so bind the token to a request-specific claim.
-        var binding = new TokenBinding(_userIdClaimType, token);
+        var binding = new TokenBinding(_ownerClaimType, token, _account);
         _identity.AddClaim(new Claim(BindingClaim, binding.Id));
         context.Features.Set(binding);
 
@@ -40,6 +52,12 @@ internal sealed class ApiIdentity
     }
 
     internal static PersonalAccessToken? CurrentToken(HttpContext? context)
+        => CurrentBinding(context)?.Token;
+
+    internal static ServiceAccount? CurrentServiceAccount(HttpContext context)
+        => CurrentBinding(context)?.Account;
+
+    internal static (PersonalAccessToken Token, ServiceAccount? Account)? CurrentBinding(HttpContext? context)
     {
         if (context?.Features.Get<TokenBinding>() is not { } binding ||
             SelectedIdentity(context.User) is not { AuthenticationType: TokenScheme } identity)
@@ -47,16 +65,17 @@ internal sealed class ApiIdentity
             return null;
         }
 
-        return binding.Matches(identity) ? binding.Token : null;
+        return binding.Matches(identity) ? (binding.Token, binding.Account) : null;
     }
 
-    private sealed record TokenBinding(string UserIdClaimType, PersonalAccessToken Token)
+    private sealed record TokenBinding(string OwnerClaimType, PersonalAccessToken Token, ServiceAccount? Account)
     {
         internal string Id { get; } = Guid.NewGuid().ToString("N");
 
         internal bool Matches(ClaimsIdentity identity)
-            => identity.HasClaim(BindingClaim, Id) &&
-               identity.FindFirst(UserIdClaimType)?.Value == Token.UserId.ToString(CultureInfo.InvariantCulture);
+            => identity.HasClaim(BindingClaim, Id) && Account?.Id == Token.ServiceAccountId &&
+               Token.OwnerId is { } owner &&
+               identity.FindFirst(OwnerClaimType)?.Value == owner.Id.ToString(CultureInfo.InvariantCulture);
     }
 
     internal static bool TokenCan(HttpContext context, string ability)

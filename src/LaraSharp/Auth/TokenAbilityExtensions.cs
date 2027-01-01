@@ -20,7 +20,7 @@ public static class TokenAbilityExtensions
             throw new ArgumentException("Specify at least one ability and use a nonblank name for each ability.", nameof(abilities));
         }
 
-        return builder.RequireAuthorization(new ApiAuthorization(context =>
+        return builder.RequireAuthorization(new EndpointAuthorization(context =>
         {
             if (ApiIdentity.CurrentToken(context) is not { } token)
             {

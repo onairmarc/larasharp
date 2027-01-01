@@ -1,5 +1,9 @@
+using System.Runtime.CompilerServices;
+using LaraSharp.Auth.Database;
+using LaraSharp.Auth.RBAC;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LaraSharp.Auth;
 
@@ -25,24 +29,22 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
 
     /// <summary>Omit abilities to grant all abilities. Pass an empty collection to grant none.</summary>
     /// <exception cref="InvalidOperationException">The shared database context has unsaved changes.</exception>
-    public async Task<NewAccessToken> CreateTokenAsync(TUser user, string name, IEnumerable<string>? abilities = null,
+    public async Task<NewAccessToken> CreateTokenAsync(IPrincipalIdentity owner, string name, IEnumerable<string>? abilities = null,
         DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(user);
+        var principal = PrincipalId.From<TUser>(owner);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, PersonalAccessToken.MaxNameLength, nameof(name));
         var grants = PersonalAccessToken.ValidateAbilities(abilities);
-
-        if (user.Id <= 0 || !await _database.Set<TUser>().AnyAsync(owner => owner.Id == user.Id, cancellationToken))
-        {
-            throw new ArgumentException("The token owner must be a saved user.", nameof(user));
-        }
+        await ValidateOwnerAsync(principal, cancellationToken);
 
         var credential = TokenCredential.Generate(_options.TokenPrefix);
         var now = _clock.GetUtcNow().UtcDateTime;
         var token = new PersonalAccessToken
         {
-            UserId = user.Id,
+            UserId = principal.UserId,
+            ServiceAccountId = principal.ServiceAccountId,
+            CreatedBy = _accessor.HttpContext?.RequestServices.GetRequiredService<Auth<TUser>>().Id(),
             Name = name,
             TokenHash = credential.Hash(),
             Abilities = grants,
@@ -50,19 +52,29 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             CreatedAt = now,
             UpdatedAt = now
         };
-        await SaveTokenAsync(token, cancellationToken);
+        await _database.InsertAuthRecordAsync(token, "creating an API token", cancellationToken);
 
         return new NewAccessToken(token, credential.ForToken(token.Id));
     }
 
-    public async Task<IReadOnlyList<PersonalAccessToken>> GetTokensAsync(TUser user, int page = 1, int pageSize = DefaultPageSize,
+    // Keep empty collection expressions and string lists on the string overload.
+    [OverloadResolutionPriority(-1)]
+    public Task<NewAccessToken> CreateTokenAsync(IPrincipalIdentity owner, string name, IEnumerable<PermissionName> abilities,
+        DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default)
+        => CreateTokenAsync(owner, name, abilities.Select(permission => permission.Value), expiresAt, cancellationToken);
+
+    internal Task<ServiceAccount?> FindEnabledAccountAsync(long id, CancellationToken cancellationToken)
+        => _database.Set<ServiceAccount>().AsNoTracking().SingleOrDefaultAsync(account => account.Id == id && account.IsEnabled, cancellationToken);
+
+    public async Task<IReadOnlyList<PersonalAccessToken>> GetTokensAsync(IPrincipalIdentity owner, int page = 1, int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
+        var owned = OwnedBy(owner);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(page);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, MaxPageSize);
 
-        return await OwnedBy(user)
+        return await owned
             .AsNoTracking()
             .OrderByDescending(token => token.Id)
             .Skip(checked((page - 1) * pageSize))
@@ -70,19 +82,15 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
             .ToListAsync(cancellationToken);
     }
 
-    public Task<bool> RevokeTokenAsync(TUser user, long id, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(user);
+    public async Task<bool> RevokeTokenAsync(IPrincipalIdentity owner, long id, CancellationToken cancellationToken = default)
+        => await OwnedBy(owner).Where(token => token.Id == id).ExecuteDeleteAsync(cancellationToken) != 0;
 
-        return RevokeAsync(user.Id, id, cancellationToken);
-    }
-
-    public Task<int> RevokeAllTokensAsync(TUser user, CancellationToken cancellationToken = default)
-        => OwnedBy(user).ExecuteDeleteAsync(cancellationToken);
+    public Task<int> RevokeAllTokensAsync(IPrincipalIdentity owner, CancellationToken cancellationToken = default)
+        => OwnedBy(owner).ExecuteDeleteAsync(cancellationToken);
 
     public async Task<bool> RevokeCurrentTokenAsync(CancellationToken cancellationToken = default)
         => ApiIdentity.CurrentToken(_accessor.HttpContext) is { } current &&
-           await RevokeAsync(current.UserId, current.Id, cancellationToken);
+           await Tokens.Where(token => token.Id == current.Id && token.TokenHash == current.TokenHash).ExecuteDeleteAsync(cancellationToken) != 0;
 
     public Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default)
     {
@@ -103,7 +111,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         var token = await Tokens.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, cancellationToken);
         var now = _clock.GetUtcNow().UtcDateTime;
 
-        if (token is null || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
+        if (token?.OwnerId is null || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now))
         {
             return null;
         }
@@ -114,7 +122,8 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     internal async Task<PersonalAccessToken?> RecordUsageAsync(PersonalAccessToken token, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash);
+        var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash &&
+                                                          row.UserId == token.UserId && row.ServiceAccountId == token.ServiceAccountId);
         var updated = await verified
             .Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
             .ExecuteUpdateAsync(setters => setters
@@ -133,35 +142,26 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         return token;
     }
 
-    private async Task SaveTokenAsync(PersonalAccessToken token, CancellationToken cancellationToken)
-    {
-        if (_database.ChangeTracker.HasChanges())
-        {
-            throw new InvalidOperationException("Save or discard pending database changes before creating an API token.");
-        }
-
-        var entry = Tokens.Add(token);
-
-        try
-        {
-            await _database.SaveChangesAsync(cancellationToken);
-        }
-        finally
-        {
-            entry.State = EntityState.Detached;
-        }
-    }
-
     private DateTime? CreationCutoff(DateTime now)
         => _options.Expiration is { } lifetime && lifetime.Ticks <= now.Ticks ? now - lifetime : null;
 
-    private IQueryable<PersonalAccessToken> OwnedBy(TUser user)
+    private async Task ValidateOwnerAsync(PrincipalId owner, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(user);
+        if (owner.UserId is long user && (user <= 0 || !await _database.Set<TUser>().AnyAsync(row => row.Id == user, cancellationToken)))
+        {
+            throw new ArgumentException("The token owner must be a saved user.", nameof(user));
+        }
 
-        return Tokens.Where(token => token.UserId == user.Id);
+        if (owner.ServiceAccountId is long account && (account <= 0 || await FindEnabledAccountAsync(account, cancellationToken) is null))
+        {
+            throw new ArgumentException("The token owner must be a saved, enabled service account.", nameof(account));
+        }
     }
 
-    private async Task<bool> RevokeAsync(long userId, long id, CancellationToken cancellationToken)
-        => await Tokens.Where(token => token.UserId == userId && token.Id == id).ExecuteDeleteAsync(cancellationToken) != 0;
+    private IQueryable<PersonalAccessToken> OwnedBy(IPrincipalIdentity owner)
+    {
+        var principal = PrincipalId.From<TUser>(owner);
+
+        return Tokens.Where(token => token.UserId == principal.UserId && token.ServiceAccountId == principal.ServiceAccountId);
+    }
 }

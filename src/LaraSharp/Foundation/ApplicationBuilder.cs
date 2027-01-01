@@ -2,7 +2,9 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using LaraSharp.Auth;
+using LaraSharp.Auth.Access;
 using LaraSharp.Auth.Providers;
+using LaraSharp.Auth.RBAC;
 using LaraSharp.Database.Internal;
 using LaraSharp.Database.Migrations;
 using LaraSharp.Database.Models;
@@ -89,10 +91,10 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         return this;
     }
 
-    public ApplicationBuilder WithAuth(Action<BrowserAuthOptions>? configure = null)
-        => WithAuth<User>(configure);
+    public ApplicationBuilder WithAuthentication(Action<BrowserAuthOptions>? configure = null)
+        => WithAuthentication<User>(configure);
 
-    public ApplicationBuilder WithAuth<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
+    public ApplicationBuilder WithAuthentication<TUser>(Action<BrowserAuthOptions>? configure = null) where TUser : Authenticatable
         => ConfigureAuthentication(() =>
         {
             if (_auth is not null)
@@ -100,7 +102,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
                 throw new InvalidOperationException("Browser authentication has already been registered.");
             }
 
-            var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuth.");
+            var database = _database ?? throw new InvalidOperationException("Call WithDatabase before WithAuthentication.");
             var provider = new AuthServiceProvider<TUser>(BrowserAuthOptions.Create(configure), database);
             provider.Register(this);
             _auth = provider;
@@ -109,8 +111,40 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     public ApplicationBuilder WithApiTokens(Action<ApiTokenOptions>? configure = null)
         => ConfigureAuthentication(() =>
         {
-            var auth = _auth ?? throw new InvalidOperationException("Call WithAuth before WithApiTokens.");
+            var auth = _auth ?? throw new InvalidOperationException("Call WithAuthentication before WithApiTokens.");
             auth.RegisterTokens(this, configure);
+        });
+
+    public ApplicationBuilder WithRBAC(Action<RBACOptions>? configure = null)
+        => ConfigureAuthentication(() =>
+        {
+            var auth = _auth ?? throw new InvalidOperationException("Call WithAuthentication before WithRBAC.");
+            auth.RegisterRBAC(this, configure);
+        });
+
+    public ApplicationBuilder WithAuthorization(Action<AuthorizationOptions<User>> configure)
+        => WithAuthorization<User>(configure);
+
+    public ApplicationBuilder WithAuthorization<TUser>(Action<AuthorizationOptions<TUser>> configure) where TUser : Authenticatable
+        => ConfigureAuthentication(() =>
+        {
+            ArgumentNullException.ThrowIfNull(configure);
+
+            if (_auth is not AuthServiceProvider<TUser> auth)
+            {
+                throw new InvalidOperationException("Call WithAuthentication before WithAuthorization and use the same user type for both.");
+            }
+
+            try
+            {
+                configure(auth.Authorization);
+            }
+            catch (Exception error)
+            {
+                FailProvider(auth.GetType(), "authorization configuration", error);
+
+                throw;
+            }
         });
 
     private ApplicationBuilder ConfigureAuthentication(Action register)
@@ -355,6 +389,8 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         {
             registry.Register(NativeBuilder.Services);
         }
+
+        _auth?.RegisterAuthorization(NativeBuilder.Services, _routeAssemblies);
 
         var app = NativeBuilder.Build();
         var application = new Application(app);

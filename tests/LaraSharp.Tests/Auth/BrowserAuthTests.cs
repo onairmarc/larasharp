@@ -49,13 +49,13 @@ public sealed class BrowserAuthTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void WithAuth_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
+    public void WithAuthentication_ReentrantConfiguration_RejectsOperationAndAllowsRetry(bool build)
     {
         var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
         {
         });
 
-        Assert.Throws<InvalidOperationException>(() => builder.WithAuth<User>(options =>
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuthentication<User>(options =>
         {
             if (build)
             {
@@ -63,12 +63,12 @@ public sealed class BrowserAuthTests
             }
             else
             {
-                builder.WithAuth<User>();
+                builder.WithAuthentication<User>();
             }
         }));
 
-        builder.WithAuth<User>();
-        Assert.Throws<InvalidOperationException>(() => builder.WithAuth<User>());
+        builder.WithAuthentication<User>();
+        Assert.Throws<InvalidOperationException>(() => builder.WithAuthentication<User>());
     }
 
     [Theory]

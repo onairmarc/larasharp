@@ -55,7 +55,7 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         {
             var builder = Application.Configure([])
                 .WithDatabase<Accounts>(options => options.UseSqlite(connection))
-                .WithAuth(options => options.LoginPath = loginPath);
+                .WithAuthentication(options => options.LoginPath = loginPath);
             configureRoutes?.Invoke(builder);
             builder.NativeBuilder.WebHost.UseTestServer();
             app = await builder.BuildAsync();

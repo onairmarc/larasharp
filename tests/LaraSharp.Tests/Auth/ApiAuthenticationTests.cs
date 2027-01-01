@@ -29,7 +29,7 @@ public sealed class ApiAuthenticationTests
     {
         var builder = Application.Configure([]).WithDatabase<BrowserAuthHost.Accounts>(_ =>
         {
-        }).WithAuth();
+        }).WithAuthentication();
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens(options =>
         {
             if (build)
@@ -52,7 +52,7 @@ public sealed class ApiAuthenticationTests
         {
         });
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens());
-        builder.WithAuth();
+        builder.WithAuthentication();
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.WithApiTokens(options => options.Expiration = TimeSpan.Zero));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.StatefulDomains = ["https://example.test"]));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.TokenPrefix = "bad|prefix"));
@@ -148,6 +148,83 @@ public sealed class ApiAuthenticationTests
     }
 
     [Fact]
+    public async Task RequireApiToken_ServiceAccount_SurvivesCreatorDeletionAndRevokesCurrentCredential()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<IdentityRoutes>());
+        using var login = await host.LoginAsync();
+        login.EnsureSuccessStatusCode();
+        using var issued = await host.SendAsync("/identity/issue", HttpMethod.Post);
+        issued.EnsureSuccessStatusCode();
+        var credential = await issued.Content.ReadAsStringAsync(ct);
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var account = await db.Set<ServiceAccount>().SingleAsync(ct);
+        var token = Assert.Single(await tokens.GetTokensAsync(account, cancellationToken: ct));
+        Assert.Equal(1L, token.CreatedBy);
+        Assert.Null(token.UserId);
+        Assert.Equal(account.Id, token.ServiceAccountId);
+
+        using var logout = await host.SendAsync("/end", HttpMethod.Post);
+        logout.EnsureSuccessStatusCode();
+        Assert.Equal(1, await db.Set<User>().ExecuteDeleteAsync(ct));
+        Assert.Null(Assert.Single(await tokens.GetTokensAsync(account, cancellationToken: ct)).CreatedBy);
+        using var response = await host.SendBearerAsync("/identity/service", credential);
+        Assert.Equal($"{account.Id}:sync:True", await response.Content.ReadAsStringAsync(ct));
+        using var revoke = await host.SendBearerAsync("/identity/revoke", credential, HttpMethod.Post);
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        using var after = await host.SendBearerAsync("/identity/service", credential);
+        Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task RequireApiToken_DisabledAccount_RejectsIssuanceAndUseWithoutRecordingUsage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<IdentityRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<ServiceAccounts>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var account = await accounts.CreateAsync("sync", ct);
+        var issued = await tokens.CreateTokenAsync(account, "worker", cancellationToken: ct);
+        Assert.Null(issued.AccessToken.CreatedBy);
+        Assert.Equal(1, await accounts.SetEnabledAsync(account.Id, false, ct));
+        await Assert.ThrowsAsync<ArgumentException>("account", () => tokens.CreateTokenAsync(account, "other", cancellationToken: ct));
+        using var denied = await host.SendBearerAsync("/identity/service", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, denied.StatusCode);
+        Assert.Null(Assert.Single(await tokens.GetTokensAsync(account, cancellationToken: ct)).LastUsedAt);
+        Assert.Equal(1, await accounts.SetEnabledAsync(account.Id, true, ct));
+        using var enabled = await host.SendBearerAsync("/identity/service", issued.PlainTextToken);
+        Assert.Equal($"{account.Id}:sync:True", await enabled.Content.ReadAsStringAsync(ct));
+        Assert.Equal(1, await accounts.DeleteAsync(account.Id, ct));
+        Assert.Empty(await tokens.GetTokensAsync(account, cancellationToken: ct));
+        using var deleted = await host.SendBearerAsync("/identity/service", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, deleted.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequireApiToken_InvalidOwnerCount_RejectsWithoutRecordingUsage(bool bothOwners)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<IdentityRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("sync", ct);
+        var issued = await tokens.CreateTokenAsync(new User { Id = 1 }, "phone", cancellationToken: ct);
+        var rows = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Set<PersonalAccessToken>();
+        await rows.ExecuteUpdateAsync(update => update
+            .SetProperty(token => token.UserId, bothOwners ? 1L : (long?)null)
+            .SetProperty(token => token.ServiceAccountId, bothOwners ? account.Id : (long?)null), ct);
+
+        using var response = await host.SendBearerAsync("/identity/token", issued.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null((await rows.SingleAsync(ct)).LastUsedAt);
+    }
+
+    [Fact]
     public async Task RequireApiToken_UnresolvableOwner_RejectsWithoutRecordingUsage()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -190,8 +267,13 @@ public sealed class ApiAuthenticationTests
         await context.ActingAsAsync(user, "read");
         var auth = scope.ServiceProvider.GetRequiredService<Auth<User>>();
         Assert.Equal(user.Id, auth.Id());
+        Assert.Equal(user.Id, (await auth.IdentityAsync())?.Id);
         Assert.True(auth.TokenCan("read"));
         Assert.True(auth.TokenCant("write"));
+        context.User = new ClaimsPrincipal();
+        Assert.Null(auth.CurrentAccessToken());
+        Assert.Null(auth.Id());
+        Assert.Null(await auth.IdentityAsync());
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApiTokens<User>>().GetTokensAsync(user,
             cancellationToken: TestContext.Current.CancellationToken));
     }
@@ -205,6 +287,21 @@ public sealed class ApiAuthenticationTests
                 group.Get("/", Identity);
                 group.Get("/managed", Identity).RequireAbilities("manage");
                 group.Get("/token", Identity).RequireApiToken();
+                group.Get("/service", async (Auth<User> auth) =>
+                {
+                    var account = auth.CurrentServiceAccount();
+                    var serviceOnly = auth.Check() && auth.Id() is null && await auth.UserAsync() is null && await auth.IdentityAsync() == account;
+
+                    return $"{account?.Id}:{account?.Name}:{serviceOnly}";
+                }).RequireApiToken();
+                group.Post("/issue", async (ServiceAccounts accounts, ApiTokens<User> tokens, CancellationToken ct) =>
+                {
+                    var account = await accounts.CreateAsync("sync", ct);
+
+                    return (await tokens.CreateTokenAsync(account, "worker", cancellationToken: ct)).PlainTextToken;
+                });
+                group.Post("/revoke", async (ApiTokens<User> tokens, CancellationToken ct) =>
+                    await tokens.RevokeCurrentTokenAsync(ct) ? Results.NoContent() : Results.BadRequest()).RequireApiToken();
                 group.Post("/write", () => Results.NoContent());
                 group.Post("/required", () => Results.NoContent()).WithMetadata(new RequireAntiforgeryTokenAttribute());
             }).RequireApiAuth();

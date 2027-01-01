@@ -28,7 +28,7 @@ internal sealed class PersonalAccessTokenHandler<TUser>(
         var cancellation = Context.RequestAborted;
         var token = await tokens.VerifyCredentialAsync(header[prefix.Length..], cancellation);
 
-        if (token is null || await ResolveOwnerAsync(token) is not { } identity)
+        if (token?.OwnerId is not { } owner || await ResolveOwnerAsync(owner) is not { } identity)
         {
             return AuthenticateResult.Fail("Invalid access token.");
         }
@@ -46,10 +46,17 @@ internal sealed class PersonalAccessTokenHandler<TUser>(
         return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }
 
-    private async Task<ApiIdentity?> ResolveOwnerAsync(PersonalAccessToken token)
+    private async Task<ApiIdentity?> ResolveOwnerAsync(PrincipalId owner)
     {
-        var owner = await signIn.UserManager.FindByIdAsync(token.UserId.ToString(CultureInfo.InvariantCulture));
+        if (owner.IsServiceAccount)
+        {
+            var account = await tokens.FindEnabledAccountAsync(owner.Id, Context.RequestAborted);
 
-        return owner is null ? null : await ApiIdentity.CreateAsync(signIn, owner);
+            return account is null ? null : new ApiIdentity(account);
+        }
+
+        var user = await signIn.UserManager.FindByIdAsync(owner.Id.ToString(CultureInfo.InvariantCulture));
+
+        return user is null ? null : await ApiIdentity.CreateAsync(signIn, user);
     }
 }

@@ -9,8 +9,9 @@ var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<ExampleDbContext>(
         models: ExampleDbContext.ConfigureModels,
         defaultConnectionString: "Data Source=example.db")
-    .WithAuth(options => options.LoginPath = "/login")
+    .WithAuthentication(options => options.LoginPath = "/login")
     .WithApiTokens()
+    .WithRBAC()
     .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,
@@ -21,6 +22,7 @@ var builder = LaraSharp.Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<AccountRoutes>()
     .WithRoutes<TokenRoutes>()
+    .WithRoutes<WidgetRoutes>(prefix: "/api")
     .WithRoutes<ApiRoutes>(prefix: "/api");
 
 if (builder.NativeBuilder.Environment.IsDevelopment())

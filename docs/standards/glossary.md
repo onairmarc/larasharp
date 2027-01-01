@@ -17,8 +17,13 @@
 
 ## Framework concepts
 
-- **Personal access token** — a named bearer credential issued to one user. LaraSharp stores a hash of the secret and tracks expiration and last use.
-- **Token ability** — a case-sensitive name that limits what a client can do with a personal access token. User authorization policies still apply.
+- **Service account** — an independent machine identity with its own roles and credentials.
+- **Personal access token** — a named bearer credential owned by one user. Service accounts use the same token infrastructure with separate ownership.
+- **Token ability** — a case-sensitive name that limits what a token can do. Permission checks also require a matching grant from the owner's roles.
+- **RBAC** — role-based access control. Users and service accounts receive permissions exclusively through roles in a global or team scope. Keep `RBAC` uppercase
+  in code.
+- **Gate** — an authorization check for a named action, evaluated for the current or an explicitly selected user.
+- **Resource policy** — a set of authorization actions for a model type or a specific instance.
 
 - **Application builder** — the wrapper that configures a native ASP.NET Core application and registers route definitions.
 - **Application** — the asynchronously disposable wrapper returned by `BuildAsync()`, exposing its root router and the native host.

@@ -2,8 +2,8 @@
 
 ## Structure
 
-`ServiceRegistryGenerator.cs` and `ModelRegistryGenerator.cs` generate separate registries. Both use `GeneratedTypeEligibility.cs` to check whether emitted code
-can reference a type. `DatabaseTypeNames.cs` names the database contracts. `DuplicateMiddlewareAnalyzer.cs` checks middleware declarations.
+`ServiceRegistryGenerator.cs`, `ModelRegistryGenerator.cs`, and `PolicyRegistryGenerator.cs` use `GeneratedTypeEligibility.cs` to check whether emitted code can
+reference a type. `DatabaseTypeNames.cs` names the database contracts. `DuplicateMiddlewareAnalyzer.cs` checks middleware declarations.
 
 ## Service registry generator
 
@@ -43,11 +43,26 @@ automatically.
 The registry is a standalone compile-time list of model types. It does not configure Entity Framework, discover models from referenced assemblies, or register
 models with an application.
 
+## Policy registry generator
+
+`PolicyRegistryGenerator` emits an assembly-level `GeneratedPolicyAttribute` for each concrete subclass of `LaraSharp.Auth.Access.Policy<TPrincipal, TModel>` in
+the consuming compilation. Each attribute identifies the model and policy types. The generator follows indirect inheritance and counts partial classes once. Use
+the selected user type for human-only policies or `IPrincipalIdentity` for policies that also accept service accounts. Model registrations and action parameters
+treat `dynamic` and `object` as the same runtime type, including in arrays and generic arguments. Registering both `List<dynamic>` and `List<object>` triggers
+`LARAVEL031`.
+
+- `LARAVEL030`: The policy or a containing type is open generic or inaccessible to assembly-level code.
+- `LARAVEL031`: Two policies in the compilation target the same model.
+- `LARAVEL032`: A public instance method ending in `Async`, except `BeforeAsync`, has an invalid signature. Use a non-generic method that takes `TPrincipal` and
+  optionally `TModel` by value. Return `bool` or `LaraSharp.Auth.Access.AuthorizationResponse` directly or through `Task<T>` or `ValueTask<T>`.
+
+All three diagnostics are errors. The generator omits conflicting or invalid mappings.
+
 ## Running and testing
 
-Run the [root build and tests](../../README.md#contributing). In `tests/LaraSharp.Tests/`, `ServiceRegistryGeneratorTests.cs` and
-`ModelRegistryGeneratorTests.cs` exercise generated output. `ModelRegistryIntegrationTests.cs` covers runtime use, and `DuplicateMiddlewareAnalyzerTests.cs`
-checks diagnostics.
+Run the [root build and tests](../../README.md#contributing). In `tests/LaraSharp.Tests/`, `ServiceRegistryGeneratorTests.cs`,
+`PolicyRegistryGeneratorTests.cs`, and `ModelRegistryGeneratorTests.cs` exercise generated output. `ModelRegistryIntegrationTests.cs` covers runtime use, and
+`DuplicateMiddlewareAnalyzerTests.cs` checks diagnostics.
 
 To check compiler rejection, run `dotnet build src/LaraSharp.ExampleApp/LaraSharp.ExampleApp.csproj -p:GeneratorRejectionFixture=true`. The build must fail with
 `LARAVEL001` for the generic and inaccessible fixtures in `tests/LaraSharp.Tests/TestSupport/UnsupportedServiceBuildFixture.cs`. Run the build again without the
