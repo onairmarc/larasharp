@@ -4,9 +4,6 @@ slug: /csrf
 
 # CSRF Protection
 
-- [Preventing CSRF Requests](#preventing-csrf-requests)
-- [Sending the Token in a Header](#sending-the-token-in-a-header)
-
 ## Preventing CSRF Requests
 
 A browser can send a signed-in user's cookies with a request triggered by another site. To prevent cross-site request forgery (CSRF), LaraSharp checks for

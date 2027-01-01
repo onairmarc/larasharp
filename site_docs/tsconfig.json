@@ -2,9 +2,12 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
     "target": "ESNext",
+    "jsx": "react-jsx",
     "types": ["node", "./jsx"],
     "strict": true
   },
-  "include": ["docusaurus.config.ts"]
+  "include": ["docusaurus.config.ts", "src"]
 }

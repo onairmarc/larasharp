@@ -1,23 +1,74 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/cascadia-code';
+@import './navigation.css';
+@import './typography.css';
+@import './code.css';
+
 :root {
-    --ifm-color-primary: #68217a;
-    --ifm-color-primary-dark: #5e1e6e;
-    --ifm-color-primary-darker: #581c68;
-    --ifm-color-primary-darkest: #491755;
-    --ifm-color-primary-light: #722486;
-    --ifm-color-primary-lighter: #78268c;
-    --ifm-color-primary-lightest: #872b9f;
+    --ls-text: #18181f;
+    --ls-body: #373744;
+    --ls-muted: #565668;
+    --ls-surface: #fff;
+    --ls-panel: #f8f8fc;
+    --ls-border: #e6e6ef;
+    --ls-code: #f5f5fa;
+    --ls-selected: #eee9ff;
+    --ls-link: #4938c5;
+    --ls-brand: #512bd4;
+    --ls-accent: #6338e8;
 }
 
-[data-theme='dark'] {
-    --ifm-color-primary: #ce97dc;
-    --ifm-color-primary-dark: #c181d5;
-    --ifm-color-primary-darker: #bb76d1;
-    --ifm-color-primary-darkest: #a956c6;
-    --ifm-color-primary-light: #dbade3;
-    --ifm-color-primary-lighter: #e1b8e7;
-    --ifm-color-primary-lightest: #f3d8f2;
+html[data-theme='dark'] {
+    --ls-text: #f2f2f7;
+    --ls-body: #d0d0de;
+    --ls-muted: #adadbf;
+    --ls-surface: #111117;
+    --ls-panel: #15151d;
+    --ls-border: #2c2c39;
+    --ls-code: #1c1c27;
+    --ls-selected: #292144;
+    --ls-link: #b6a5ff;
+    --ls-brand: #a78bfa;
+    --ls-accent: #b59aff;
 }
 
-.navbar__title {
-    color: var(--ifm-color-primary);
+html[data-theme], :root {
+    --ifm-color-primary: var(--ls-brand);
+    --ifm-link-color: var(--ls-link);
+    --ifm-link-hover-color: var(--ls-accent);
+    --ifm-background-color: var(--ls-surface);
+    --ifm-background-surface-color: var(--ls-panel);
+    --ifm-navbar-background-color: var(--ls-surface);
+    --ifm-navbar-shadow: none;
+    --ifm-navbar-height: 4rem;
+    --ifm-navbar-padding-horizontal: 1.75rem;
+    --ifm-toc-border-color: var(--ls-border);
+    --ifm-toc-link-color: var(--ls-muted);
+    --ifm-menu-color: var(--ls-muted);
+    --ifm-menu-color-background-hover: color-mix(in srgb, var(--ls-brand) 5%, transparent);
+    --ifm-menu-color-background-active: var(--ls-selected);
+    --ifm-font-family-base: 'Inter Variable', system-ui, sans-serif;
+    --ifm-font-family-monospace: 'Cascadia Code Variable', Consolas, monospace;
+    --ifm-font-color-base: var(--ls-body);
+    --ifm-heading-color: var(--ls-text);
+    --ifm-heading-font-weight: 600;
+    --ifm-code-background: var(--ls-code);
+    --ifm-code-font-size: 87.5%;
+    --ifm-table-border-color: var(--ls-border);
+    --ifm-table-stripe-background: transparent;
+    --doc-sidebar-width: 16.25rem;
+    --ls-max-width: 100rem;
+}
+
+:focus-visible {
+    outline: 2px solid var(--ls-accent);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html:focus-within, html {
+        scroll-behavior: auto;
+        --ifm-transition-fast: 0ms;
+        --ifm-transition-slow: 0ms;
+    }
 }

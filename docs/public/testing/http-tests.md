@@ -4,15 +4,12 @@ slug: /http-tests
 
 # HTTP Tests
 
-- [Making Requests](#making-requests)
-- [Testing Authenticated Requests](#testing-authenticated-requests)
-
 ## Making Requests
 
 Let's check that the [book controller](../basics/controllers.md) returns the right book and rejects a missing one. Start the Bookshop server on port 5180.
 Create `CheckBooks.cs` **beside** the `Bookshop` directory so the web project won't compile the test as another entry point:
 
-```csharp
+```csharp title="CheckBooks.cs"
 using System.Net;
 using System.Text.Json;
 
@@ -44,7 +41,7 @@ Start with a host configured with `WithAuthentication()` and `WithApiTokens()` a
 
 Add this helper to your test project, which needs references to LaraSharp and the ASP.NET Core shared framework:
 
-```csharp
+```csharp title="ProfileTests.cs"
 using LaraSharp.Auth;
 using LaraSharp.Testing;
 using Microsoft.AspNetCore.Http;

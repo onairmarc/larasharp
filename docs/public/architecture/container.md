@@ -4,10 +4,6 @@ slug: /container
 
 # Service Container
 
-- [Binding](#binding)
-- [Resolving](#resolving)
-- [Binding Interfaces to Implementations](#binding-interfaces-to-implementations)
-
 ## Binding
 
 Suppose two services need to agree on a reference number for the current request. Register a scoped service so they share the same number for one request
@@ -15,7 +11,7 @@ and get a fresh number on the next.
 
 In the [Bookshop application](../getting-started/installation.md), create `Services/RequestReference.cs`:
 
-```csharp
+```csharp title="Services/RequestReference.cs"
 namespace Bookshop.Services;
 
 public sealed class RequestReference
@@ -26,7 +22,7 @@ public sealed class RequestReference
 
 Add `using Bookshop.Services;` to `Program.cs` and `Routes/Web.cs`. In `Program.cs`, register the service before `BuildAsync()`:
 
-```csharp
+```csharp title="Program.cs"
 builder.AddScoped<RequestReference>();
 ```
 
@@ -44,7 +40,7 @@ Avoid storing request data in a singleton. If your service needs a scoped depend
 
 Request the service as a handler parameter in `Routes/Web.cs`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/reference", (RequestReference first, RequestReference second) =>
     new { reference = first.Id, sameInstance = ReferenceEquals(first, second) });
 ```
@@ -57,7 +53,7 @@ Visit `/reference` twice. Each response contains a different `reference`, but `s
 If callers should depend on a contract, declare `public interface IRequestReference { Guid Id { get; } }` in the same namespace and change the class
 declaration to `public sealed class RequestReference : IRequestReference`. Replace the registration with:
 
-```csharp
+```csharp title="Program.cs"
 builder.AddScoped<IRequestReference, RequestReference>();
 ```
 

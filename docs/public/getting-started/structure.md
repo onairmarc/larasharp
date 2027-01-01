@@ -4,12 +4,6 @@ slug: /structure
 
 # Directory Structure
 
-- [The Root Directory](#the-root-directory)
-- [The Routes Directory](#the-routes-directory)
-- [The Http Directory](#the-http-directory)
-- [The Providers Directory](#the-providers-directory)
-- [The Models and Database Directories](#the-models-and-database-directories)
-
 ## The Root Directory
 
 Open `Program.cs` to see how an application starts. If you're used to looking in `bootstrap/app.php` for route files or `bootstrap/providers.php` for

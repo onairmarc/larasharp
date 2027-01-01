@@ -4,14 +4,11 @@ slug: /controllers
 
 # Controllers
 
-- [Writing Controllers](#writing-controllers)
-- [Dependency Injection and Controllers](#dependency-injection-and-controllers)
-
 ## Writing Controllers
 
 As you add more [book routes](routing.md), you may want to keep the code that handles them together. Create `Http/Controllers/BookController.cs`:
 
-```csharp
+```csharp title="Http/Controllers/BookController.cs"
 using LaraSharp.Http;
 
 namespace Bookshop.Http.Controllers;
@@ -30,7 +27,7 @@ public sealed class BookController
 
 Add `using Bookshop.Http.Controllers;` to `Routes/Web.cs`. Replace the previous book detail route inside `Map`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/books/{id:int}", (int id, BookController controller) => controller.Show(id))
     .WithName("books.show");
 ```

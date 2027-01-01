@@ -5,11 +5,6 @@ displayed_sidebar: docs
 
 # API Tokens
 
-- [Try a Token](#try-a-token)
-- [Issue a Token](#issue-a-token)
-- [Protect an API Endpoint](#protect-an-api-endpoint)
-- [Revoke a Token](#revoke-a-token)
-
 Give a command-line client access to a user's profile without sharing the user's password. The example app issues a personal access token with one ability,
 `profile:read`. An ability names an action the token may perform.
 
@@ -53,7 +48,7 @@ If `POST /tokens` returns `401`, sign in again. For `400`, fetch a fresh antifor
 In `src/LaraSharp.ExampleApp/Program.cs`, the app calls `WithApiTokens()` after `WithAuthentication()` and registers `WithRoutes<TokenRoutes>()`.
 Open `Routes/TokenRoutes.cs`. With `LaraSharp.Auth` and `LaraSharp.Routing` imported, `Map` protects the two operations separately:
 
-```csharp
+```csharp title="Routes/TokenRoutes.cs"
 routes.Post("/tokens", IssueAsync).RequireAuthorization().DisableCookieRedirect();
 routes.Delete("/api/token", RevokeAsync).RequireApiToken();
 ```
@@ -61,7 +56,7 @@ routes.Delete("/api/token", RevokeAsync).RequireApiToken();
 `IssueAsync` loads the signed-in user through `Auth<User>` and receives `ApiTokens<User>` as a handler parameter. To limit new tokens to one hour, replace
 its `CreateTokenAsync` call with:
 
-```csharp
+```csharp title="Routes/TokenRoutes.cs"
 var token = await tokens.CreateTokenAsync(
     user,
     "Profile client",
@@ -80,7 +75,7 @@ Keep the token out of logs and URLs, and use HTTPS outside local development.
 
 In `Routes/Api.cs`, `ApiRoutes` uses the `/api` prefix registered in `Program.cs`. The following line protects `GET /api/user`:
 
-```csharp
+```csharp title="Routes/Api.cs"
 api.Get("/user", CurrentUserAsync).RequireApiAuth().RequireUser().RequireAbilities("profile:read");
 ```
 

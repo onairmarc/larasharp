@@ -4,13 +4,6 @@ slug: /authentication
 
 # Authentication
 
-- [Running the Example Application](#running-the-example-application)
-- [Create a Development Account](#create-a-development-account)
-- [Protect a Group of Routes](#protect-a-group-of-routes)
-- [Sign in and Return to the Requested Page](#sign-in-and-return-to-the-requested-page)
-- [Read the Current User and Sign out](#read-the-current-user-and-sign-out)
-- [API Tokens](./api-tokens.md)
-
 To let visitors return to their profile without typing a password on every request, sign them in with a cookie. The example app includes a sign-in form,
 a protected profile, and a sign-out button. To follow along, install the [.NET 11 SDK](../getting-started/installation.md) and create an empty MySQL
 database named `larasharp_example`. Use a local account that can create tables. Stop any server listening on port 5180.
@@ -61,7 +54,7 @@ In `src/LaraSharp.ExampleApp/Program.cs`, `WithAuthentication(options => options
 
 Open `Routes/AccountRoutes.cs` in the example app. The file imports `LaraSharp.Auth` and `LaraSharp.Routing`. Its `Map` method groups routes by who can use them:
 
-```csharp
+```csharp title="Routes/AccountRoutes.cs"
 routes.Group(guest =>
 {
     guest.Get("/login", ShowLoginForm);
@@ -82,7 +75,7 @@ to the login page with the original destination in `ReturnUrl`.
 
 LaraSharp injects `Auth<User>` into `LoginAsync`. Once the handler reads the form, it passes the email, password, and **Remember me** choice to `AttemptAsync`:
 
-```csharp
+```csharp title="Routes/AccountRoutes.cs"
 var result = await auth.AttemptAsync(email, password, remember);
 
 if (!result.Succeeded)

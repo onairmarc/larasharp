@@ -4,10 +4,6 @@ slug: /middleware
 
 # Middleware
 
-- [Defining Middleware](#defining-middleware)
-- [Assigning Middleware to Routes](#assigning-middleware-to-routes)
-- [Middleware Groups](#middleware-groups)
-
 ## Defining Middleware
 
 Suppose your bookshop's API clients need to know which catalog version they're reading. Instead of adding a header in every handler,
@@ -15,7 +11,7 @@ write middleware that sets the header before passing the request along.
 
 In the [Bookshop application](../getting-started/installation.md), create `Http/Middleware/CatalogVersion.cs`:
 
-```csharp
+```csharp title="Http/Middleware/CatalogVersion.cs"
 namespace Bookshop.Http.Middleware;
 
 public sealed class CatalogVersion : IMiddleware
@@ -34,7 +30,7 @@ public sealed class CatalogVersion : IMiddleware
 
 Add `using Bookshop.Http.Middleware;` to `Routes/Web.cs`. Inside `Map`, attach the middleware to one route:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/catalog/version", () => "Current catalog")
     .WithMiddleware<CatalogVersion>();
 ```
@@ -49,7 +45,7 @@ If your middleware lives in a separate library without a registered route defini
 
 To apply the same header to several routes, replace the previous route with a group. Exclude the status check with `WithoutMiddleware`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Prefix("/catalog")
     .WithMiddleware<CatalogVersion>()
     .Group(catalog =>

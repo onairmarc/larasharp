@@ -4,16 +4,11 @@ slug: /routing
 
 # Routing
 
-- [Basic Routing](#basic-routing)
-- [Route Parameters](#route-parameters)
-- [Named Routes](#named-routes)
-- [Route Groups](#route-groups)
-
 ## Basic Routing
 
 Let's give visitors a place to browse books. Add this route to the `Map` method in [your application's](../getting-started/installation.md) `Routes/Web.cs`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/books", () => "All books");
 ```
 
@@ -24,7 +19,7 @@ Visit `/books` to see `All books`. The first argument is the path to match. The 
 Use `Get`, `Post`, `Put`, `Patch`, `Delete`, `Options`, or `Query` to match a single HTTP method. To respond to several methods with the same handler,
 pass their names to `Match`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Match(["GET", "HEAD"], "/catalog", () => Results.Ok());
 ```
 
@@ -34,7 +29,7 @@ routes.Match(["GET", "HEAD"], "/catalog", () => Results.Ok());
 
 To keep a JSON API separate from your web pages, create `Routes/Api.cs`:
 
-```csharp
+```csharp title="Routes/Api.cs"
 using LaraSharp.Routing;
 
 namespace Bookshop.Routes;
@@ -50,7 +45,7 @@ public sealed class ApiRoutes : IRouteDefinition
 
 Replace the builder declaration in `Program.cs` with the following:
 
-```csharp
+```csharp title="Program.cs"
 var builder = Application.Configure(args)
     .WithRoutes<WebRoutes>()
     .WithRoutes<ApiRoutes>(prefix: "/api");
@@ -65,7 +60,7 @@ The prefix changes the URL only. Choose [middleware](middleware.md) and authenti
 
 To display a book by its ID, add a parameter between braces in `Routes/Web.cs`. Give the handler parameter the same name:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/books/{id:int}", (int id) => $"Book {id}");
 ```
 
@@ -76,7 +71,7 @@ unless another route matches it.
 
 Place `?` after the name and accept a nullable value in the handler:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/shelves/{section?}", (string? section) => section ?? "New arrivals");
 ```
 
@@ -86,7 +81,7 @@ Visit `/shelves` for `New arrivals` or `/shelves/fiction` for `fiction`.
 
 Give a route a unique name when other parts of your application need to link to it. Replace the `/books/{id:int}` route above and add a redirect:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/books/{id:int}", (int id) => $"Book {id}")
     .WithName("books.show");
 
@@ -101,7 +96,7 @@ Visit `/featured`. Your browser follows the redirect to `/books/42`. If you chan
 
 When only a few routes in a file share a prefix, group them inside `Map`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Prefix("/staff").Group(staff =>
 {
     staff.Get("/orders", () => "Orders");

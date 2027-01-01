@@ -4,11 +4,6 @@ slug: /installation
 
 # Installation
 
-- [Meet LaraSharp](#meet-larasharp)
-- [Creating an Application](#creating-an-application)
-- [Your First Route](#your-first-route)
-- [Next Steps](#next-steps)
-
 ## Meet LaraSharp
 
 LaraSharp brings Laravel's route files, service providers, and migrations to ASP.NET Core. Let's build a small bookshop. We'll start with a single page
@@ -32,7 +27,7 @@ the [security fix in 2.6.1](https://github.com/advisories/GHSA-473q-m89c-ghf8). 
 
 Create a `Routes` directory and add `Routes/Web.cs`. A route tells your application how to respond to a request for a particular URL:
 
-```csharp
+```csharp title="Routes/Web.cs"
 using LaraSharp.Routing;
 
 namespace Bookshop.Routes;
@@ -48,7 +43,7 @@ public sealed class WebRoutes : IRouteDefinition
 
 Next, replace the contents of `Program.cs` with the following:
 
-```csharp
+```csharp title="Program.cs"
 using Bookshop.Routes;
 using LaraSharp;
 

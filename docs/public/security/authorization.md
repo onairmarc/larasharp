@@ -4,10 +4,6 @@ slug: /authorization
 
 # Authorization
 
-- [Require a Permission](#require-a-permission)
-- [Give a Reader Access](#give-a-reader-access)
-- [Check a Specific Widget](#check-a-specific-widget)
-
 Suppose only inventory readers may view widgets, and even readers should see only widgets in stock. Use a **permission** to control access to the route and
 a **policy** to decide whether to show a particular widget.
 
@@ -19,7 +15,7 @@ Visit [the first widget](http://localhost:5180/api/widgets/1). Your new account 
 In `src/LaraSharp.ExampleApp/Program.cs`, the app calls `WithRBAC()` after `WithAuthentication()` to enable role-based access control. It mounts
 `WithRoutes<WidgetRoutes>(prefix: "/api")`. Open `Routes/WidgetRoutes.cs` to see the rule in `Map`:
 
-```csharp
+```csharp title="Routes/WidgetRoutes.cs"
 routes.Get("/widgets/{id:long}", ShowAsync)
     .RequireApiAuth()
     .RequirePermission("widgets.view");
@@ -35,7 +31,7 @@ can try the policy.
 
 Stop the app. Add these imports to `Program.cs` alongside the existing `LaraSharp.ExampleApp.Database` import:
 
-```csharp
+```csharp title="Program.cs"
 using LaraSharp.Auth;
 using LaraSharp.Auth.RBAC;
 using LaraSharp.ExampleApp.Models;
@@ -46,7 +42,7 @@ using Microsoft.Extensions.DependencyInjection;
 For this one-time setup, insert the following block between `var app = await builder.BuildAsync();` and `await app.RunAsync();`. Use the email you signed in
 with. Run this only against the local database you initialized above.
 
-```csharp
+```csharp title="Program.cs"
 if (app.NativeApp.Environment.IsDevelopment())
 {
     await using var scope = app.NativeApp.Services.CreateAsyncScope();
@@ -85,14 +81,14 @@ must be unique.
 Once the route grants access, `ShowAsync` loads the widget and returns `404` if it's missing. For an existing widget, the handler asks the **gate** to
 evaluate the view action for the current identity. It receives `IGate gate` from `LaraSharp.Auth.Access` and calls:
 
-```csharp
+```csharp title="Routes/WidgetRoutes.cs"
 await gate.AuthorizeAsync(Ability.View, widget);
 ```
 
 LaraSharp discovers `Policies/WidgetPolicy.cs` for the `Widget` model. The policy accepts `IPrincipalIdentity` so the same stock rule applies to users and
 service accounts:
 
-```csharp
+```csharp title="Policies/WidgetPolicy.cs"
 using LaraSharp.Auth;
 using LaraSharp.Auth.Access;
 using LaraSharp.ExampleApp.Models;

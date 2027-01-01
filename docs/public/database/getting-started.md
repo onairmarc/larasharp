@@ -4,10 +4,6 @@ slug: /database
 
 # Getting Started
 
-- [Configure the Connection](#configure-the-connection)
-- [Register a Database Context](#register-a-database-context)
-- [Check the Connection](#check-the-connection)
-
 Before you store books, let's connect your `Bookshop` application to MySQL and check the connection from a route. Start with the ASP.NET Core web project from
 [installation](../getting-started/installation.md), with LaraSharp installed and implicit usings enabled.
 
@@ -31,7 +27,7 @@ requires MySQL.
 
 Entity Framework Core uses a database context to query and save your data. Create `Database/BookshopContext.cs`:
 
-```csharp
+```csharp title="Database/BookshopContext.cs"
 using Microsoft.EntityFrameworkCore;
 
 namespace Bookshop.Database;
@@ -43,7 +39,7 @@ public sealed class BookshopContext(DbContextOptions<BookshopContext> options) :
 
 In `Program.cs`, register the context with `WithDatabase`:
 
-```csharp
+```csharp title="Program.cs"
 using Bookshop.Database;
 using Bookshop.Routes;
 using LaraSharp;
@@ -60,7 +56,7 @@ await app.RunAsync();
 
 Open the file that defines `WebRoutes`, add `using Bookshop.Database;`, and place this route inside `Map(Router routes)`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/database", async (BookshopContext db, CancellationToken token) =>
     await db.Database.CanConnectAsync(token) ? "Connected" : "Unavailable");
 ```

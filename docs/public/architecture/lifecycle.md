@@ -4,15 +4,11 @@ slug: /lifecycle
 
 # Request Lifecycle
 
-- [Application Startup](#application-startup)
-- [Handling a Request](#handling-a-request)
-- [Returning a Response](#returning-a-response)
-
 ## Application Startup
 
 When does your route file run? To find out, replace the body of `Map` in the [bookshop's](../getting-started/installation.md) `Routes/Web.cs`:
 
-```csharp
+```csharp title="Routes/Web.cs"
 Console.WriteLine("Mapping the home page");
 
 routes.Get("/", () =>

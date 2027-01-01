@@ -4,11 +4,6 @@ slug: /packages
 
 # Package Development
 
-- [Creating the Library](#creating-the-library)
-- [Defining the Package Route](#defining-the-package-route)
-- [Registering the Service and Route](#registering-the-service-and-route)
-- [Enabling the Package](#enabling-the-package)
-
 If several bookshops share a staff reading list, you can give each application the same `/picks/featured` endpoint. Put the service and route in a class
 library, then let each application enable them with one [service provider](../architecture/service-providers.md).
 
@@ -31,7 +26,7 @@ it to `StaffPicks`.
 
 Create `StaffPicks/Services/ReadingList.cs` to supply the featured title:
 
-```csharp
+```csharp title="StaffPicks/Services/ReadingList.cs"
 namespace StaffPicks.Services;
 
 public sealed class ReadingList
@@ -42,7 +37,7 @@ public sealed class ReadingList
 
 Next, create `StaffPicks/Routes/PickRoutes.cs`. Request the reading list as a parameter of your route handler:
 
-```csharp
+```csharp title="StaffPicks/Routes/PickRoutes.cs"
 using LaraSharp.Routing;
 using StaffPicks.Services;
 
@@ -59,7 +54,7 @@ public sealed class PickRoutes : IRouteDefinition
 
 Create `StaffPicks/Providers/StaffPicksServiceProvider.cs`:
 
-```csharp
+```csharp title="StaffPicks/Providers/StaffPicksServiceProvider.cs"
 using LaraSharp.Foundation;
 using StaffPicks.Routes;
 using StaffPicks.Services;
@@ -84,7 +79,7 @@ application's existing URLs stay the same.
 Referencing the library makes its types available to `Bookshop`. To enable the endpoint, import `StaffPicks.Providers` in `Bookshop/Program.cs` and call
 `WithProvider` before building the application:
 
-```csharp
+```csharp title="Bookshop/Program.cs"
 using Bookshop.Routes;
 using LaraSharp;
 using StaffPicks.Providers;

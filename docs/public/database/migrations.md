@@ -4,10 +4,6 @@ slug: /migrations
 
 # Migrations
 
-- [Write a Migration](#write-a-migration)
-- [Run Migrations on Startup](#run-migrations-on-startup)
-- [Run or Roll Back a Batch Manually](#run-or-roll-back-a-batch-manually)
-
 Use a migration to create the same `books` table in each copy of your application. Start with the `Bookshop` project from
 [installation](../getting-started/installation.md) and [configure its MySQL connection](./getting-started.md). Use a development database where your account
 can create and drop tables.
@@ -16,7 +12,7 @@ can create and drop tables.
 
 Create `Database/Migrations/CreateBooks.cs`. The `Up` method creates the table, and `Down` reverses the change:
 
-```csharp
+```csharp title="Database/Migrations/CreateBooks.cs"
 using LaraSharp.Database.Migrations;
 using LaraSharp.Database.Schemas;
 
@@ -48,7 +44,7 @@ and code intact and write a new migration for the next change.
 
 In `Program.cs`, register the migration with `WithMigrations`. Call `MigrateOnStartup` to apply pending changes during `BuildAsync`, before routes are mapped:
 
-```csharp
+```csharp title="Program.cs"
 using Bookshop.Database;
 using Bookshop.Database.Migrations;
 using Bookshop.Routes;
@@ -72,7 +68,7 @@ batch number in `migrations`, so restarting the app skips `CreateBooks`. Native 
 If several instances share a database, run migrations from one process at a time. Remove `.MigrateOnStartup()` and add `using LaraSharp.Database.Migrations;`
 to `Program.cs`. For a one-time run, change `var app` to `await using var app` and replace `await app.RunAsync();` with:
 
-```csharp
+```csharp title="Program.cs"
 await using var scope = app.NativeApp.Services.CreateAsyncScope();
 var runner = scope.ServiceProvider.GetRequiredService<MigrationRunner>();
 Console.WriteLine(await runner.MigrateAsync());

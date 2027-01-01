@@ -4,9 +4,6 @@ slug: /configuration
 
 # Configuration
 
-- [Accessing Configuration Values](#accessing-configuration-values)
-- [Environment Configuration](#environment-configuration)
-
 ## Accessing Configuration Values
 
 Suppose you want to change the name of your [bookshop](installation.md) without rebuilding the application. Add a `Shop` section to the top level of
@@ -22,7 +19,7 @@ Suppose you want to change the name of your [bookshop](installation.md) without 
 
 Replace the home route in `Routes/Web.cs` with the following:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/", (IConfiguration config) => $"Welcome to {config["Shop:Name"]}!");
 ```
 

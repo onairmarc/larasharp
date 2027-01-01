@@ -1,0 +1,112 @@
+.theme-doc-markdown {
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+    --ifm-paragraph-margin-bottom: 1.25rem;
+}
+
+.theme-doc-markdown h1 {
+    font-size: clamp(2rem, 4vw, 2.5rem);
+    letter-spacing: -0.04em;
+    margin-bottom: 1.5rem;
+}
+
+.theme-doc-markdown h2 {
+    font-size: clamp(1.5rem, 2.5vw, 1.75rem);
+    letter-spacing: -0.03em;
+    margin: 3rem 0 1rem;
+}
+
+.theme-doc-markdown header + h2 {
+    margin-top: 2rem;
+}
+
+.theme-doc-markdown h3 {
+    font-size: 1.3125rem;
+    letter-spacing: -0.02em;
+    margin: 2.25rem 0 0.875rem;
+}
+
+.theme-doc-markdown a:not(.hash-link) {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 0.2em;
+}
+
+.theme-doc-markdown a:not(.hash-link):hover {
+    text-decoration-color: currentColor;
+}
+
+.theme-doc-markdown :not(pre) > code {
+    border: none;
+    padding: 0.14em 0.32em;
+    border-radius: 4px;
+    font-variant-ligatures: none;
+}
+
+.theme-doc-markdown table {
+    font-size: 0.9375rem;
+    line-height: 1.6;
+}
+
+.theme-doc-markdown :is(td, th) {
+    border-width: 0 0 1px;
+    text-align: start;
+    padding: 0.75rem 1rem;
+}
+
+.theme-doc-markdown th {
+    background: var(--ls-panel);
+    color: var(--ls-text);
+    font-weight: 600;
+}
+
+.theme-doc-markdown .alert {
+    color: var(--ls-body);
+    background: color-mix(in srgb, var(--ifm-alert-border-color) 7%, var(--ls-surface));
+    border: 0;
+    border-inline-start: 3px solid var(--ifm-alert-border-color);
+    box-shadow: none;
+    border-radius: 0 6px 6px 0;
+}
+
+.docs-doc-id-index .markdown h2 {
+    border-top: 1px solid var(--ls-border);
+    padding-top: 1.4rem;
+    margin: 1.75rem 0 0.75rem;
+    font-size: 1.25rem;
+}
+
+.docs-doc-id-index .markdown ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    list-style: none;
+    padding: 0;
+}
+
+.docs-doc-id-index .markdown li {
+    margin: 0;
+}
+
+.docs-doc-id-index .markdown li a {
+    color: var(--ls-body);
+    text-decoration: none;
+    font-size: 0.9375rem;
+    font-weight: 500;
+}
+
+.docs-doc-id-index .markdown li a::before {
+    content: '';
+    display: inline-block;
+    width: 0.38rem;
+    height: 0.38rem;
+    margin: 0 0.65rem 0.125rem 0;
+    border: solid var(--ls-accent);
+    border-width: 1.5px 1.5px 0 0;
+    transform: rotate(45deg);
+}
+
+.docs-doc-id-index .markdown li a:hover {
+    color: var(--ls-link);
+    text-decoration: underline;
+}

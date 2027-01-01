@@ -4,11 +4,6 @@ slug: /providers
 
 # Service Providers
 
-- [Writing a Provider](#writing-a-provider)
-- [Registering the Provider](#registering-the-provider)
-- [Using the Service](#using-the-service)
-- [Booting a Provider](#booting-a-provider)
-
 Suppose several routes in your bookshop need the store's opening hours. A service provider gives you a place to register the service that supplies those hours
 and configure how your application uses it. Start with the `Bookshop` application from [Installation](../getting-started/installation.md).
 
@@ -16,7 +11,7 @@ and configure how your application uses it. Start with the `Bookshop` applicatio
 
 First, create `Services/StoreHours.cs`:
 
-```csharp
+```csharp title="Services/StoreHours.cs"
 namespace Bookshop.Services;
 
 public sealed class StoreHours
@@ -27,7 +22,7 @@ public sealed class StoreHours
 
 Next, create `Providers/StoreServiceProvider.cs`. Override `Register` to tell LaraSharp how to supply `StoreHours` to your routes:
 
-```csharp
+```csharp title="Providers/StoreServiceProvider.cs"
 using Bookshop.Services;
 using ApplicationBuilder = LaraSharp.Foundation.ApplicationBuilder;
 using ServiceProvider = LaraSharp.Foundation.ServiceProvider;
@@ -48,7 +43,7 @@ The aliases distinguish LaraSharp's types from the types your web project import
 
 In `Program.cs`, import `Bookshop.Providers` and call `WithProvider` before `BuildAsync`:
 
-```csharp
+```csharp title="Program.cs"
 using Bookshop.Providers;
 using Bookshop.Routes;
 using LaraSharp;
@@ -67,7 +62,7 @@ LaraSharp rejects duplicate providers and providers that implement `IDisposable`
 
 Add `using Bookshop.Services;` to the file that defines `WebRoutes`. Inside `Map(Router routes)`, add this route alongside your existing routes:
 
-```csharp
+```csharp title="Routes/Web.cs"
 routes.Get("/hours", (StoreHours hours) => hours.Schedule);
 ```
 
@@ -79,7 +74,7 @@ Run `dotnet run --no-launch-profile -- --urls http://localhost:5000` from the `B
 Use `Boot` when you need the built application. For example, to include the store hours in a response header on every request, add this method to
 `StoreServiceProvider`:
 
-```csharp
+```csharp title="Providers/StoreServiceProvider.cs"
 public override void Boot(LaraSharp.Application app)
 {
     var hours = app.NativeApp.Services.GetRequiredService<StoreHours>();
