@@ -21,9 +21,9 @@ assemblies with different derived namespaces. For each selected assembly, the bu
 route definitions select that assembly. For example, `WithRoutes<ApiRoutes>(prefix: "/api")` selects the assembly regardless of its explicit startup-only
 prefix. The prefix defaults to `""`, is not hot-reloaded, and does not imply API middleware, statelessness, or authentication.
 
-The bundled analyzer reports `LS002` when the same middleware type appears more than once in a fluent middleware chain or in consecutive calls on the same
-local pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary
-control flow or method boundaries. The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
+The bundled analyzer reports `LS002` when the same middleware type appears more than once in a fluent middleware chain or in consecutive calls on the same local
+pending callback-group builder or route variable. The warning appears in the IDE and build output. It does not infer registrations across arbitrary control flow
+or method boundaries. The analyzer does not infer the middleware stack across `ReplaceMiddleware<TBefore, TAfter>()`.
 
 The separate [analyzers project](../LaraSharp.Analyzers/README.md) owns the `LS003` style rule.
 
@@ -37,8 +37,7 @@ emitted when no models qualify. Abstract models are ignored.
 `LS020` is an error for a concrete model that is open generic or inaccessible to assembly-level generated code, including models nested in an unsupported
 containing type. Make the model and its containing types accessible and non-generic to register it.
 
-`LS021` is an error when `RootNamespace` contains an invalid C# identifier. Set it to dot-separated C# identifiers; keyword segments are escaped
-automatically.
+`LS021` is an error when `RootNamespace` contains an invalid C# identifier. Set it to dot-separated C# identifiers; keyword segments are escaped automatically.
 
 The registry is a standalone compile-time list of model types. It does not configure Entity Framework, discover models from referenced assemblies, or register
 models with an application.
