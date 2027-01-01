@@ -3,7 +3,7 @@ import {darkTheme, lightTheme} from './src/prism.ts';
 
 const config: Config = {
     title: 'LaraSharp',
-    favicon: 'img/larasharp.svg',
+    favicon: 'img/larasharp.png',
     url: 'https://larasharp.dev',
     baseUrl: '/',
     onBrokenLinks: 'throw',
