@@ -1,3 +1,7 @@
 /node_modules/
 /.docusaurus/
 /build/
+!/bin/
+/.wrangler/
+/.dev.vars*
+/.env*

@@ -9,5 +9,5 @@
     "types": ["node", "./jsx"],
     "strict": true
   },
-  "include": ["docusaurus.config.ts", "src"]
+  "include": ["docusaurus.config.ts", "src", "bin"]
 }

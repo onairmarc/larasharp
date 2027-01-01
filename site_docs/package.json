@@ -4,10 +4,14 @@
     "packageManager": "bun@1.5.0",
     "scripts": {
         "start": "docusaurus start",
-        "build": "docusaurus build",
+        "build": "bun run typecheck && docusaurus build && bun run bin/verifyBuild.ts",
         "serve": "docusaurus serve",
         "clear": "docusaurus clear",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit",
+        "test": "bun test bin",
+        "cf:dev": "bun run build && wrangler dev",
+        "cf:purge": "bun run bin/purgeCache.ts",
+        "deploy": "bun run build && wrangler deploy"
     },
     "dependencies": {
         "@docusaurus/core": "3.10.2",
@@ -22,9 +26,10 @@
         "@docusaurus/types": "3.10.2",
         "@types/node": "26.6.12",
         "@types/react-dom": "19.3.0",
-        "typescript": "7.1.2"
+        "typescript": "7.1.2",
+        "wrangler": "4.169.0"
     },
     "engines": {
-        "node": ">=20.0"
+        "node": ">=24.0"
     }
 }
