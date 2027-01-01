@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Claims;
 using LaraSharp.Auth;
+using LaraSharp.Auth.Access;
 using LaraSharp.Routing;
 using LaraSharp.Tests.TestSupport;
 using Microsoft.AspNetCore.Authentication;
@@ -34,8 +35,10 @@ public sealed class TokenAbilityTests
         Assert.Equal(expected, response.StatusCode);
     }
 
-    [Fact]
-    public async Task RequireApiAuth_OtherSchemeGrantsPermission_DeniesSessionUser()
+    [Theory]
+    [InlineData("/manage")]
+    [InlineData("/other/public")]
+    public async Task Authorization_OtherScheme_CannotSupplyPermissionOrUseGuestPolicy(string path)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
         {
@@ -46,16 +49,21 @@ public sealed class TokenAbilityTests
 
                     return Task.CompletedTask;
                 });
-            builder.WithApiTokens().WithRoutes<MixedRoutes>();
+            builder.WithApiTokens().WithAuthorization(options => options.AddPolicy<string, GuestPolicy>()).WithRoutes<MixedRoutes>();
         });
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         using var other = await host.SendAsync("/other-login");
         other.EnsureSuccessStatusCode();
 
-        using var response = await host.SendAsync("/manage");
+        using var response = await host.SendAsync(path);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private sealed class GuestPolicy
+    {
+        public bool View(User? user, string page) => user is null && page == "public";
     }
 
     private static ClaimsIdentity OtherUser()
@@ -81,6 +89,9 @@ public sealed class TokenAbilityTests
         public void Map(Router routes)
         {
             routes.Get("/other-login", (HttpContext context) => context.SignInAsync("Other", new ClaimsPrincipal(OtherUser())));
+            routes.Get("/other/{page}", (string page) => page)
+                .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Other" })
+                .RequireCan<string>(Ability.View, "page");
             routes.Get("/manage", () => "manage")
                 .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Other" })
                 .RequireApiAuth()

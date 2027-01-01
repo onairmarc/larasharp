@@ -47,6 +47,7 @@ models with an application.
 
 `PolicyRegistryGenerator` emits an assembly-level `GeneratedPolicyAttribute` for each concrete subclass of `LaraSharp.Auth.Access.Policy<TUser, TModel>` in the
 consuming compilation. Each attribute identifies the model and policy types. The generator follows indirect inheritance and counts partial classes once.
+It registers `dynamic` as `object`, so declaring policies for both types triggers `LARAVEL031`.
 
 - `LARAVEL030`: The policy or a containing type is open generic or inaccessible to assembly-level code.
 - `LARAVEL031`: Two policies in the compilation target the same model.

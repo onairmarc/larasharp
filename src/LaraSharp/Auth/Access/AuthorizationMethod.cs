@@ -48,8 +48,9 @@ internal sealed class AuthorizationMethod
                 var invoke = Compile<Task<T>?>();
                 return async (instance, account, name, model) =>
                 {
-                    var task = invoke(instance, account, name, model);
-                    return task is null ? null : convert(await task);
+                    var task = invoke(instance, account, name, model)
+                        ?? throw new InvalidOperationException($"{method.DeclaringType}.{method.Name} returned a null task.");
+                    return convert(await task);
                 };
             }
 

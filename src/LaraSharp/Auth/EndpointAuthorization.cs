@@ -10,8 +10,11 @@ internal sealed class EndpointAuthorization(Func<HttpContext, Task<bool>> allows
 {
     internal EndpointAuthorization(Func<HttpContext, bool> allows) : this(context => Task.FromResult(allows(context))) { }
 
+    internal static bool SignedIn(HttpContext context)
+        => context.RequestServices.GetService<RequestIdentity>()?.SignedIn() == true;
+
     internal static EndpointAuthorization ForUser<TService>(Func<TService, Task<bool>> check) where TService : class
-        => new(context => context.RequestServices.GetService<RequestIdentity>()?.SignedIn() == true
+        => new(context => SignedIn(context)
             ? check(context.RequestServices.GetRequiredService<TService>())
             : Task.FromResult(false));
 

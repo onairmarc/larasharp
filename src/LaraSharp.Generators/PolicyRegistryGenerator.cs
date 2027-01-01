@@ -57,7 +57,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var model = contract.TypeArguments[1];
+            var model = contract.TypeArguments[1].TypeKind == TypeKind.Dynamic ? compilation.ObjectType : contract.TypeArguments[1];
             if (registrations.TryGetValue(model, out var previous))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicatePolicy, type.Locations.FirstOrDefault(), previous, type, model));

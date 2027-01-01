@@ -279,6 +279,39 @@ public sealed class GateTests
     }
 
     [Fact]
+    public void Register_InvalidBeforeSignature_RejectsPolicy()
+    {
+        _options.AddPolicy<Document, InvalidHookPolicy>();
+        Assert.Throws<InvalidOperationException>(() => _options.Register(_services));
+    }
+
+    [Fact]
+    public async Task AllowsAsync_BeforeHook_OnlyDefersForCompletedNullDecision()
+    {
+        _options.AddPolicy<Document, DeferredPolicy>();
+        _options.Register(_services);
+        using var provider = _services.BuildServiceProvider();
+        var gate = provider.GetRequiredService<IGate<User>>().ForUser(new User());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => gate.AllowsAsync<Document>(Ability.Delete));
+        Assert.True(await gate.AllowsAsync<Document>(Ability.Create));
+    }
+
+    private sealed class InvalidHookPolicy
+    {
+        public void BeforeAsync() { }
+    }
+
+    private sealed class DeferredPolicy
+    {
+        public Task<bool?>? BeforeAsync(User user, string ability)
+            => ability == "Delete" ? null : Task.FromResult<bool?>(null);
+
+        public bool Delete(User user) => true;
+        public bool Create(User user) => true;
+    }
+
+    [Fact]
     public async Task InspectAsync_PolicyBefore_OnlyRunsWhenAnActionMatchesAndCanDefer()
     {
         _options.AddPolicy<Document, ModeratedPolicy>();

@@ -124,6 +124,17 @@ public sealed class AuthorizationIntegrationTests
     }
 
     [Fact]
+    public async Task HasPermissionAsync_RolledBackGrant_DoesNotRemainCached()
+    {
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithRBAC().WithRoutes<ProtectedRoutes>());
+        using var login = await host.LoginAsync();
+        login.EnsureSuccessStatusCode();
+        using var response = await host.SendAsync("/rollback", HttpMethod.Post);
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("[true,false]", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task RequirePermission_Session_ReflectsRoleChangesWithoutLogin()
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
@@ -205,7 +216,9 @@ public sealed class AuthorizationIntegrationTests
         var gate = scope.ServiceProvider.GetRequiredService<IGate<User>>();
         var note = new PackageNote { Text = "example" };
         Assert.False(await gate.ForUser(new User()).AllowsAsync(Ability.View, note));
-        Assert.True(await gate.ForUser(new User { EmailVerifiedAt = DateTime.UtcNow }).AllowsAsync(Ability.View, note));
+        var verified = gate.ForUser(new User { EmailVerifiedAt = DateTime.UtcNow });
+        Assert.True(await verified.AllowsAsync(Ability.View, note));
+        Assert.False(await verified.AllowsAsync(Ability.View, new PackageNote { Text = " \t " }));
     }
 
     private sealed class ExternalStore : IRBACStore<User>
@@ -236,6 +249,15 @@ public sealed class AuthorizationIntegrationTests
         public void Map(Router routes)
         {
             routes.Get("/external", () => "external").RequirePermission("external.read");
+            routes.Post("/rollback", async (BrowserAuthHost.Accounts db, IRBAC<User> access, Auth<User> auth, CancellationToken token) =>
+            {
+                var selected = access.ForUser((await auth.UserAsync())!);
+                await using var transaction = await db.Database.BeginTransactionAsync(token);
+                await selected.GivePermissionAsync("read");
+                var granted = await access.HasPermissionAsync("read");
+                await transaction.RollbackAsync(token);
+                return new[] { granted, await access.HasPermissionAsync("read") };
+            }).RequireApiAuth();
             routes.Post("/change", async (IRBAC<User> access, Auth<User> auth) =>
             {
                 var selected = access.ForUser((await auth.UserAsync())!);

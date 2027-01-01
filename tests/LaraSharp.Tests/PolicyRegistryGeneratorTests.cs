@@ -34,12 +34,16 @@ public class PolicyRegistryGeneratorTests
                 public ValueTask<AuthorizationResponse> DeleteAsync(User user, Post post) => default;
                 public Task<AuthorizationResponse> CopyAsync(User user) => throw new System.Exception();
                 public ValueTask<bool> ListAsync(User user) => default;
-                public void BeforeAsync() {}
+                public Task<bool?> BeforeAsync(User user, string ability) => Task.FromResult<bool?>(null);
                 public static void StaticAsync() {}
                 private void PrivateAsync() {}
                 public void Helper() {}
             }
             public partial class PostPolicy : Base<Post>;
+            public sealed class DynamicPolicy : Policy<User, dynamic>
+            {
+                public bool ViewAsync(User user, dynamic model) => true;
+            }
             internal class Outer
             {
                 internal sealed class Comment : Model;
@@ -58,11 +62,13 @@ public class PolicyRegistryGeneratorTests
             .Select(attribute => (
                 Assert.IsAssignableFrom<ITypeSymbol>(attribute.ConstructorArguments[0].Value).ToDisplayString(),
                 Assert.IsAssignableFrom<ITypeSymbol>(attribute.ConstructorArguments[1].Value).ToDisplayString()));
-        Assert.Equal([("Example.Outer.Comment", "Example.Outer.CommentPolicy"), ("Example.Post", "Example.PostPolicy")], mappings);
+        Assert.Equal([("Example.Outer.Comment", "Example.Outer.CommentPolicy"), ("Example.Post", "Example.PostPolicy"),
+            ("object", "Example.DynamicPolicy")], mappings);
     }
 
     [Theory]
     [InlineData("public class First : Policy<User, Post>; public class Second : Policy<User, Post>;", "LARAVEL031")]
+    [InlineData("public class First : Policy<User, dynamic>; public class Second : Policy<User, object>;", "LARAVEL031")]
     [InlineData("public class Open<T> : Policy<User, Post>;", "LARAVEL030")]
     [InlineData("public class Outer { private class Hidden : Policy<User, Post>; }", "LARAVEL030")]
     public void Generator_UnsupportedRegistration_ReportsErrorAndOmitsMapping(string declarations, string id)

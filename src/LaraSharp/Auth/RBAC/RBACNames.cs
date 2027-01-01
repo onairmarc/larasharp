@@ -2,13 +2,26 @@ using System.Reflection;
 
 namespace LaraSharp.Auth.RBAC;
 
+internal static class RBACNames
+{
+    internal static void Validate(string value)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        // MySQL's utf8mb4_bin ignores trailing spaces when comparing unique names.
+        if (value.EndsWith(' '))
+        {
+            throw new ArgumentException("Role and permission names can't end in a space.", nameof(value));
+        }
+    }
+}
+
 public readonly record struct RoleName
 {
     private readonly string? _value;
 
     public RoleName(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        RBACNames.Validate(value);
         _value = value;
     }
 
@@ -27,7 +40,7 @@ public readonly record struct PermissionName
 
     public PermissionName(string value)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+        RBACNames.Validate(value);
         _value = value;
     }
 

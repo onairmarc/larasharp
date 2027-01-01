@@ -156,6 +156,8 @@ public sealed class RBACServiceTests
     {
         Assert.Throws<ArgumentException>(() => new RoleName(" "));
         Assert.Throws<ArgumentException>(() => new PermissionName(""));
+        Assert.Throws<ArgumentException>(() => new RoleName("reader "));
+        Assert.Throws<ArgumentException>(() => new PermissionName("notes.read "));
         Assert.Throws<ArgumentOutOfRangeException>(() => (RoleName)(Names)99);
         Assert.Throws<ArgumentOutOfRangeException>(() => (PermissionName)Names.Alias);
         Assert.Throws<InvalidOperationException>(() => default(PermissionName).Value);

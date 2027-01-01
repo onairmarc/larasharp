@@ -213,7 +213,7 @@ Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current user's global r
 and manage assignments. Both interfaces resolve to the same scoped service by default.
 
 A role groups permissions. A user can receive the same permission directly and through multiple roles.
-Removing one grant leaves the others in effect. Names are case-sensitive. Use strings or enums. `[RBACName("widgets.view")]` on an enum member keeps the
+Removing one grant leaves the others in effect. Names are case-sensitive and can't end in a space. Use strings or enums. `[RBACName("widgets.view")]` keeps the
 stored name stable through renames. Without the attribute, the member name is the stored value. Enum aliases and undefined values are invalid.
 
 ```csharp
@@ -277,7 +277,8 @@ check the user's global permissions. The default is off.
 For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp
 compiles delegates for class gates and policy methods at host build. A global `options.Before((user, ability, resource) => ...)` can return `true`
 or `false` to decide immediately, or `null` to continue. On a matching policy action, `BeforeAsync(User user, string ability)` can do the same. A third
-model parameter restricts the hook to instance actions. Use the model to check ownership before granting an override.
+model parameter restricts the hook to instance actions. Use the model to check ownership before granting an override. To defer from an asynchronous hook,
+return a task that yields `null`. Returning a null task raises an error.
 
 `options.After((user, ability, resource, response) => ...)` can supply a boolean decision only when the response is null. Otherwise the existing
 decision stands. Unresolved checks deny access. Register `options.Evaluated((user, ability, resource, response) => ...)` to observe the final response,
@@ -286,8 +287,9 @@ including decisions from `Before`.
 #### Route checks and overrides
 
 Use `RequireCan("verified")`, `RequireRole`, `RequireAnyRole`, `RequireAllRoles`, `RequirePermission`, `RequireAnyPermission`, and `RequireAllPermissions` on
-routes or groups. They contribute ASP.NET Core authorization requirements and require authentication. Each requirement must pass. Route RBAC checks use the
-global scope. Load the resource in the handler before evaluating a policy, as in [WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
+routes or groups. They require a signed-in LaraSharp user and add ASP.NET Core authorization requirements. Each requirement must pass. Route RBAC checks use the
+global scope. Named gates can return `DenyAsNotFound()` to send a 404 instead of a 403.
+Load the resource in the handler before evaluating a policy, as in [WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
 
 When ASP.NET Core already binds a trusted model to a minimal API parameter named `widget`, use `RequireCan<Widget>(Ability.View, "widget")`.
 The endpoint filter checks that argument after binding and before calling the handler. It doesn't load an ID from the database. For ownership checks, load
