@@ -25,7 +25,8 @@ The [technology stack](./technology-stack.md) identifies the projects and tools 
 | Framework, examples, or GitHub tooling under `src/` | [Project responsibilities](./policies/module-isolation.md#published-surface-per-module) |
 | Changes across domain boundaries | [Permitted calls](./policies/module-isolation.md#the-reach-model) |
 | Test setup under `tests/` | [Suite selection](./policies/testing.md) and [fixture costs](./policies/test-suite-performance.md) |
-| Module guides, `docs/`, or `site/` content | [Documentation](./policies/documentation.md) and [architecture decisions](./decisions/README.md) |
+| Public pages in `docs/public/` or changes to `site_docs/` | [Public documentation](./policies/documentation.md#public-documentation) |
+| Module guides, internal docs, or `site/` content | [Documentation](./policies/documentation.md) and [architecture decisions](./decisions/README.md) |
 | Adding log events | [Logging contract](./policies/structured-logging.md#the-write-side-contract) |
 | Investigating failures | [Diagnostic playbook](./policies/structured-logging.md#the-read-side-playbook) |
 

@@ -1,0 +1,35 @@
+{
+    "name": "larasharp-docs",
+    "private": true,
+    "packageManager": "bun@1.5.0",
+    "scripts": {
+        "start": "docusaurus start",
+        "build": "bun run typecheck && docusaurus build && bun run bin/verifyBuild.ts",
+        "serve": "docusaurus serve",
+        "clear": "docusaurus clear",
+        "typecheck": "tsc --noEmit",
+        "test": "bun test bin",
+        "cf:dev": "bun run build && wrangler dev",
+        "cf:purge": "bun run bin/purgeCache.ts",
+        "deploy": "bun run build && wrangler deploy"
+    },
+    "dependencies": {
+        "@docusaurus/core": "3.10.2",
+        "@docusaurus/preset-classic": "3.10.2",
+        "@fontsource-variable/cascadia-code": "6.0.2",
+        "@fontsource-variable/inter": "6.0.3",
+        "@mdx-js/react": "3.2.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1"
+    },
+    "devDependencies": {
+        "@docusaurus/types": "3.10.2",
+        "@types/node": "26.6.12",
+        "@types/react-dom": "19.3.0",
+        "typescript": "7.1.2",
+        "wrangler": "4.169.0"
+    },
+    "engines": {
+        "node": ">=24.0"
+    }
+}

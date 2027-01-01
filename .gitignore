@@ -10,6 +10,7 @@
 .idea/
 .DS_Store
 LaraSharp.sln.DotSettings.user
+Laravel.sln.DotSettings.user
 
 # Build results
 [Dd]ebug/
