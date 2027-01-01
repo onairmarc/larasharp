@@ -11,10 +11,10 @@ namespace LaraSharp.Generators;
 public sealed class ModelRegistryGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor UnsupportedModel = new(
-        "LARAVEL020", "Unsupported model type", "Model type '{0}' cannot be registered: {1}",
+        "LS020", "Unsupported model type", "Model type '{0}' cannot be registered: {1}",
         "LaraSharp", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor InvalidRootNamespace = new(
-        "LARAVEL021", "Invalid root namespace", "Root namespace '{0}' contains an invalid C# identifier",
+        "LS021", "Invalid root namespace", "Root namespace '{0}' contains an invalid C# identifier",
         "LaraSharp", DiagnosticSeverity.Error, true);
 
     public void Initialize(IncrementalGeneratorInitializationContext context)

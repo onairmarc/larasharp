@@ -27,10 +27,10 @@ public class ServiceRegistryBuildTests
         var (failureCode, failureOutput) = await BuildAsync(project, artifacts, true, cancellation);
         Assert.True(failureCode != 0, failureOutput);
         Assert.Contains(failureOutput.Split('\n'), line =>
-            line.Contains("error LARAVEL001", StringComparison.Ordinal) &&
+            line.Contains("error LS001", StringComparison.Ordinal) &&
             line.Contains("UnsupportedController<T>", StringComparison.Ordinal));
         Assert.Contains(failureOutput.Split('\n'), line =>
-            line.Contains("error LARAVEL001", StringComparison.Ordinal) &&
+            line.Contains("error LS001", StringComparison.Ordinal) &&
             line.Contains("InaccessibleController", StringComparison.Ordinal));
     }
 

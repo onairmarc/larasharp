@@ -12,13 +12,13 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "LaraSharp.Auth.Access.GeneratedPolicyAttribute";
     private static readonly DiagnosticDescriptor UnsupportedPolicy = new(
-        "LARAVEL030", "Unsupported policy type", "Policy '{0}' cannot be registered: {1}",
+        "LS030", "Unsupported policy type", "Policy '{0}' cannot be registered: {1}",
         "LaraSharp", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor DuplicatePolicy = new(
-        "LARAVEL031", "Duplicate model policy", "Policies '{0}' and '{1}' both target model '{2}'",
+        "LS031", "Duplicate model policy", "Policies '{0}' and '{1}' both target model '{2}'",
         "LaraSharp", DiagnosticSeverity.Error, true);
     private static readonly DiagnosticDescriptor InvalidAction = new(
-        "LARAVEL032", "Invalid policy action",
+        "LS032", "Invalid policy action",
         "Action '{0}' must be non-generic, take '{1}' optionally followed by '{2}' by value, and return bool or AuthorizationResponse directly or through Task<T> or ValueTask<T>",
         "LaraSharp", DiagnosticSeverity.Error, true);
 

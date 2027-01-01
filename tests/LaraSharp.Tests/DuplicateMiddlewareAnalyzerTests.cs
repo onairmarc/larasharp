@@ -34,7 +34,7 @@ public class DuplicateMiddlewareAnalyzerTests
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(expected, diagnostics.Count(diagnostic => diagnostic.Id == "LARAVEL002"));
+        Assert.Equal(expected, diagnostics.Count(diagnostic => diagnostic.Id == "LS002"));
         Assert.All(diagnostics, diagnostic => Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity));
     }
 
@@ -57,7 +57,7 @@ public class DuplicateMiddlewareAnalyzerTests
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("LARAVEL002", Assert.Single(diagnostics).Id);
+        Assert.Equal("LS002", Assert.Single(diagnostics).Id);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class DuplicateMiddlewareAnalyzerTests
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
             .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal("LARAVEL002", Assert.Single(diagnostics).Id);
+        Assert.Equal("LS002", Assert.Single(diagnostics).Id);
     }
 
     [Fact]

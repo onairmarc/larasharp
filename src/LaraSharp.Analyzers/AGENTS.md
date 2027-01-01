@@ -6,7 +6,7 @@ Read the [root agent guidance](../../AGENTS.md) before changing this module.
 
 Implement Roslyn analyzers for C# style conventions here.
 
-- `LinqQuerySyntaxAnalyzer.cs` reports `LARAVEL003` at the first `from` keyword and excludes generated code.
+- `LinqQuerySyntaxAnalyzer.cs` reports `LS003` at the first `from` keyword and excludes generated code.
 - `LaraSharp.Analyzers.csproj` declares the Roslyn dependency.
 - `../../Directory.Build.props` applies the analyzer to other projects. `../LaraSharp/LaraSharp.csproj` packages it for consumers.
 - `../../tests/LaraSharp.Tests/LinqQuerySyntaxAnalyzerTests.cs` covers the diagnostic. Run the [root checks](../../README.md#contributing).

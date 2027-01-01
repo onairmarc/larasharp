@@ -585,7 +585,7 @@ their endpoints inside the callback; configure native host middleware on `app.Na
 Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order. Group
 and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
 type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on
-endpoint middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive
+endpoint middleware to establish identity for native authorization. The `LS002` analyzer warns about repeated types within a fluent chain or consecutive
 calls on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls. Configure and map MVC
 independently; the library does not alter its application model. Native endpoints, host constraints, fallbacks, and `LinkGenerator` remain available without a
 LaraSharp-specific layer.

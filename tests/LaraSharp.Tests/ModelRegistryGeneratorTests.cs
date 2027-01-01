@@ -68,7 +68,7 @@ public class ModelRegistryGeneratorTests
             optionsProvider: new RootNamespaceOptionsProvider(rootNamespace));
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
 
-        Assert.Contains(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id == "LARAVEL021" && diagnostic.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(driver.GetRunResult().Diagnostics, diagnostic => diagnostic.Id == "LS021" && diagnostic.Severity == DiagnosticSeverity.Error);
         Assert.Empty(driver.GetRunResult().Results.Single().GeneratedSources);
     }
 
@@ -84,7 +84,7 @@ public class ModelRegistryGeneratorTests
         var compilation = ServiceRegistryCompilation.Generate("using LaraSharp.Database.Models; " + declaration, false).Compilation;
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new ModelRegistryGenerator().AsSourceGenerator());
         driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
-        var error = Assert.Single(driver.GetRunResult().Diagnostics.Where(diagnostic => diagnostic.Id == "LARAVEL020"));
+        var error = Assert.Single(driver.GetRunResult().Diagnostics.Where(diagnostic => diagnostic.Id == "LS020"));
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains(reason, error.GetMessage());
         Assert.DoesNotContain("Invalid", driver.GetRunResult().Results.Single().GeneratedSources.Single().SourceText.ToString());
