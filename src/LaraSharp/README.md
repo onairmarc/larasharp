@@ -9,6 +9,7 @@ The library provides Laravel-inspired application setup while retaining native A
 | Application builder | `Foundation/ApplicationBuilder.cs` | Configures the native host and registers routes       |
 | Application         | `Application.cs`              | Wraps the native host                                     |
 | Authentication | `Auth/` | Supports Identity cookies and optional personal access tokens through EF Core |
+| Authorization | `Auth/Access/` and `Auth/RBAC/` | Evaluates gates, resource policies, roles, and permissions |
 | Service provider    | `Foundation/ServiceProvider.cs` | Defines the explicit registration and boot contract     |
 | Route definitions   | `Routing/RouteDefinitions.cs` | Defines and registers route classes                       |
 | Router              | `Routing/Router.cs`           | Forwards route mapping to the native endpoint builder     |
@@ -20,28 +21,49 @@ The library provides Laravel-inspired application setup while retaining native A
 
 ## Key components
 
+### Upgrade authentication and API tokens
+
+This release breaks source and binary compatibility. Rebuild and redeploy every app and library that uses the changed APIs, including packages that call them
+with positional arguments.
+
+- Replace `WithAuth()` with `WithAuthentication()` and `WithAuth<TUser>()` with `WithAuthentication<TUser>()` in startup and design-time factories. Both old
+  overloads were removed. Keep the same options callback and call order.
+- On `ApiTokens<TUser>`, `CreateTokenAsync`, `GetTokensAsync`, `RevokeTokenAsync`, and `RevokeAllTokensAsync` now take `IPrincipalIdentity owner` in place of
+  `TUser user`. A saved user still works positionally. Change named arguments from `user:` to `owner:`, as in these examples:
+
+  ```diff
+  -await tokens.CreateTokenAsync(user: user, name: "Reports", abilities: ["reports:read"]);
+  +await tokens.CreateTokenAsync(owner: user, name: "Reports", abilities: ["reports:read"]);
+  -await tokens.GetTokensAsync(user: user);
+  +await tokens.GetTokensAsync(owner: user);
+  ```
+
+- `PersonalAccessToken.UserId` changed from `long` to `long?`. A valid token has exactly one owner: `UserId` or `ServiceAccountId`. `CreatedBy` records the
+  issuing user when available. For human-only routes, add `.RequireUser()` after `.RequireApiAuth()`. In code that reads token records, check
+  `token.UserId is long userId` before loading a user. Handle `token.ServiceAccountId` separately. IDs can overlap, so keep the owner type with the ID.
+
 ### Browser authentication
 
-Use `WithAuth()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from `LaraSharp.Auth.Authenticatable` and call `WithAuth<TUser>()`. Both
-overloads automatically add the selected type to the EF model and the framework's `202612280001_create_users` migration to the migration registry. Use the same
-user type at design time, at runtime, and in `Auth<TUser>`.
+Authentication identifies the user making a request. Use `WithAuthentication()` for `LaraSharp.Auth.User`. For a custom account, derive your user type from
+`LaraSharp.Auth.Authenticatable` and call `WithAuthentication<TUser>()`. Both overloads add the selected type to the EF model and register the framework's
+`202612280001_create_users` migration. Use the same user type at design time, at runtime, and in `Auth<TUser>`.
 
 The migration creates `users` with a generated `long` ID, a unique index on `normalized_email`, and the remaining Identity columns. Add custom fields in later
 application migrations. Only `MigrationRunner.MigrateAsync()` or `MigrateOnStartup()` applies pending migrations. If your app manages the users table, set
-`options.RegisterMigrations = false` in `WithAuth` to skip only auth migration registration. The EF model and other migrations stay registered.
+`options.RegisterMigrations = false` in `WithAuthentication` to skip the users migration. The EF model and other migrations stay registered.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<AppDbContext>()
-    .WithAuth(options => options.LoginPath = "/login")
+    .WithAuthentication(options => options.LoginPath = "/login")
     .WithRoutes<WebRoutes>();
 ```
 
-Call `WithAuth` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a challenge
-returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use `Results.LocalRedirect`
-after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests). Access denied returns 403.
-Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest checks and user lookups use
-the application identity even when another authentication scheme adds an identity to the request.
+Call `WithAuthentication` once after `WithDatabase`. The app owns the [account routes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs). With no `LoginPath`, a
+challenge returns 401. A configured login path receives the intended URL in `ReturnUrl`. Validate it with `RedirectHttpResult.IsLocalUrl` and use
+`Results.LocalRedirect` after login. Use `.RequireAuthorization()` for protected pages and `.RequireApiAuth()` for [API requests](#same-origin-api-requests).
+Access denied returns 403. Use `.Guest()` from `LaraSharp.Auth` on public login routes to redirect signed-in users to `AuthenticatedPath` (default `/`). Guest
+checks and user lookups use the application identity even when another authentication scheme adds an identity to the request.
 
 Group routes by who can use them. In [AccountRoutes](../LaraSharp.ExampleApp/Routes/AccountRoutes.cs), anyone can request a CSRF token, guests can sign in, and
 signed-in users can view their profile or sign out:
@@ -76,14 +98,14 @@ to revoke all existing cookies for a user. Each cookie-authenticated request che
 `UserAsync()`. Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime`
 and `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
-`WithAuth` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
+`WithAuthentication` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
 `IAntiforgery.GetAndStoreTokens` in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require
 antiforgery validation for methods other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely
 on browser credentials. The `/api` prefix doesn't change these rules.
 
 #### Same-origin API requests
 
-Use the same `WithAuth()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. The
+Use the same `WithAuthentication()` setup for pages and same-origin API calls. The browser sends the sign-in cookie automatically. The
 [example API](../LaraSharp.ExampleApp/Routes/Api.cs) protects one endpoint:
 
 ```csharp
@@ -112,14 +134,22 @@ Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app m
 
 ### API tokens
 
-Call `WithApiTokens()` once after `WithAuth()` or `WithAuth<TUser>()`. Use the same calls in the EF design-time factory. The framework registers
-`202612310001_create_personal_access_tokens` and adds `PersonalAccessToken` to the EF model. Set `RegisterMigrations = false` in `WithApiTokens` if you manage
-the token table yourself. The shipped migration references `users.id` and deletes tokens when you delete their owner.
+Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Repeat these calls in the EF design-time factory. The migrations
+create `personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types. Set `RegisterMigrations = false` if you
+manage the schema yourself. Database-backed RBAC also registers the shared service account table.
+
+Before rolling back `202612310003_support_service_account_tokens`, pause writes, back up the database, and check the entire latest batch. Reversing this upgrade
+keeps user tokens but drops `created_by`. Reversing the original token table migration in the same batch drops all tokens.
+
+1. Record each service account's token names, abilities, and expiration dates securely. Revoke its tokens with `await tokens.RevokeAllTokensAsync(account)`.
+2. Verify that every row in `personal_access_tokens` has a `user_id` and no `service_account_id`. Resolve ownerless rows separately. The upgrade rollback stops
+   before its own schema changes if this check fails. Inspect the schema and `migrations` history before retrying, since earlier steps may have committed.
+3. After upgrading again, restore the accounts and grants, issue replacement tokens, and update clients. Stored hashes can't recover bearer secrets.
 
 ```csharp
 var builder = LaraSharp.Application.Configure(args)
     .WithDatabase<AppDbContext>()
-    .WithAuth<User>()
+    .WithAuthentication<User>()
     .WithApiTokens(options =>
     {
         options.TokenPrefix = "myapp_";
@@ -127,10 +157,10 @@ var builder = LaraSharp.Application.Configure(args)
     });
 ```
 
-Inject `ApiTokens<User>` to manage credentials for a saved user. Your application decides who can issue tokens and which abilities to grant. Keep issuance on a
-session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs). Save or discard pending changes on the
-shared `DbContext` before calling `CreateTokenAsync()`. It rejects issuance if changes are pending. The serialized abilities must fit in 65,535 UTF-8 bytes,
-including JSON escaping.
+Inject `ApiTokens<User>` to manage credentials for a saved user or service account. Your application decides who can issue tokens and which abilities to grant.
+Keep issuance on a session-protected route with antiforgery validation, as in [TokenRoutes](../LaraSharp.ExampleApp/Routes/TokenRoutes.cs). Save or discard
+pending changes on the shared `DbContext` before calling `CreateTokenAsync()`. It rejects issuance if changes are pending. The serialized abilities must fit in
+65,535 UTF-8 bytes, including JSON escaping.
 
 ```csharp
 var issued = await tokens.CreateTokenAsync(user, "Reports", abilities: ["reports:read"],
@@ -151,13 +181,30 @@ api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:rea
   `RequireApiAuth()` group. Ordinary `RequireAuthorization()` routes keep the application's default scheme. Missing credentials return 401 and missing abilities
   return 403. With API tokens enabled, API authorization rejects principals that combine different authenticated identities. Only a selected bearer identity skips
   default CSRF checks. Explicit antiforgery requirements still apply.
-- `Auth<TUser>.Check()`, `Id()`, and `UserAsync()` use the selected identity. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
-  the selected token. First-party sessions pass all ability checks. Enforce user permissions and resource ownership separately with authorization policies.
+- `Auth<TUser>.Check()` recognizes either identity. `IdentityAsync()` returns the authenticated user or service account. For service tokens, `Id()` and
+  `UserAsync()` return null and `CurrentServiceAccount()` returns the account. `CurrentAccessToken()` returns null for a session. `TokenCan` and `TokenCant` check
+  token abilities alone. First-party sessions pass ability checks. Use `RequirePermission` to enforce both the owner's grants and the token limit.
 - `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict
   deletion to that owner. `RevokeCurrentTokenAsync()` revokes the requesting token. Browser logout and security stamp changes leave tokens valid.
 - Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs.
 - For handler tests, import `LaraSharp.Testing` and call `await context.ActingAsAsync(user, "reports:read")` on a test `HttpContext` with scoped request services.
   This sets a request identity without creating a token in the database. Use a real credential to test HTTP authentication.
+
+#### Service accounts
+
+Inject `ServiceAccounts` to create and manage machine identities. A service account has its own roles and tokens, independent of the operator who created them.
+To limit a route to human users, chain `RequireApiAuth().RequireUser()`. `RequireServiceAccount()` accepts only a service account's bearer token.
+
+```csharp
+var account = await accounts.CreateAsync("Inventory sync");
+await rbac.ForRole("inventory-reader").SyncPermissionsAsync("widgets.view", "widgets.list");
+await rbac.For(account).AssignRoleAsync("inventory-reader");
+var issued = await tokens.CreateTokenAsync(account, "Warehouse", abilities: ["widgets.view"]);
+```
+
+`CreatedBy` records the signed-in human issuer, if any. Deleting the issuer clears that reference. Deleting the owner revokes its tokens.
+`accounts.SetEnabledAsync(account.Id, false)` blocks issuance and authentication until you reenable the account. Use `tokens.RevokeAllTokensAsync(account)` to
+invalidate existing credentials permanently. Service tokens also work without RBAC when routes use standalone ability checks.
 
 #### First-party SPAs
 
@@ -181,6 +228,128 @@ With configured stateful domains and CORS services, LaraSharp runs `UseCors()` b
 checks `Origin`, then `Referer` if absent. Same-origin requests work by default. Requests without either header can use a session unless fetch metadata
 indicates a different origin. Configure each development origin, including its port, in both lists when using cross-origin requests.
 
+### Authorization
+
+Authorization decides what an identity may do. Use `WithAuthorization()` to define named gates or select policies explicitly. Add `WithRBAC()` for stored
+grants. `WithAuthentication()` registers `IGate` from `LaraSharp.Auth.Access` and enables policy discovery. Import `LaraSharp.Auth` for endpoint extensions.
+
+Successful `WithAuthorization` calls accumulate rules. If a configuration callback throws, discard the builder and start again. The builder rejects further
+authorization setup and host construction because the callback may have registered only some of its rules.
+
+```csharp
+builder.WithAuthentication()
+    .WithRBAC()
+    .WithAuthorization(options =>
+    {
+        options.AddGate("verified", user => user.EmailVerifiedAt.HasValue);
+        options.IncludingGuests.AddGate("preview", user => user is null || user.EmailVerifiedAt.HasValue);
+        options.AddPolicy<Widget, WidgetPolicy>();
+    });
+```
+
+For a custom account, pair `WithAuthentication<Member>()` with `WithAuthorization<Member>(...)`. The builder checks that both calls select the same type. All
+gate and hook callbacks in the configuration receive that account type. Use `IncludingGuests` to run a callback for guests too. It receives a nullable account.
+Class gates and policies opt into guest access with a nullable user parameter on the method itself.
+
+#### Roles and permissions
+
+Inject `IAccess` from `LaraSharp.Auth.RBAC` to check the current identity's global permissions. Use `IRBAC` to select a team or manage assignments. Both
+interfaces resolve to the same scoped service by default.
+
+A role groups permissions. Users and service accounts inherit permissions only through their assigned roles. Check permissions for access decisions. Removing
+one role leaves grants from other roles in effect. Names are case-sensitive and can't end in a space. Use strings or enums. `[RBACName("widgets.view")]` keeps
+the stored name stable through renames. Without the attribute, the member name is the stored value. Enum aliases and undefined values are invalid.
+
+```csharp
+await access.ForRole("reader").SyncPermissionsAsync("widgets.view", "widgets.list");
+
+await access.ForTeam(42).For(user).AssignRoleAsync("reader");
+bool canView = await access.ForTeam(42).HasPermissionAsync("widgets.view");
+```
+
+`HasPermissionAsync`, `HasAnyPermissionAsync`, and `HasAllPermissionsAsync` check the current identity. Each permission must appear in both the owner's grants
+and the token's allowed abilities. Sessions and unrestricted tokens use all current grants. Empty checks deny access.
+
+Use `ForRole(name)` to grant, remove, or sync permissions. Use `For(user)` or `For(account)` to assign, remove, or sync roles. Sync replaces assignments in the
+selected scope. An empty sync clears them. The EF store creates missing catalog entries on assignment and saves changes through the application's scoped
+context. Save or discard unrelated changes before modifying grants.
+
+On MySQL, concurrent assignments reuse the same role or permission by name. The store propagates unexpected duplicate-key errors and deadlocks. Roll back any
+caller-owned transaction and retry the whole transaction after a deadlock. Investigate unexpected duplicate keys before retrying.
+
+Custom `IRBACStore` implementations must distinguish users from service accounts using `PrincipalId.IsServiceAccount`. Numeric IDs can overlap.
+
+`access.ForTeam(42)` selects only assignments for team 42. Unscoped checks read only global assignments. Role definitions apply across teams, so manage their
+permissions through the unscoped service. Register a scoped `ITenantProvider` to use `access.ForCurrentTenant()`. Without a tenant, checks return false and
+writes throw. Resolve tenant membership in trusted application code before selecting a team. A route value alone doesn't prove membership.
+
+`WithRBAC()` adds `roles`, `permissions`, `role_user`, `role_service_account`, `service_accounts`, and `permission_role` to EF. Select it in the design-time
+factory too. Positive team IDs identify teams. The database reserves zero for global grants so composite keys prevent duplicate assignments. The scoped EF store
+reuses effective grants by identity and team during a request outside transactions. Its writes clear that cache. Other requests see changes on their next
+lookup. Cookies and tokens don't carry a copy of these grants.
+
+#### Gates and resource policies
+
+Inject `IGate` to check the current user. Inject `IGate<User>` when you need `gate.ForUser(user)` to check another account without changing the request
+identity.
+
+```csharp
+bool verified = await gate.AllowsAsync("verified");
+bool canCreate = await gate.AllowsAsync<Widget>(Ability.Create);
+bool canView = await gate.AllowsAsync(Ability.View, widget);
+```
+
+`DeniesAsync` returns the opposite decision. `InspectAsync` returns an `AuthorizationResponse` with a decision, message, and HTTP status. `AuthorizeAsync`
+throws on denial. If you already inspected a decision, call `response.Authorize()` to enforce it without evaluating the gate again. Before a response starts,
+LaraSharp converts that exception to 403 or to 404 for `DenyAsNotFound()`. It keeps the message out of the HTTP body.
+
+Define public actions on `Policy<User, Widget>` with the user first. Use a nullable user parameter to admit guests. The `canCreate` check above requires a
+`Create(User user)` action. For a resource action, take the user and the model and call `gate.AuthorizeAsync(Ability.View, widget)`. See
+[WidgetPolicy](../LaraSharp.ExampleApp/Policies/WidgetPolicy.cs). Use `Ability` for standard actions and strings or enums for custom actions. Return `bool` or
+`AuthorizationResponse` directly or asynchronously.
+
+The [policy generator](../LaraSharp.Generators/README.md) records mappings in each assembly. `WithRoutes<T>()` selects the assembly for discovery. `AddPolicy`
+overrides a discovered mapping for the same model. A typed policy must declare that exact model; standalone classes can also register explicitly. For derived
+models and EF proxies, LaraSharp checks the exact type first, then each base class. The first registered policy handles the check, even if it lacks the
+requested action. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or permission with the same name can't
+bypass the policy. Gates never fall back to permissions. A `Policy<User, Widget>` applies to human users. Use `Policy<IPrincipalIdentity, Widget>` with
+`IPrincipalIdentity` action parameters to accept both users and service accounts.
+
+For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp compiles
+delegates for class gates and policy methods at host build. A global `options.Before((user, ability, resource) => ...)` can return `true` or `false` to decide
+immediately, or `null` to continue. On a matching policy action, `BeforeAsync(User user, string ability)` can do the same. A third model parameter restricts the
+hook to instance actions. Use the model to check ownership before granting an override. To defer from an asynchronous hook, return a task that yields `null`.
+Returning a null task raises an error.
+
+`options.After((user, ability, resource, response) => ...)` can supply a boolean decision only when the response is null. Otherwise the existing decision
+stands. Unresolved checks deny access. Register `options.Evaluated((user, ability, resource, response) => ...)` to observe the final response, including
+decisions from `Before`.
+
+#### Route checks and overrides
+
+Use `RequireCan("verified")`, `RequirePermission`, `RequireAnyPermission`, and `RequireAllPermissions` on routes or groups. They require a signed-in LaraSharp
+identity and add ASP.NET Core authorization requirements. Each requirement must pass. Route RBAC checks use the global scope. Named gates can return
+`DenyAsNotFound()` to send a 404 instead of a 403. Load the resource in the handler before evaluating a policy, as in
+[WidgetRoutes](../LaraSharp.ExampleApp/Routes/WidgetRoutes.cs).
+
+When ASP.NET Core binds a trusted model to a minimal API handler, use `RequireCan<Widget>(Ability.View)`. The handler must have exactly one `Widget` parameter.
+If it takes several, select one by name with `RequireCan<Widget>(Ability.View, "widget")`. The endpoint filter checks that argument after binding and before
+calling the handler. It doesn't load an ID from the database. For ownership checks, load the authoritative record from storage. Never trust owner or tenant
+fields submitted by a client.
+
+```csharp
+routes.Get("/widgets/{id:long}", ShowAsync)
+    .RequireApiAuth()
+    .RequirePermission("widgets.view");
+```
+
+The bearer token must allow `widgets.view` and its owner must have `widgets.view`. A first-party session still needs the user permission.
+
+Use `builder.AddScoped<IRBACStore, CompanyStore>()` with `WithRBAC(options => options.UseDatabaseStore = false)` to supply external storage and omit the RBAC
+models and migration. Set only `RegisterMigrations = false` to keep the EF model and manage the schema yourself. Register `IRBAC`, `IGate<User>`, or
+`IPolicyResolver<User>` to replace evaluation services separately. A custom gate implements `ForUser` and `InspectAsync`. The interface derives `AllowsAsync`,
+`DeniesAsync`, and `AuthorizeAsync` from the same decision. Framework defaults use `TryAddScoped`.
+
 ### Schema expressions
 
 `LaraSharp.Database.Schemas.SchemaExpression` creates immutable numeric and text expression trees. Use `Number(long)` and `Text(string)` for literals,
@@ -192,10 +361,10 @@ This type only builds and validates expression trees; the migration API does not
 
 ### Migrations
 
-Applications, selected packages, and framework features such as `WithAuth` contribute migrations through `WithMigrations`. The host merges them into one
-validated registry. Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each migration's
-name and factory in its migration class. Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the default
-`Down` does nothing. Use `Schema.NativeBuilder` for native EF operations. LaraSharp owns registration, ordering, execution, and history; EF's configured
+Applications, selected packages, and framework features such as `WithAuthentication` contribute migrations through `WithMigrations`. The host merges them into
+one validated registry. Pass each migration's `Registration` directly to `WithMigrations`, or pass a collection such as a `MigrationRegistry`. Keep each
+migration's name and factory in its migration class. Implement `Up(Schema)` and, when needed, `Down(Schema)` in a `LaraSharp.Database.Migrations.Migration`; the
+default `Down` does nothing. Use `Schema.NativeBuilder` for native EF operations. LaraSharp owns registration, ordering, execution, and history; EF's configured
 provider generates the SQL. Native EF migrations, snapshots, tools, and bundles are separate and are not discovered by this runner.
 
 Configure a context with Pomelo MySQL and explicitly select each package provider. The application supplies its own list, and each selected package provider
@@ -340,10 +509,10 @@ builder.WithDatabase<AppDbContext>(
 
 Call `AddRegistry` for each application or package registry needed by the context. Repeated selection of the same registry has no effect. Selection freezes when
 `WithDatabase` returns. Selected models are added before the context's `OnModelCreating` method, so the context can override their EF configuration. EF model
-caching distinguishes registry selections, the `WithAuth` user type, API token registration, and design-time models. Configure custom `IModelCacheKeyFactory`
-replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not support
-`UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and design
-time. Native EF migration sets and snapshots remain separate from the runner.
+caching distinguishes registry selections, the `WithAuthentication` user type, API token and RBAC registration, and design-time models. Configure custom
+`IModelCacheKeyFactory` replacements in the `WithDatabase` options callback; their keys are preserved alongside registry identity. `WithDatabase` does not
+support `UseInternalServiceProvider` because its model services must be registered in EF's internal provider. Use the same registry selection at runtime and
+design time. Native EF migration sets and snapshots remain separate from the runner.
 
 ### Service providers
 
@@ -416,9 +585,9 @@ their endpoints inside the callback; configure native host middleware on `app.Na
 Endpoint middleware wraps the native request delegate and result execution. Declarations run outer group, inner group, then route, in registration order. Group
 and route replacements run in that order and replace each matching type in place; a missing type adds nothing. Exclusions then remove every matching resulting
 type, including route-local entries. Neither operation changes native host middleware. Native authorization can run before endpoint middleware; don't rely on
-endpoint middleware to establish identity for native authorization. The `LARAVEL002` analyzer warns about repeated types within a fluent chain or consecutive
-calls on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls. Configure and map MVC
-independently; the library does not alter its application model. Native endpoints, host constraints, fallbacks, and `LinkGenerator` remain available without a
+endpoint middleware to establish identity for native authorization. The `LS002` analyzer warns about repeated types within a fluent chain or consecutive calls
+on the same local group or route variable. It cannot determine duplicates across arbitrary control flow or method calls. Configure and map MVC independently;
+the library does not alter its application model. Native endpoints, host constraints, fallbacks, and `LinkGenerator` remain available without a
 LaraSharp-specific layer.
 
 The framework package delivers a C# source generator as an analyzer. It emits an assembly registry for accessible concrete `IMiddleware` implementations and

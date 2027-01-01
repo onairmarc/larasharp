@@ -10,7 +10,7 @@ namespace LaraSharp.Generators;
 public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
 {
     private static readonly DiagnosticDescriptor DuplicateMiddleware = new(
-        "LARAVEL002",
+        "LS002",
         "Duplicate middleware",
         "Middleware '{0}' is already registered on this target",
         "LaraSharp",

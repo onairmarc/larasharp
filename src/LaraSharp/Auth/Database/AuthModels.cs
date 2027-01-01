@@ -1,30 +1,51 @@
+using LaraSharp.Auth.RBAC;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace LaraSharp.Auth.Database;
 
-internal sealed record AuthModels(Type UserType, bool ApiTokens = false)
+internal sealed record AuthModels(Type UserType, bool ApiTokens = false, bool RBAC = false)
 {
     internal IEnumerable<Type> IncludeIn(IReadOnlyList<Type> models)
     {
         var selected = models.Contains(UserType) ? models : models.Append(UserType);
+
+        if (RBAC || ApiTokens)
+        {
+            selected = selected.Append(typeof(ServiceAccount));
+        }
+
+        if (RBAC)
+        {
+            selected = selected.Concat([typeof(UserRole), typeof(ServiceAccountRole), typeof(RolePermission), typeof(Role), typeof(Permission)]);
+        }
 
         return ApiTokens ? selected.Prepend(typeof(PersonalAccessToken)) : selected;
     }
 
     internal void ConfigureRelationships(IConventionModelBuilder builder)
     {
-        if (!ApiTokens)
+        // EF discovers the key properties after model initialization.
+        if (RBAC)
         {
-            return;
+            ConfigureOwner(typeof(UserRole), nameof(UserRole.UserId), UserType);
+            ConfigureOwner(typeof(ServiceAccountRole), nameof(ServiceAccountRole.ServiceAccountId), typeof(ServiceAccount));
         }
 
-        // EF discovers the key properties after model initialization.
-        var owner = builder.Metadata.FindEntityType(UserType)!;
-        var token = builder.Metadata.FindEntityType(typeof(PersonalAccessToken))!;
-        var userId = token.FindProperty(nameof(PersonalAccessToken.UserId))!;
+        if (ApiTokens)
+        {
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.UserId), UserType);
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.ServiceAccountId), typeof(ServiceAccount));
+            ConfigureOwner(typeof(PersonalAccessToken), nameof(PersonalAccessToken.CreatedBy), UserType, DeleteBehavior.SetNull);
+        }
 
-        token.Builder.HasRelationship(owner, [userId], fromDataAnnotation: true)
-            ?.OnDelete(DeleteBehavior.Cascade, fromDataAnnotation: true);
+        void ConfigureOwner(Type type, string property, Type ownerType, DeleteBehavior onDelete = DeleteBehavior.Cascade)
+        {
+            var owner = builder.Metadata.FindEntityType(ownerType)!;
+            var entity = builder.Metadata.FindEntityType(type)!;
+            var ownerId = entity.FindProperty(property)!;
+            entity.Builder.HasRelationship(owner, [ownerId], fromDataAnnotation: true)
+                ?.OnDelete(onDelete, fromDataAnnotation: true);
+        }
     }
 }

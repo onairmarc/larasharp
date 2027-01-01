@@ -14,7 +14,7 @@ Pass-through aliases add indirection, but removing a published entry point can b
 - Check generated callers and metadata names in [LaraSharp.Generators](../../../src/LaraSharp.Generators/README.md) when changing framework contracts. The
   examples cover consumers in this repository. External NuGet consumers can upgrade on a different schedule.
 
-**Example:** Keep `WithAuth()` because it supplies the default user type. A second method in the example app that forwards the same arguments to `WithAuth()`
-without adding behavior can be replaced by a direct call.
+**Example:** Keep `WithAuthentication()` because it supplies the default user type. A second method in the example app that forwards the same arguments to
+`WithAuthentication()` without adding behavior can be replaced by a direct call.
 
 > Severity for plan review: **WARN**.

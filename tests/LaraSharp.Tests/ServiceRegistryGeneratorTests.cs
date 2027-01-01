@@ -98,7 +98,7 @@ public class ServiceRegistryGeneratorTests
     {
         var result = ServiceRegistryCompilation.Generate(source);
 
-        var error = Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Id == "LARAVEL001"));
+        var error = Assert.Single(result.Diagnostics.Where(diagnostic => diagnostic.Id == "LS001"));
 
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains(name, error.GetMessage());

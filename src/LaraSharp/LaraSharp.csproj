@@ -5,9 +5,14 @@
         <LangVersion>latest</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <Description>Laravel-inspired application setup, routing, authentication, and migrations for ASP.NET Core.</Description>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageReadmeFile>NuGet.md</PackageReadmeFile>
+        <RepositoryUrl>https://github.com/onairmarc/larasharp</RepositoryUrl>
     </PropertyGroup>
 
     <ItemGroup>
+        <None Update="NuGet.md" Pack="true" PackagePath="/"/>
         <FrameworkReference Include="Microsoft.AspNetCore.App"/>
         <InternalsVisibleTo Include="LaraSharp.Tests"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>

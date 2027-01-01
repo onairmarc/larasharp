@@ -15,12 +15,12 @@ namespace LaraSharp.Tests.Auth;
 public sealed class AuthRegistrationTests
 {
     [Fact]
-    public async Task WithAuth_UserAlreadyInRegistry_PreservesBothModelsAtRuntimeAndDesignTime()
+    public async Task WithAuthentication_UserAlreadyInRegistry_PreservesBothModelsAtRuntimeAndDesignTime()
     {
         await using var app = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"),
                 models => models.AddRegistry<MemberRegistry>())
-            .WithAuth<Member>()
+            .WithAuthentication<Member>()
             .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>();
@@ -32,18 +32,18 @@ public sealed class AuthRegistrationTests
     }
 
     [Fact]
-    public async Task WithAuth_SharedContextType_IsolatesDefaultCustomAndUnauthenticatedModels()
+    public async Task WithAuthentication_SharedContextType_IsolatesDefaultCustomAndUnauthenticatedModels()
     {
         await using var guest = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
             .BuildAsync();
         await using var standard = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
-            .WithAuth()
+            .WithAuthentication()
             .BuildAsync();
         await using var custom = await Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
-            .WithAuth<Member>()
+            .WithAuthentication<Member>()
             .BuildAsync();
 
         await using var guestScope = guest.NativeApp.Services.CreateAsyncScope();
@@ -66,19 +66,45 @@ public sealed class AuthRegistrationTests
     }
 
     [Fact]
-    public async Task WithAuth_DuplicateMigration_AllowsRetryWithApplicationOwnedSchema()
+    public async Task WithAuthentication_DuplicateMigration_AllowsRetryWithApplicationOwnedSchema()
     {
         var existing = new MigrationRegistration("202612280001_create_users", () => new CreateUsers());
         var builder = Application.Configure([])
             .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
             .WithMigrations(existing);
 
-        Assert.Throws<ArgumentException>(() => builder.WithAuth());
-        await using var app = await builder.WithAuth(options => options.RegisterMigrations = false).BuildAsync();
+        Assert.Throws<ArgumentException>(() => builder.WithAuthentication());
+        await using var app = await builder.WithAuthentication(options => options.RegisterMigrations = false).BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         Assert.Same(existing, Assert.Single(scope.ServiceProvider.GetRequiredService<MigrationRegistry>()));
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<BrowserAuthHost.Accounts>().Model.FindEntityType(typeof(User)));
         Assert.Single(scope.ServiceProvider.GetServices<Auth<User>>());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AuthFeature_DuplicateMigration_RetryDoesNotKeepServiceAccountMigration(bool useTokens)
+    {
+        var existing = useTokens ? SupportServiceAccountTokens.Registration : CreateRBACTables.Registration;
+        var builder = Application.Configure([])
+            .WithDatabase<BrowserAuthHost.Accounts>(options => options.UseSqlite("Data Source=:memory:"))
+            .WithAuthentication(options => options.RegisterMigrations = false)
+            .WithMigrations(existing);
+
+        if (useTokens)
+        {
+            Assert.Throws<ArgumentException>(() => builder.WithApiTokens());
+            builder.WithApiTokens(options => options.RegisterMigrations = false);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => builder.WithRBAC());
+            builder.WithRBAC(options => options.RegisterMigrations = false);
+        }
+
+        await using var app = await builder.BuildAsync();
+        Assert.Same(existing, Assert.Single(app.NativeApp.Services.GetRequiredService<MigrationRegistry>()));
     }
 
     private sealed class MemberRegistry : IGeneratedModelRegistry

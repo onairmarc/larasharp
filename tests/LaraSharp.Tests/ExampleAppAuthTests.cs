@@ -41,8 +41,11 @@ public sealed class ExampleAppAuthTests
         Assert.Equal(HttpStatusCode.Unauthorized, after.StatusCode);
     }
 
-    [Fact]
-    public async Task ApiUser_ValidBearerWithoutProfileRead_ReturnsForbidden()
+    [Theory]
+    [InlineData(false, "profile:write", HttpStatusCode.Forbidden)]
+    [InlineData(false, "profile:read", HttpStatusCode.OK)]
+    [InlineData(true, "profile:read", HttpStatusCode.Forbidden)]
+    public async Task ApiUser_BearerToken_RequiresHumanWithProfileRead(bool serviceAccount, string ability, HttpStatusCode expected)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
             .WithApiTokens()
@@ -52,10 +55,14 @@ public sealed class ExampleAppAuthTests
         var user = await scope.ServiceProvider.GetRequiredService<UserManager<User>>().FindByEmailAsync(BrowserAuthHost.Email);
         Assert.NotNull(user);
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
-        var issued = await tokens.CreateTokenAsync(user, "Limited client", ["profile:write"], cancellationToken: TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        IPrincipalIdentity owner = serviceAccount
+            ? await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("Reporter", ct)
+            : user;
+        var issued = await tokens.CreateTokenAsync(owner, "Profile client", [ability], cancellationToken: ct);
 
         using var response = await host.SendBearerAsync("/api/user", issued.PlainTextToken);
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Theory]

@@ -25,7 +25,7 @@ public class LinqQuerySyntaxAnalyzerTests
         Assert.Equal(expected, diagnostics.Length);
         Assert.All(diagnostics, diagnostic =>
         {
-            Assert.Equal("LARAVEL003", diagnostic.Id);
+            Assert.Equal("LS003", diagnostic.Id);
             Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
             Assert.Equal("from", diagnostic.Location.SourceTree!.GetText(TestContext.Current.CancellationToken).ToString(diagnostic.Location.SourceSpan));
         });
@@ -37,7 +37,7 @@ public class LinqQuerySyntaxAnalyzerTests
         var tree = CSharpSyntaxTree.ParseText("class Example { object Query() => from item in items select item; }",
             cancellationToken: TestContext.Current.CancellationToken);
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
-            .WithSpecificDiagnosticOptions(ImmutableDictionary<string, ReportDiagnostic>.Empty.Add("LARAVEL003", ReportDiagnostic.Suppress));
+            .WithSpecificDiagnosticOptions(ImmutableDictionary<string, ReportDiagnostic>.Empty.Add("LS003", ReportDiagnostic.Suppress));
         var compilation = CSharpCompilation.Create("Fixture", [tree], options: options);
 
         var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new LinqQuerySyntaxAnalyzer()))

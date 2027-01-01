@@ -1,6 +1,8 @@
 using System.Net;
 using System.Security.Claims;
 using LaraSharp.Auth;
+using LaraSharp.Auth.Access;
+using LaraSharp.Auth.RBAC;
 using LaraSharp.Routing;
 using LaraSharp.Tests.TestSupport;
 using Microsoft.AspNetCore.Authentication;
@@ -15,6 +17,44 @@ namespace LaraSharp.Tests.Auth;
 
 public sealed class TokenAbilityTests
 {
+    private enum Grant
+    {
+        [RBACName("read")]
+        Read,
+        [RBACName("write")]
+        Write
+    }
+
+    [Fact]
+    public async Task CreateTokenAsync_OverlappingOwnerIds_SeparatesTypedGrantsAndRevocation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder.WithApiTokens().WithRoutes<AbilityRoutes>());
+        await using var scope = host.Services.CreateAsyncScope();
+        var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
+        var account = await scope.ServiceProvider.GetRequiredService<ServiceAccounts>().CreateAsync("publisher", ct);
+        var user = new User { Id = 1 };
+        Assert.Equal(user.Id, account.Id);
+        IEnumerable<PermissionName> read = [Grant.Read];
+        var phone = await tokens.CreateTokenAsync(user, "phone", read, cancellationToken: ct);
+        var worker = await tokens.CreateTokenAsync(account, "worker", [Grant.Read, Grant.Write], cancellationToken: ct);
+        Assert.True(worker.AccessToken.Can(Grant.Write));
+        Assert.False(phone.AccessToken.Can(Grant.Write));
+        Assert.Equal(phone.AccessToken.Id, Assert.Single(await tokens.GetTokensAsync(user, cancellationToken: ct)).Id);
+        Assert.Equal(worker.AccessToken.Id, Assert.Single(await tokens.GetTokensAsync(account, cancellationToken: ct)).Id);
+        Assert.False(await tokens.RevokeTokenAsync(user, worker.AccessToken.Id, ct));
+        Assert.False(await tokens.RevokeTokenAsync(account, phone.AccessToken.Id, ct));
+        using var denied = await host.SendBearerAsync("/publish", phone.PlainTextToken);
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using var allowed = await host.SendBearerAsync("/publish", worker.PlainTextToken);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.True(await tokens.RevokeTokenAsync(account, worker.AccessToken.Id, ct));
+        await tokens.CreateTokenAsync(account, "replacement", [], cancellationToken: ct);
+        Assert.Equal(1, await tokens.RevokeAllTokensAsync(account, ct));
+        Assert.NotNull(await tokens.VerifyCredentialAsync(phone.PlainTextToken, ct));
+        Assert.Empty(await tokens.GetTokensAsync(account, cancellationToken: ct));
+    }
+
     [Theory]
     [InlineData(false, HttpStatusCode.OK)]
     [InlineData(true, HttpStatusCode.Forbidden)]
@@ -34,8 +74,10 @@ public sealed class TokenAbilityTests
         Assert.Equal(expected, response.StatusCode);
     }
 
-    [Fact]
-    public async Task RequireApiAuth_OtherSchemeGrantsPermission_DeniesSessionUser()
+    [Theory]
+    [InlineData("/manage")]
+    [InlineData("/other/public")]
+    public async Task Authorization_OtherScheme_CannotSupplyPermissionOrUseGuestPolicy(string path)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
         {
@@ -46,16 +88,22 @@ public sealed class TokenAbilityTests
 
                     return Task.CompletedTask;
                 });
-            builder.WithApiTokens().WithRoutes<MixedRoutes>();
+            builder.WithApiTokens().WithAuthorization(options => options.AddPolicy<string, GuestPolicy>()).WithRoutes<MixedRoutes>();
         });
         using var login = await host.LoginAsync();
         login.EnsureSuccessStatusCode();
         using var other = await host.SendAsync("/other-login");
         other.EnsureSuccessStatusCode();
 
-        using var response = await host.SendAsync("/manage");
+        using var response = await host.SendAsync(path);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private sealed class GuestPolicy
+    {
+        public bool View(User? user, string page)
+            => user is null && page == "public";
     }
 
     private static ClaimsIdentity OtherUser()
@@ -81,6 +129,9 @@ public sealed class TokenAbilityTests
         public void Map(Router routes)
         {
             routes.Get("/other-login", (HttpContext context) => context.SignInAsync("Other", new ClaimsPrincipal(OtherUser())));
+            routes.Get("/other/{page}", (string page) => page)
+                .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Other" })
+                .RequireCan<string>(Ability.View, "page");
             routes.Get("/manage", () => "manage")
                 .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = "Other" })
                 .RequireApiAuth()
