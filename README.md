@@ -135,8 +135,8 @@ dotnet test tests/LaraSharp.Tools.Tests/LaraSharp.Tools.Tests.csproj
 ```
 
 The container remains available for later runs. To use another server instead, set `LARAVEL_TEST_MYSQL` to its connection string before running the tests. Tests
-create and drop databases, so use only a disposable server with an account that can create and drop databases. The RBAC concurrency tests also need `SELECT`
-on `performance_schema.data_lock_waits` and `performance_schema.threads` to verify lock waits. When finished with the local container, remove it with
+create and drop databases, so use only a disposable server with an account that can create and drop databases. The RBAC concurrency tests also need `SELECT` on
+`performance_schema.data_lock_waits` and `performance_schema.threads` to verify lock waits. When finished with the local container, remove it with
 `docker rm -f larasharp-test-mysql`.
 
 ## License

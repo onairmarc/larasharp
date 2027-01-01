@@ -164,12 +164,12 @@ public sealed class RBACConcurrencyTests(MySqlTestServer server) : IClassFixture
         try
         {
             var waits = first.Database.SqlQuery<int>($"""
-                SELECT 1 AS Value
-                FROM performance_schema.data_lock_waits w
-                JOIN performance_schema.threads requester ON requester.THREAD_ID = w.REQUESTING_THREAD_ID
-                JOIN performance_schema.threads blocker ON blocker.THREAD_ID = w.BLOCKING_THREAD_ID
-                WHERE requester.PROCESSLIST_ID = {waiter} AND blocker.PROCESSLIST_ID = CONNECTION_ID()
-                """);
+                                                      SELECT 1 AS Value
+                                                      FROM performance_schema.data_lock_waits w
+                                                      JOIN performance_schema.threads requester ON requester.THREAD_ID = w.REQUESTING_THREAD_ID
+                                                      JOIN performance_schema.threads blocker ON blocker.THREAD_ID = w.BLOCKING_THREAD_ID
+                                                      WHERE requester.PROCESSLIST_ID = {waiter} AND blocker.PROCESSLIST_ID = CONNECTION_ID()
+                                                      """);
 
             while (!await waits.AnyAsync(timeout.Token))
             {

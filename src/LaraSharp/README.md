@@ -26,8 +26,8 @@ The library provides Laravel-inspired application setup while retaining native A
 This release breaks source and binary compatibility. Rebuild and redeploy every app and library that uses the changed APIs, including packages that call them
 with positional arguments.
 
-- Replace `WithAuth()` with `WithAuthentication()` and `WithAuth<TUser>()` with `WithAuthentication<TUser>()` in startup and design-time factories.
-  Both old overloads were removed. Keep the same options callback and call order.
+- Replace `WithAuth()` with `WithAuthentication()` and `WithAuth<TUser>()` with `WithAuthentication<TUser>()` in startup and design-time factories. Both old
+  overloads were removed. Keep the same options callback and call order.
 - On `ApiTokens<TUser>`, `CreateTokenAsync`, `GetTokensAsync`, `RevokeTokenAsync`, and `RevokeAllTokensAsync` now take `IPrincipalIdentity owner` in place of
   `TUser user`. A saved user still works positionally. Change named arguments from `user:` to `owner:`, as in these examples:
 
@@ -135,15 +135,15 @@ Before a JSON write, fetch a fresh token from `GET /csrf-token`, which the app m
 ### API tokens
 
 Call `WithApiTokens()` once after `WithAuthentication()` or `WithAuthentication<TUser>()`. Repeat these calls in the EF design-time factory. The migrations
-create `personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types.
-Set `RegisterMigrations = false` if you manage the schema yourself. Database-backed RBAC also registers the shared service account table.
+create `personal_access_tokens` and `service_accounts`, then upgrade existing user tokens to support both owner types. Set `RegisterMigrations = false` if you
+manage the schema yourself. Database-backed RBAC also registers the shared service account table.
 
-Before rolling back `202612310003_support_service_account_tokens`, pause writes, back up the database, and check the entire latest batch. Reversing this
-upgrade keeps user tokens but drops `created_by`. Reversing the original token table migration in the same batch drops all tokens.
+Before rolling back `202612310003_support_service_account_tokens`, pause writes, back up the database, and check the entire latest batch. Reversing this upgrade
+keeps user tokens but drops `created_by`. Reversing the original token table migration in the same batch drops all tokens.
 
 1. Record each service account's token names, abilities, and expiration dates securely. Revoke its tokens with `await tokens.RevokeAllTokensAsync(account)`.
-2. Verify that every row in `personal_access_tokens` has a `user_id` and no `service_account_id`. Resolve ownerless rows separately. The upgrade rollback
-   stops before its own schema changes if this check fails. Inspect the schema and `migrations` history before retrying, since earlier steps may have committed.
+2. Verify that every row in `personal_access_tokens` has a `user_id` and no `service_account_id`. Resolve ownerless rows separately. The upgrade rollback stops
+   before its own schema changes if this check fails. Inspect the schema and `migrations` history before retrying, since earlier steps may have committed.
 3. After upgrading again, restore the accounts and grants, issue replacement tokens, and update clients. Stored hashes can't recover bearer secrets.
 
 ```csharp
@@ -309,11 +309,11 @@ Define public actions on `Policy<User, Widget>` with the user first. Use a nulla
 `AuthorizationResponse` directly or asynchronously.
 
 The [policy generator](../LaraSharp.Generators/README.md) records mappings in each assembly. `WithRoutes<T>()` selects the assembly for discovery. `AddPolicy`
-overrides a discovered mapping for the same model. A typed policy must declare that exact model; standalone classes can also register explicitly.
-For derived models and EF proxies, LaraSharp checks the exact type first, then each base class. The first registered policy handles the check, even if it lacks
-the requested action. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or permission with the
-same name can't bypass the policy. Gates never fall back to permissions. A `Policy<User, Widget>` applies to human users. Use
-`Policy<IPrincipalIdentity, Widget>` with `IPrincipalIdentity` action parameters to accept both users and service accounts.
+overrides a discovered mapping for the same model. A typed policy must declare that exact model; standalone classes can also register explicitly. For derived
+models and EF proxies, LaraSharp checks the exact type first, then each base class. The first registered policy handles the check, even if it lacks the
+requested action. Policies resolve from the request scope. Resource checks require a matching policy action. A named gate or permission with the same name can't
+bypass the policy. Gates never fall back to permissions. A `Policy<User, Widget>` applies to human users. Use `Policy<IPrincipalIdentity, Widget>` with
+`IPrincipalIdentity` action parameters to accept both users and service accounts.
 
 For a gate with scoped dependencies, register `options.AddGate<ExportGate>("export")` and define `CheckAsync(User user)` on the class. LaraSharp compiles
 delegates for class gates and policy methods at host build. A global `options.Before((user, ability, resource) => ...)` can return `true` or `false` to decide

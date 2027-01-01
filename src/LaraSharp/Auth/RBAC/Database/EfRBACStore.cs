@@ -199,6 +199,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http)
     private async Task ApplyChangeAsync(RBACChange change, IReadOnlyCollection<string> names, Func<GrantChange, Task<bool>> apply)
     {
         database.RequireCleanContext("modifying roles or permissions");
+
         if (!Enum.IsDefined(change))
         {
             throw new ArgumentOutOfRangeException(nameof(change));

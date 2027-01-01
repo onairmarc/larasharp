@@ -62,6 +62,7 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
             var model = contract.TypeArguments[1].TypeKind == TypeKind.Dynamic ? compilation.ObjectType : contract.TypeArguments[1];
 
             var duplicate = registrations.TryGetValue(model, out var previous);
+
             if (duplicate)
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicatePolicy, type.Locations.FirstOrDefault(), previous.FirstPolicy, type, model));
@@ -90,16 +91,17 @@ public sealed class PolicyRegistryGenerator : IIncrementalGenerator
 
     private sealed class ModelComparer(Compilation compilation) : IEqualityComparer<ITypeSymbol>
     {
-        public bool Equals(ITypeSymbol? x, ITypeSymbol? y) =>
-            x is null || y is null ? x is null && y is null : compilation.ClassifyCommonConversion(x, y).IsIdentity;
+        public bool Equals(ITypeSymbol? x, ITypeSymbol? y)
+            => x is null || y is null ? x is null && y is null : compilation.ClassifyCommonConversion(x, y).IsIdentity;
 
         // Identity conversions treat dynamic and object alike even inside type arguments and arrays.
-        public int GetHashCode(ITypeSymbol model) => model switch
-        {
-            IArrayTypeSymbol array => array.Rank,
-            { TypeKind: TypeKind.Dynamic } => SymbolEqualityComparer.Default.GetHashCode(compilation.ObjectType),
-            _ => SymbolEqualityComparer.Default.GetHashCode(model.OriginalDefinition)
-        };
+        public int GetHashCode(ITypeSymbol model)
+            => model switch
+            {
+                IArrayTypeSymbol array => array.Rank,
+                { TypeKind: TypeKind.Dynamic } => SymbolEqualityComparer.Default.GetHashCode(compilation.ObjectType),
+                _ => SymbolEqualityComparer.Default.GetHashCode(model.OriginalDefinition)
+            };
     }
 
     private static INamedTypeSymbol? FindPolicyBase(INamedTypeSymbol type, INamedTypeSymbol policy)

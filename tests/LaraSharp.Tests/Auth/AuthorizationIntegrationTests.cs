@@ -301,7 +301,8 @@ public sealed class AuthorizationIntegrationTests
     {
         private int _handlerCalls;
 
-        public int HandlerCalls => Volatile.Read(ref _handlerCalls);
+        public int HandlerCalls
+            => Volatile.Read(ref _handlerCalls);
 
         public void Map(Router routes)
         {

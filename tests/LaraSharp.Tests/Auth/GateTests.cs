@@ -549,7 +549,9 @@ public sealed class GateTests
     }
 
     private record Document(long OwnerId);
+
     private record RestrictedDocument(long OwnerId) : Document(OwnerId);
+
     private sealed record DocumentProxy(long OwnerId) : RestrictedDocument(OwnerId);
 
     private sealed class RestrictedPolicy

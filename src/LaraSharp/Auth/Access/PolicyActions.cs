@@ -71,6 +71,7 @@ internal sealed class PolicyActions
 
             var arguments = current.GetGenericArguments();
             var declaredModel = arguments[1];
+
             if (declaredModel != model)
             {
                 throw new InvalidOperationException($"Policy {policy} declares model {declaredModel} but was registered for {model}.");
