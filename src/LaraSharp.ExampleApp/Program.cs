@@ -5,7 +5,13 @@ using LaraSharp.ExampleApp.Providers;
 using LaraSharp.ExampleApp.Routes;
 using LaraSharp.ExamplePackage.Providers;
 
-var builder = ExampleDbContext.ConfigureApplication(args, options => options.LoginPath = "/login")
+var builder = LaraSharp.Application.Configure(args)
+    .WithDatabase<ExampleDbContext>(
+        models: ExampleDbContext.ConfigureModels,
+        defaultConnectionString: "Data Source=example.db")
+    .WithAuthentication(options => options.LoginPath = "/login")
+    .WithApiTokens()
+    .WithRBAC()
     .WithMigrations(
         CreateWidgets.Registration,
         AddWidgetDescription.Registration,

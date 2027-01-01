@@ -324,7 +324,14 @@ public class ExampleSqliteMigrationIntegrationTests
     [Fact]
     public async Task Example_RuntimeAndDesignTime_UseSameSelectedModels()
     {
-        await using var app = await ExampleDbContext.ConfigureApplication([]).BuildAsync();
+        await using var app = await Application.Configure([])
+            .WithDatabase<ExampleDbContext>(
+                models: ExampleDbContext.ConfigureModels,
+                defaultConnectionString: "Data Source=example.db")
+            .WithAuthentication()
+            .WithApiTokens()
+            .WithRBAC()
+            .BuildAsync();
         await using var scope = app.NativeApp.Services.CreateAsyncScope();
         var runtime = scope.ServiceProvider.GetRequiredService<ExampleDbContext>();
         await using var designTime = new ExampleDbContextFactory().CreateDbContext([]);

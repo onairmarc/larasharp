@@ -40,7 +40,8 @@ configuration.
 
 ### Sign in locally
 
-`Program.cs` and `ExampleDbContextFactory` use `ExampleDbContext.ConfigureApplication` to include users, personal access tokens, and grants in the same EF model.
+`Program.cs` and `ExampleDbContextFactory` both call `WithAuthentication()`, `WithApiTokens()`, and `WithRBAC()` to include users, personal access tokens,
+and grants in the EF model.
 The app calls `MigrateOnStartup()` to apply pending migrations before the development seeder runs. See
 [browser authentication](../LaraSharp/README.md#browser-authentication) for custom users and how to opt out of auth migrations.
 
