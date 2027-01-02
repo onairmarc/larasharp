@@ -16,12 +16,8 @@ Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0). Th
 ```sh
 dotnet new web -n Bookshop -f net11.0
 cd Bookshop
-dotnet add package MySqlConnector --version 2.6.1
 dotnet add package LaraSharp
 ```
-
-Why install a database driver now? LaraSharp 0.1.0 brings in an older version of MySqlConnector through its MySQL provider. The explicit reference includes the
-[security fix in 2.6.1](https://github.com/advisories/GHSA-473q-m89c-ghf8). You don't need to run a MySQL server for this example.
 
 ## Your First Route
 

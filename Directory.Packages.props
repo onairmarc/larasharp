@@ -8,37 +8,34 @@
     <PropertyGroup Condition="'$(UpdatingVulnerablePackages)' == 'true'">
         <NuGetAudit>true</NuGetAudit>
     </PropertyGroup>
-
+    <ItemGroup Label="General">
+        <PackageVersion Include="JsonSchema.Net" Version="8.0.5"/>
+        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0"/>
+        <PackageVersion Include="Microsoft.NETCore.Platforms" Version="7.0.4"/>
+        <PackageVersion Include="MySqlConnector" Version="2.6.2"/>
+        <PackageVersion Include="Octokit" Version="14.0.0"/>
+        <PackageVersion Include="Octokit.GraphQL" Version="0.4.0-beta"/>
+        <PackageVersion Include="xunit.v3" Version="3.2.2"/>
+        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1"/>
+    </ItemGroup>
     <PropertyGroup Label="Microsoft packages">
         <MicrosoftPackageVersion>10.0.15</MicrosoftPackageVersion>
     </PropertyGroup>
-    <ItemGroup Label="Microsoft packages">
-        <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="$(MicrosoftPackageVersion)" />
+    <ItemGroup Label="Microsoft Packages">
+        <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="$(MicrosoftPackageVersion)"/>
     </ItemGroup>
-
     <PropertyGroup Label="Microsoft CodeAnalysis">
         <MicrosoftCodeAnalysisVersion>5.9.0</MicrosoftCodeAnalysisVersion>
     </PropertyGroup>
     <ItemGroup Label="Microsoft CodeAnalysis">
-        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(MicrosoftCodeAnalysisVersion)" />
+        <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(MicrosoftCodeAnalysisVersion)"/>
     </ItemGroup>
-
     <PropertyGroup Label="Microsoft EF Core">
         <MicrosoftEntityFrameworkCoreVersion>9.0.21</MicrosoftEntityFrameworkCoreVersion>
     </PropertyGroup>
     <ItemGroup Label="Microsoft EF Core">
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(MicrosoftEntityFrameworkCoreVersion)" />
-        <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(MicrosoftEntityFrameworkCoreVersion)" />
-        <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <PackageVersion Include="JsonSchema.Net" Version="8.0.5" />
-        <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
-        <PackageVersion Include="Microsoft.NETCore.Platforms" Version="7.0.4" />
-        <PackageVersion Include="Octokit" Version="14.0.0" />
-        <PackageVersion Include="Octokit.GraphQL" Version="0.4.0-beta" />
-        <PackageVersion Include="xunit.v3" Version="3.2.2" />
-        <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="$(MicrosoftEntityFrameworkCoreVersion)"/>
+        <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(MicrosoftEntityFrameworkCoreVersion)"/>
+        <PackageVersion Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0"/>
     </ItemGroup>
 </Project>

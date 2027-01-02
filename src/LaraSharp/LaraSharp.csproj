@@ -16,6 +16,7 @@
         <FrameworkReference Include="Microsoft.AspNetCore.App"/>
         <InternalsVisibleTo Include="LaraSharp.Tests"/>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite"/>
+        <PackageReference Include="MySqlConnector" />
         <PackageReference Include="Pomelo.EntityFrameworkCore.MySql"/>
         <ProjectReference Include="../LaraSharp.Generators/LaraSharp.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"/>
         <None Include="../LaraSharp.Generators/bin/$(Configuration)/netstandard2.0/LaraSharp.Generators.dll"

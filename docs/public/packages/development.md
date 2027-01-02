@@ -14,7 +14,6 @@ class library beside it and reference the library from your application:
 
 ```shell
 dotnet new classlib -n StaffPicks -f net11.0
-dotnet add StaffPicks/StaffPicks.csproj package MySqlConnector --version 2.6.1
 dotnet add StaffPicks/StaffPicks.csproj package LaraSharp
 dotnet add Bookshop/Bookshop.csproj reference StaffPicks/StaffPicks.csproj
 ```
