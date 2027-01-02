@@ -48,21 +48,31 @@ internal static class AuthCookie<TUser> where TUser : Authenticatable
 
     private static async Task ValidatePrincipalAsync(CookieValidatePrincipalContext context, bool projectStamp)
     {
-        var services = context.HttpContext.RequestServices;
-        var manager = services.GetRequiredService<SignInManager<TUser>>();
+        var manager = context.HttpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
 
-        // Custom Identity services can impose additional validation requirements.
-        var valid = projectStamp && context.Principal is { } principal &&
-                    manager.GetType() == typeof(SignInManager<TUser>) && manager.UserManager.GetType() == typeof(UserManager<TUser>) &&
-                    services.GetRequiredService<IUserStore<TUser>>() is UserStore<TUser> store
-            ? await store.MatchesStampAsync(manager.UserManager.GetUserId(principal),
-                principal.FindFirst(manager.Options.ClaimsIdentity.SecurityStampClaimType)?.Value, context.HttpContext.RequestAborted)
-            : await manager.ValidateSecurityStampAsync(context.Principal) is not null;
-
-        if (!valid)
+        if (await HasValidStampAsync(context, manager, projectStamp))
         {
-            context.RejectPrincipal();
-            await manager.SignOutAsync();
+            return;
         }
+
+        context.RejectPrincipal();
+        await manager.SignOutAsync();
+    }
+
+    private static async Task<bool> HasValidStampAsync(CookieValidatePrincipalContext context, SignInManager<TUser> manager, bool projectStamp)
+    {
+        // Custom Identity services can impose additional validation requirements.
+        if (!projectStamp || context.Principal is not { } principal ||
+            manager.GetType() != typeof(SignInManager<TUser>) ||
+            manager.UserManager.GetType() != typeof(UserManager<TUser>) ||
+            context.HttpContext.RequestServices.GetRequiredService<IUserStore<TUser>>() is not UserStore<TUser> store)
+        {
+            return await manager.ValidateSecurityStampAsync(context.Principal) is not null;
+        }
+
+        var id = manager.UserManager.GetUserId(principal);
+        var stamp = principal.FindFirst(manager.Options.ClaimsIdentity.SecurityStampClaimType)?.Value;
+
+        return await store.MatchesStampAsync(id, stamp, context.HttpContext.RequestAborted);
     }
 }

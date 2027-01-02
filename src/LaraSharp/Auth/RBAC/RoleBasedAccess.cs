@@ -1,5 +1,3 @@
-using LaraSharp.Auth.RBAC.Database;
-
 namespace LaraSharp.Auth.RBAC;
 
 internal sealed record RoleBasedAccess<TUser>(
@@ -81,9 +79,7 @@ internal sealed record RoleBasedAccess<TUser>(
             return false;
         }
 
-        var granted = Store is EfRBACStore database
-            ? await database.GetPermissionsAsync(principal, scope.TeamId, permissions)
-            : (await Store.GetAsync(principal, scope.TeamId)).Permissions;
+        var granted = await Store.GetPermissionsAsync(principal, scope.TeamId, permissions);
 
         bool Allowed(PermissionName permission)
             => granted.Contains(permission.Value) && (TokenAllows?.Invoke(permission.Value) ?? true);
@@ -98,9 +94,9 @@ internal sealed record RoleBasedAccess<TUser>(
             return true;
         }
 
+        // Leave uninitialized names to the grant check, which may short-circuit before reaching them.
         foreach (var permission in permissions)
         {
-            // An earlier grant can short-circuit the check before an uninitialized name.
             if (permission == default)
             {
                 return true;

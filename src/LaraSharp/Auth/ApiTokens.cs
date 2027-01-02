@@ -27,6 +27,9 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     private DbSet<PersonalAccessToken> Tokens
         => _database.Set<PersonalAccessToken>();
 
+    private IQueryable<ServiceAccount> EnabledAccounts
+        => _database.Set<ServiceAccount>().AsNoTracking().Where(account => account.IsEnabled);
+
     /// <summary>Omit abilities to grant all abilities. Pass an empty collection to grant none.</summary>
     /// <exception cref="InvalidOperationException">The shared database context has unsaved changes.</exception>
     public async Task<NewAccessToken> CreateTokenAsync(IPrincipalIdentity owner, string name, IEnumerable<string>? abilities = null,
@@ -62,9 +65,6 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         DateTimeOffset? expiresAt = null, CancellationToken cancellationToken = default)
         => CreateTokenAsync(owner, name, abilities.Select(permission => permission.Value), expiresAt, cancellationToken);
 
-    private IQueryable<ServiceAccount> EnabledAccounts
-        => _database.Set<ServiceAccount>().AsNoTracking().Where(account => account.IsEnabled);
-
     public async Task<IReadOnlyList<PersonalAccessToken>> GetTokensAsync(IPrincipalIdentity owner, int page = 1, int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
@@ -94,7 +94,7 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     public Task<int> PruneExpiredAsync(CancellationToken cancellationToken = default)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        var cutoff = CreationCutoff(now);
+        var cutoff = Cutoff(now, _options.Expiration);
 
         return Tokens.Where(token => token.ExpiresAt <= now || token.CreatedAt <= cutoff)
             .ExecuteDeleteAsync(cancellationToken);
@@ -113,10 +113,14 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
                 (token, accounts) => new { Token = token, Accounts = accounts })
             .SelectMany(row => row.Accounts.DefaultIfEmpty(), (row, account) => new { row.Token, Account = account })
             .SingleOrDefaultAsync(cancellationToken);
-        var now = _clock.GetUtcNow().UtcDateTime;
 
-        if (match?.Token is not { OwnerId: not null } token || token.ExpiresAt <= now || token.CreatedAt <= CreationCutoff(now) ||
-            !credential.Matches(token.TokenHash) || token.ServiceAccountId != match.Account?.Id)
+        if (match?.Token is not { OwnerId: not null } token || token.ServiceAccountId != match.Account?.Id)
+        {
+            return null;
+        }
+
+        var now = _clock.GetUtcNow().UtcDateTime;
+        if (token.ExpiresAt <= now || token.CreatedAt <= Cutoff(now, _options.Expiration) || !credential.Matches(token.TokenHash))
         {
             return null;
         }
@@ -127,32 +131,23 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
     internal async Task<PersonalAccessToken?> RecordUsageAsync(PersonalAccessToken token, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow().UtcDateTime;
-        var verified = Tokens.AsNoTracking().Where(row => row.Id == token.Id && row.TokenHash == token.TokenHash &&
-                                                          row.UserId == token.UserId && row.ServiceAccountId == token.ServiceAccountId);
-        if (token.ServiceAccountId is not null)
-        {
-            var enabled = EnabledAccounts;
-            verified = verified.Where(row => enabled.Any(account => account.Id == row.ServiceAccountId));
-        }
-
+        var verified = MatchingToken(token);
         var interval = _options.UsageUpdateInterval;
-        var due = verified.Where(row => row.LastUsedAt == null || row.LastUsedAt < now);
-        if (interval > TimeSpan.Zero)
-        {
-            // Recheck revocation after owner resolution even when no timestamp write is due.
-            if (token.LastUsedAt is { } last && now - last < interval)
-            {
-                return await verified.AnyAsync(cancellationToken) ? token : null;
-            }
 
-            DateTime? cutoff = now.Ticks >= interval.Ticks ? now - interval : null;
-            due = verified.Where(row => row.LastUsedAt == null || row.LastUsedAt <= cutoff);
+        // Recheck revocation after owner resolution even when no timestamp write is due.
+        if (interval > TimeSpan.Zero && token.LastUsedAt is { } last && now - last < interval)
+        {
+            return await verified.AnyAsync(cancellationToken) ? token : null;
         }
 
-        var updated = await due
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(row => row.LastUsedAt, now)
-                .SetProperty(row => row.UpdatedAt, row => row.UpdatedAt < now ? now : row.UpdatedAt), cancellationToken);
+        var cutoff = Cutoff(now, interval);
+        var due = interval == TimeSpan.Zero
+            ? verified.Where(row => row.LastUsedAt == null || row.LastUsedAt < now)
+            : verified.Where(row => row.LastUsedAt == null || row.LastUsedAt <= cutoff);
+
+        var updated = await due.ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.LastUsedAt, now)
+            .SetProperty(row => row.UpdatedAt, row => row.UpdatedAt < now ? now : row.UpdatedAt), cancellationToken);
 
         if (updated == 0)
         {
@@ -168,8 +163,23 @@ public sealed class ApiTokens<TUser> where TUser : Authenticatable
         return token;
     }
 
-    private DateTime? CreationCutoff(DateTime now)
-        => _options.Expiration is { } lifetime && lifetime.Ticks <= now.Ticks ? now - lifetime : null;
+    private IQueryable<PersonalAccessToken> MatchingToken(PersonalAccessToken token)
+    {
+        var matches = Tokens.AsNoTracking().Where(row =>
+            row.Id == token.Id && row.TokenHash == token.TokenHash &&
+            row.UserId == token.UserId && row.ServiceAccountId == token.ServiceAccountId);
+
+        if (token.ServiceAccountId is null)
+        {
+            return matches;
+        }
+
+        var enabled = EnabledAccounts;
+        return matches.Where(row => enabled.Any(account => account.Id == row.ServiceAccountId));
+    }
+
+    private static DateTime? Cutoff(DateTime now, TimeSpan? interval)
+        => interval is { } duration && duration.Ticks <= now.Ticks ? now - duration : null;
 
     private async Task ValidateOwnerAsync(PrincipalId owner, CancellationToken cancellationToken)
     {

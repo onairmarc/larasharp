@@ -9,11 +9,11 @@ public sealed class MigrationRegistry : IReadOnlyCollection<MigrationRegistratio
     {
     }
 
-    private MigrationRegistry(Dictionary<string, MigrationRegistration> entries)
+    private MigrationRegistry(Dictionary<string, MigrationRegistration>? entries)
     {
-        var sorted = entries.Values.ToList();
-        sorted.Sort((left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
-        Registrations = sorted.AsReadOnly();
+        var sorted = entries?.Values.ToArray() ?? [];
+        Array.Sort(sorted, (left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
+        Registrations = Array.AsReadOnly(sorted);
     }
 
     private static Dictionary<string, MigrationRegistration> ValidateBatch(
@@ -40,19 +40,29 @@ public sealed class MigrationRegistry : IReadOnlyCollection<MigrationRegistratio
 
     internal sealed class Builder
     {
-        private readonly Dictionary<string, MigrationRegistration> _entries = new(StringComparer.Ordinal);
+        private Dictionary<string, MigrationRegistration>? _entries;
 
         public void AddRange(IEnumerable<MigrationRegistration> registrations)
         {
             var batch = ValidateBatch(registrations, _entries);
-            foreach (var entry in batch.Values)
+            if (_entries is null)
             {
-                _entries.Add(entry.Name, entry);
+                _entries = batch;
+                return;
+            }
+
+            foreach (var (name, registration) in batch)
+            {
+                _entries.Add(name, registration);
             }
         }
 
         public MigrationRegistry Build()
-            => new(_entries);
+        {
+            var registry = new MigrationRegistry(_entries);
+            _entries = null;
+            return registry;
+        }
     }
 
     public ReadOnlyCollection<MigrationRegistration> Registrations { get; }

@@ -14,16 +14,10 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http,
     private bool InTransaction
         => database.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null;
 
-    private bool CacheGrants => cacheGrantsPerRequest && http.HttpContext is not null && !InTransaction;
+    internal bool CacheGrants => cacheGrantsPerRequest && http.HttpContext is not null && !InTransaction;
 
-    internal async Task<IReadOnlySet<string>> GetPermissionsAsync(PrincipalId principal, long? teamId, PermissionName[] permissions)
+    internal Task<HashSet<string>> QueryPermissionsAsync(PrincipalId principal, long? teamId, PermissionName[] permissions)
     {
-        // Request checks and direct store reads must share the same snapshot.
-        if (CacheGrants)
-        {
-            return (await GetAsync(principal, teamId)).Permissions;
-        }
-
         var inherited = InheritedPermissions(AssignedRoles(principal, Scope(teamId)));
         if (permissions.Length == 1)
         {
@@ -36,7 +30,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http,
             inherited = inherited.Where(permission => EF.Constant(names).Contains(permission));
         }
 
-        return await inherited.ToHashSetAsync(StringComparer.Ordinal);
+        return inherited.ToHashSetAsync(StringComparer.Ordinal);
     }
 
     public async Task<RBACGrants> GetAsync(PrincipalId principal, long? teamId)
@@ -189,7 +183,7 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http,
         if (request.Operation == RBACChange.Add)
         {
             var column = typeof(TLink) == typeof(RolePermission) ? "permission_id" : "role_id";
-            var parameters = string.Join(", ", Enumerable.Range(arguments.Length, requested.Count).Select(index => $"{{{index}}}"));
+            var parameters = Parameters(requested.Count, arguments.Length);
             sql += $" AND {column} IN ({parameters})";
             arguments = [.. arguments, .. requested.Select(grant => (object)grant.Id)];
         }
@@ -211,11 +205,13 @@ internal sealed class EfRBACStore(DbContext database, IHttpContextAccessor http,
     {
         // Locking reads see current rows even if the caller already has a repeatable-read snapshot.
         var table = typeof(TGrant) == typeof(Role) ? "roles" : "permissions";
-        var parameters = string.Join(", ", Enumerable.Range(0, names.Length).Select(index => $"{{{index}}}"));
-        var sql = $"SELECT * FROM {table} WHERE name IN ({parameters}) LOCK IN SHARE MODE";
+        var sql = $"SELECT * FROM {table} WHERE name IN ({Parameters(names.Length)}) LOCK IN SHARE MODE";
 
         return database.Set<TGrant>().FromSqlRaw(sql, names).AsTracking();
     }
+
+    private static string Parameters(int count, int offset = 0)
+        => string.Join(", ", Enumerable.Range(offset, count).Select(index => $"{{{index}}}"));
 
     private async Task<TGrant[]> ResolveAsync<TGrant>(GrantChange request, Func<string, TGrant> create)
         where TGrant : RBACGrant

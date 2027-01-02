@@ -113,12 +113,7 @@ public sealed class PersonalAccessToken
     {
         if (Abilities.Count >= AbilityIndexThreshold)
         {
-            var index = Volatile.Read(ref _abilityIndex);
-            if (index is null)
-            {
-                index = Abilities.ToHashSet(StringComparer.Ordinal);
-                Interlocked.CompareExchange(ref _abilityIndex, index, null);
-            }
+            var index = Volatile.Read(ref _abilityIndex) ?? LazyInitializer.EnsureInitialized(ref _abilityIndex, BuildAbilityIndex);
 
             return index.Contains(AllAbilities) || index.Contains(ability);
         }
@@ -137,6 +132,9 @@ public sealed class PersonalAccessToken
 
     public bool Can(PermissionName ability)
         => Can(ability.Value);
+
+    private HashSet<string> BuildAbilityIndex()
+        => Abilities.ToHashSet(StringComparer.Ordinal);
 
     internal static (IReadOnlyList<string> Grants, string Json) ValidateAbilities(IEnumerable<string>? abilities)
     {

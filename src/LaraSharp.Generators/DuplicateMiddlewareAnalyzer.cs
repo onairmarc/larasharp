@@ -41,68 +41,77 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
         INamedTypeSymbol? router, INamedTypeSymbol? extensions)
     {
         var root = context.SemanticModel.SyntaxTree.GetRoot(context.CancellationToken);
-        var runs = new Dictionary<BlockSyntax, (int End, ILocalSymbol Local, HashSet<ITypeSymbol> Types)>();
-        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+        var runsByBlock = new Dictionary<BlockSyntax, (int End, ILocalSymbol Local, HashSet<ITypeSymbol> Types)>();
+        var chainTypes = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
 
         foreach (var node in root.DescendantNodes())
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (node is not InvocationExpressionSyntax invocation || !IsCandidate(invocation) ||
-                invocation.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax inner } &&
-                IsCandidate(inner))
+            if (node is not InvocationExpressionSyntax invocation || GetCandidateMember(invocation) is not { } member)
             {
                 continue;
             }
 
-            var statement = invocation.FirstAncestorOrSelf<StatementSyntax>() as ExpressionStatementSyntax;
-            var receiver = ((MemberAccessExpressionSyntax)invocation.Expression).Expression;
-            ILocalSymbol? local = null;
-            HashSet<ITypeSymbol>? previousTypes = null;
-            if (statement?.Parent is BlockSyntax block && receiver is IdentifierNameSyntax identifier)
+            if (member.Expression is not InvocationExpressionSyntax inner || GetCandidateMember(inner) is null)
             {
-                local = context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol as ILocalSymbol;
-                if (runs.TryGetValue(block, out var run) && run.End == statement.FullSpan.Start &&
-                    SymbolEqualityComparer.Default.Equals(local, run.Local))
-                {
-                    previousTypes = run.Types;
-                }
+                AnalyzeChain(invocation, member);
             }
+        }
 
-            seen.Clear();
+        void AnalyzeChain(InvocationExpressionSyntax invocation, MemberAccessExpressionSyntax member)
+        {
+            var (local, previousTypes) = GetLocalRegistrations(invocation, member.Expression);
+            chainTypes.Clear();
             while (true)
             {
-                if (GetAddedMiddleware(invocation) is { } middleware)
+                var middleware = GetAddedMiddleware(invocation);
+                if (middleware is null)
                 {
-                    if (!seen.Add(middleware) || previousTypes?.Contains(middleware) == true)
-                    {
-                        var member = (MemberAccessExpressionSyntax)invocation.Expression;
-                        context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                            middleware.ToDisplayString()));
-                    }
+                    (local, previousTypes) = (null, null);
+                    chainTypes.Clear();
                 }
-                else
+                else if (!chainTypes.Add(middleware) || previousTypes?.Contains(middleware) == true)
                 {
-                    local = null;
-                    previousTypes = null;
-                    seen.Clear();
+                    context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
+                        middleware.ToDisplayString()));
                 }
 
                 if (invocation.Parent is not MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax next } ||
-                    !IsCandidate(next))
+                    GetCandidateMember(next) is not { } nextMember)
                 {
                     break;
                 }
 
                 invocation = next;
+                member = nextMember;
             }
 
             // Nested calls can read the previous registrations, but only a complete statement extends the run.
             if (local is not null && invocation.Parent is ExpressionStatementSyntax { Parent: BlockSyntax parent } current)
             {
                 previousTypes ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
-                previousTypes.UnionWith(seen);
-                runs[parent] = (current.FullSpan.End, local, previousTypes);
+                previousTypes.UnionWith(chainTypes);
+                runsByBlock[parent] = (current.FullSpan.End, local, previousTypes);
             }
+        }
+
+        (ILocalSymbol? Local, HashSet<ITypeSymbol>? PreviousTypes) GetLocalRegistrations(
+            InvocationExpressionSyntax invocation, ExpressionSyntax receiver)
+        {
+            if (receiver is not IdentifierNameSyntax identifier ||
+                invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax { Parent: BlockSyntax block } statement ||
+                context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol is not ILocalSymbol local)
+            {
+                return (null, null);
+            }
+
+            if (runsByBlock.TryGetValue(block, out var run) && run.End == statement.FullSpan.Start &&
+                SymbolEqualityComparer.Default.Equals(local, run.Local))
+            {
+                return (local, run.Types);
+            }
+
+            return (local, null);
         }
 
         ITypeSymbol? GetAddedMiddleware(InvocationExpressionSyntax call)
@@ -121,7 +130,9 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static bool IsCandidate(InvocationExpressionSyntax invocation)
+    private static MemberAccessExpressionSyntax? GetCandidateMember(InvocationExpressionSyntax invocation)
         => invocation.Expression is MemberAccessExpressionSyntax
-            { Name: GenericNameSyntax { Identifier.ValueText: "WithMiddleware", Arity: 1 } };
+            { Name: GenericNameSyntax { Identifier.ValueText: "WithMiddleware", Arity: 1 } } member
+            ? member
+            : null;
 }
