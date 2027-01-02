@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using LaraSharp.Auth.RBAC;
@@ -13,15 +14,25 @@ namespace LaraSharp.Auth;
 [Index(nameof(CreatedBy))]
 [Index(nameof(TokenHash), IsUnique = true)]
 [Index(nameof(ExpiresAt))]
+[Index(nameof(CreatedAt))]
 public sealed class PersonalAccessToken
 {
     private const int MaxAbilitiesJsonBytes = 65_535;
+    private const int AbilityIndexThreshold = 16;
     internal const int MaxNameLength = 255;
     internal const int HashLength = 64;
     internal const string AllAbilities = "*";
+    private readonly string? _validatedJson;
+    private HashSet<string>? _abilityIndex;
 
     internal PersonalAccessToken()
     {
+    }
+
+    internal PersonalAccessToken((IReadOnlyList<string> Grants, string Json) abilities)
+    {
+        Abilities = abilities.Grants;
+        _validatedJson = abilities.Json;
     }
 
     [Key]
@@ -58,8 +69,13 @@ public sealed class PersonalAccessToken
     [JsonIgnore]
     public string AbilitiesJson
     {
-        get => JsonSerializer.Serialize(Abilities);
-        internal init => Abilities = Array.AsReadOnly(JsonSerializer.Deserialize<string[]>(value) ?? []);
+        get => _validatedJson ?? JsonSerializer.Serialize(Abilities);
+        internal init
+        {
+            Abilities = Array.AsReadOnly(JsonSerializer.Deserialize<string[]>(value) ?? []);
+            _validatedJson = null;
+            _abilityIndex = null;
+        }
     }
 
     [NotMapped]
@@ -94,12 +110,35 @@ public sealed class PersonalAccessToken
     }
 
     public bool Can(string ability)
-        => Abilities.Contains(AllAbilities) || Abilities.Contains(ability, StringComparer.Ordinal);
+    {
+        if (Abilities.Count >= AbilityIndexThreshold)
+        {
+            var index = Volatile.Read(ref _abilityIndex);
+            if (index is null)
+            {
+                index = Abilities.ToHashSet(StringComparer.Ordinal);
+                Interlocked.CompareExchange(ref _abilityIndex, index, null);
+            }
+
+            return index.Contains(AllAbilities) || index.Contains(ability);
+        }
+
+        for (var i = 0; i < Abilities.Count; i++)
+        {
+            var grant = Abilities[i];
+            if (grant == AllAbilities || grant == ability)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public bool Can(PermissionName ability)
         => Can(ability.Value);
 
-    internal static IReadOnlyList<string> ValidateAbilities(IEnumerable<string>? abilities)
+    internal static (IReadOnlyList<string> Grants, string Json) ValidateAbilities(IEnumerable<string>? abilities)
     {
         var grants = abilities?.ToArray() ?? [AllAbilities];
 
@@ -108,9 +147,10 @@ public sealed class PersonalAccessToken
             throw new ArgumentException("Abilities must have nonblank names.", nameof(abilities));
         }
 
-        var byteCount = JsonSerializer.SerializeToUtf8Bytes(grants).Length;
+        var json = JsonSerializer.Serialize(grants);
+        var byteCount = Encoding.UTF8.GetByteCount(json);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(byteCount, MaxAbilitiesJsonBytes, nameof(abilities));
 
-        return Array.AsReadOnly(grants);
+        return (Array.AsReadOnly(grants), json);
     }
 }

@@ -10,6 +10,8 @@ using LaraSharp.ExamplePackage.Models;
 using LaraSharp.ExamplePackage.Providers;
 using LaraSharp.Routing;
 using LaraSharp.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -153,11 +155,13 @@ public sealed class AuthorizationIntegrationTests
         Assert.Equal("[true,false]", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task RequirePermission_Session_ReflectsRoleChangesWithoutLogin()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequirePermission_Session_ReflectsRoleChangesWithoutLogin(bool cacheGrants)
     {
         await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
-            .WithRBAC()
+            .WithRBAC(options => options.CacheGrantsPerRequest = cacheGrants)
             .WithAuthorization(options => options.AddGate("reports.list", _ => true))
             .WithRoutes<ProtectedRoutes>());
         using var guest = await host.SendAsync("/reports");
@@ -209,8 +213,13 @@ public sealed class AuthorizationIntegrationTests
     public async Task RequirePermission_ServiceToken_UsesOnlyItsOwnersRolesAndAllowedPermissions()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder => builder
-            .WithRBAC().WithApiTokens().WithRoutes<ProtectedRoutes>());
+        var commands = 0;
+        await using var host = await BrowserAuthHost.StartAsync(configureRoutes: builder =>
+        {
+            builder.NativeBuilder.Services.ConfigureDbContext<BrowserAuthHost.Accounts>(options =>
+                options.LogTo(_ => Interlocked.Increment(ref commands), [RelationalEventId.CommandExecuted]));
+            builder.WithRBAC().WithApiTokens().WithRoutes<ProtectedRoutes>();
+        });
         await using var scope = host.Services.CreateAsyncScope();
         var tokens = scope.ServiceProvider.GetRequiredService<ApiTokens<User>>();
         var access = scope.ServiceProvider.GetRequiredService<IRBAC>();
@@ -226,10 +235,15 @@ public sealed class AuthorizationIntegrationTests
         using var unrelated = await host.SendBearerAsync("/export", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, unrelated.StatusCode);
         await access.For(account).AssignRoleAsync("reader");
+        commands = 0;
         using var allowed = await host.SendBearerAsync("/export", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        // One token and owner read, one usage update, and one grant lookup.
+        Assert.Equal(3, commands);
+        commands = 0;
         using var restricted = await host.SendBearerAsync("/export", limited.PlainTextToken);
         Assert.Equal(HttpStatusCode.Forbidden, restricted.StatusCode);
+        Assert.Equal(2, commands);
         using var service = await host.SendBearerAsync("/service", all.PlainTextToken);
         Assert.Equal(HttpStatusCode.OK, service.StatusCode);
         using var wrongOwner = await host.SendBearerAsync("/service", personal.PlainTextToken);

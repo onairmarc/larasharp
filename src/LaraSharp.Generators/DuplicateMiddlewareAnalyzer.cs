@@ -24,112 +24,104 @@ public sealed class DuplicateMiddlewareAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+        context.RegisterCompilationStartAction(start =>
+        {
+            var group = start.Compilation.GetTypeByMetadataName("LaraSharp.Routing.PendingRouteGroup");
+            var router = start.Compilation.GetTypeByMetadataName("LaraSharp.Routing.Router");
+            var extensions = start.Compilation.GetTypeByMetadataName("LaraSharp.Routing.MiddlewareExtensions");
+
+            if (group is not null || router is not null || extensions is not null)
+            {
+                start.RegisterSemanticModelAction(model => Analyze(model, group, router, extensions));
+            }
+        });
     }
 
-    private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context)
+    private static void Analyze(SemanticModelAnalysisContext context, INamedTypeSymbol? group,
+        INamedTypeSymbol? router, INamedTypeSymbol? extensions)
     {
-        var invocation = (InvocationExpressionSyntax)context.Node;
+        var root = context.SemanticModel.SyntaxTree.GetRoot(context.CancellationToken);
+        var runs = new Dictionary<BlockSyntax, (int End, ILocalSymbol Local, HashSet<ITypeSymbol> Types)>();
+        var seen = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
 
-        if (GetAddedMiddleware(context, invocation) is not { } middleware ||
-            invocation.Expression is not MemberAccessExpressionSyntax member)
+        foreach (var node in root.DescendantNodes())
         {
-            return;
-        }
-
-        var receiver = member.Expression;
-
-        while (receiver is InvocationExpressionSyntax
-               {
-                   Expression: MemberAccessExpressionSyntax previousMember
-               } previous)
-        {
-            var previousMiddleware = GetAddedMiddleware(context, previous);
-
-            if (previousMiddleware is null)
-            {
-                break;
-            }
-
-            if (SymbolEqualityComparer.Default.Equals(middleware, previousMiddleware))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                    middleware.ToDisplayString()));
-
-                return;
-            }
-
-            receiver = previousMember.Expression;
-        }
-
-        AnalyzePreviousStatements(context, invocation, member, middleware, receiver);
-    }
-
-    private static void AnalyzePreviousStatements(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation,
-        MemberAccessExpressionSyntax member, ITypeSymbol middleware, ExpressionSyntax receiver)
-    {
-        if (receiver is not IdentifierNameSyntax identifier ||
-            context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol is not ILocalSymbol local ||
-            invocation.FirstAncestorOrSelf<StatementSyntax>() is not ExpressionStatementSyntax
-            {
-                Parent: BlockSyntax block
-            } statement)
-        {
-            return;
-        }
-
-        var index = block.Statements.IndexOf(statement);
-
-        for (var i = index - 1; i >= 0; i--)
-        {
-            if (block.Statements[i] is not ExpressionStatementSyntax { Expression: InvocationExpressionSyntax earlier })
-            {
-                break;
-            }
-
-            var types = new List<ITypeSymbol>();
-
-            ExpressionSyntax root = earlier;
-
-            while (root is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access &&
-                   GetAddedMiddleware(context, call) is { } earlierMiddleware)
-            {
-                types.Add(earlierMiddleware);
-                root = access.Expression;
-            }
-
-            if (root is not IdentifierNameSyntax name ||
-                !SymbolEqualityComparer.Default.Equals(local, context.SemanticModel.GetSymbolInfo(name, context.CancellationToken).Symbol))
-            {
-                break;
-            }
-
-            if (!types.Any(type => SymbolEqualityComparer.Default.Equals(type, middleware)))
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (node is not InvocationExpressionSyntax invocation || !IsCandidate(invocation) ||
+                invocation.Expression is MemberAccessExpressionSyntax { Expression: InvocationExpressionSyntax inner } &&
+                IsCandidate(inner))
             {
                 continue;
             }
 
-            context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
-                middleware.ToDisplayString()));
+            var statement = invocation.FirstAncestorOrSelf<StatementSyntax>() as ExpressionStatementSyntax;
+            var receiver = ((MemberAccessExpressionSyntax)invocation.Expression).Expression;
+            ILocalSymbol? local = null;
+            HashSet<ITypeSymbol>? previousTypes = null;
+            if (statement?.Parent is BlockSyntax block && receiver is IdentifierNameSyntax identifier)
+            {
+                local = context.SemanticModel.GetSymbolInfo(identifier, context.CancellationToken).Symbol as ILocalSymbol;
+                if (runs.TryGetValue(block, out var run) && run.End == statement.FullSpan.Start &&
+                    SymbolEqualityComparer.Default.Equals(local, run.Local))
+                {
+                    previousTypes = run.Types;
+                }
+            }
 
-            return;
+            seen.Clear();
+            while (true)
+            {
+                if (GetAddedMiddleware(invocation) is { } middleware)
+                {
+                    if (!seen.Add(middleware) || previousTypes?.Contains(middleware) == true)
+                    {
+                        var member = (MemberAccessExpressionSyntax)invocation.Expression;
+                        context.ReportDiagnostic(Diagnostic.Create(DuplicateMiddleware, member.Name.GetLocation(),
+                            middleware.ToDisplayString()));
+                    }
+                }
+                else
+                {
+                    local = null;
+                    previousTypes = null;
+                    seen.Clear();
+                }
+
+                if (invocation.Parent is not MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax next } ||
+                    !IsCandidate(next))
+                {
+                    break;
+                }
+
+                invocation = next;
+            }
+
+            // Nested calls can read the previous registrations, but only a complete statement extends the run.
+            if (local is not null && invocation.Parent is ExpressionStatementSyntax { Parent: BlockSyntax parent } current)
+            {
+                previousTypes ??= new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
+                previousTypes.UnionWith(seen);
+                runs[parent] = (current.FullSpan.End, local, previousTypes);
+            }
+        }
+
+        ITypeSymbol? GetAddedMiddleware(InvocationExpressionSyntax call)
+        {
+            if (context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol is not IMethodSymbol
+                { Name: "WithMiddleware", TypeArguments.Length: 1 } method)
+            {
+                return null;
+            }
+
+            return SymbolEqualityComparer.Default.Equals(method.ContainingType, group) ||
+                   SymbolEqualityComparer.Default.Equals(method.ContainingType, router) ||
+                   SymbolEqualityComparer.Default.Equals(method.ContainingType, extensions)
+                ? method.TypeArguments[0]
+                : null;
         }
     }
 
-    private static ITypeSymbol? GetAddedMiddleware(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
-    {
-        if (context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is not IMethodSymbol method ||
-            method.ContainingType.ToDisplayString() != "LaraSharp.Routing.PendingRouteGroup" &&
-            method.ContainingType.ToDisplayString() != "LaraSharp.Routing.Router" &&
-            method.ContainingType.ToDisplayString() != "LaraSharp.Routing.MiddlewareExtensions")
-        {
-            return null;
-        }
-
-        return method.Name switch
-        {
-            "WithMiddleware" when method.TypeArguments.Length == 1 => method.TypeArguments[0],
-            _ => null
-        };
-    }
+    private static bool IsCandidate(InvocationExpressionSyntax invocation)
+        => invocation.Expression is MemberAccessExpressionSyntax
+            { Name: GenericNameSyntax { Identifier.ValueText: "WithMiddleware", Arity: 1 } };
 }

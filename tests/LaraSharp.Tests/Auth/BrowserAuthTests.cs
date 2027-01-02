@@ -5,6 +5,8 @@ using LaraSharp.Tests.TestSupport;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -157,11 +159,13 @@ public sealed class BrowserAuthTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Authenticate_DeletedOrRevokedUser_RejectsRememberCookieImmediately(bool delete)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Authenticate_DeletedOrRevokedUser_RejectsRememberCookieImmediately(bool delete, bool projectStamp)
     {
-        await using var host = await BrowserAuthHost.StartAsync();
+        await using var host = await BrowserAuthHost.StartAsync(projectStamp: projectStamp);
         using var login = await host.LoginAsync(remember: true);
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         await using var scope = host.Services.CreateAsyncScope();
@@ -171,6 +175,31 @@ public sealed class BrowserAuthTests
         Assert.True((delete ? await users.DeleteAsync(user) : await users.UpdateSecurityStampAsync(user)).Succeeded);
         using var profile = await host.SendAsync("/api");
         Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task Authenticate_StampProjection_LoadsFullUserOnlyOnDemand(bool projectStamp, int fullUserCommands)
+    {
+        var commands = new List<string>();
+        await using var host = await BrowserAuthHost.StartAsync(projectStamp: projectStamp, configureRoutes: builder =>
+            builder.NativeBuilder.Services.ConfigureDbContext<BrowserAuthHost.Accounts>(options =>
+                options.LogTo(commands.Add, [RelationalEventId.CommandExecuted])));
+        using var login = await host.LoginAsync();
+        login.EnsureSuccessStatusCode();
+
+        commands.Clear();
+        using var session = await host.SendAsync("/api");
+        session.EnsureSuccessStatusCode();
+        var lookup = Assert.Single(commands);
+        Assert.Contains("security_stamp", lookup);
+        Assert.Equal(!projectStamp, lookup.Contains("password_hash", StringComparison.Ordinal));
+
+        commands.Clear();
+        using var profile = await host.SendAsync("/private");
+        Assert.Equal($"1:{BrowserAuthHost.Email}", await profile.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(fullUserCommands, commands.Count);
     }
 
     [Fact]

@@ -72,6 +72,12 @@ public sealed class RBACSchemaTests(MySqlTestServer server) : IClassFixture<MySq
             Assert.Equal("notes.read", Assert.Single((await store.GetAsync(principal, 42)).Permissions));
             Assert.Equal("export", Assert.Single((await store.GetAsync(principal, null)).Roles));
             Assert.Empty((await store.GetAsync(principal, 43)).Permissions);
+            await store.ChangeRolePermissionsAsync("reader", ["notes.write", "notes.share"], RBACChange.Add);
+            db.ChangeTracker.Clear();
+            await store.ChangeRolePermissionsAsync("reader", ["notes.share", "notes.read"], RBACChange.Add);
+            var tracked = db.ChangeTracker.Entries<RolePermission>().Select(entry => entry.Entity.Permission.Name);
+            Assert.Equal(["notes.read", "notes.share"], tracked.Order(StringComparer.Ordinal));
+            Assert.Equal(["notes.read", "notes.share", "notes.write"], (await store.GetAsync(principal, 42)).Permissions.Order(StringComparer.Ordinal));
             await store.ChangeRolesAsync(principal, null, [], RBACChange.Sync);
             Assert.Empty((await store.GetAsync(principal, null)).Roles);
 

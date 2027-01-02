@@ -18,10 +18,10 @@ public sealed class ModelOptions
         _registries.TryAdd(typeof(TRegistry), TRegistry.Models.ToArray());
     }
 
-    internal IReadOnlyList<Type> Freeze()
+    internal string Freeze()
     {
         _frozen = true;
 
-        return _registries.Keys.OrderBy(type => type.AssemblyQualifiedName, StringComparer.Ordinal).ToArray();
+        return string.Join("|", _registries.Keys.Select(type => type.AssemblyQualifiedName).Order(StringComparer.Ordinal));
     }
 }

@@ -166,7 +166,10 @@ public class RouteMiddlewareTests
 
                 return Results.NoContent();
             }).WithMiddleware<OuterMiddleware>().WithMiddleware<InnerMiddleware>().WithMiddleware<FourthMiddleware>()
-            .ReplaceMiddleware<InnerMiddleware, LocalMiddleware>().ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>();
+            .ReplaceMiddleware<MissingMiddleware, ShortCircuitMiddleware>()
+            .ReplaceMiddleware<InnerMiddleware, MissingMiddleware>()
+            .WithoutMiddleware<MissingMiddleware>()
+            .ReplaceMiddleware<MissingMiddleware, LocalMiddleware>();
 
         await app.NativeApp.StartAsync(TestContext.Current.CancellationToken);
         using var client = app.NativeApp.GetTestClient();

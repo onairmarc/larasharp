@@ -25,6 +25,21 @@ public sealed class TokenAbilityTests
         Write
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(64)]
+    public void Can_RepeatedChecks_PreserveOrderDuplicatesAndWildcard(int size)
+    {
+        string[] grants = [.. Enumerable.Range(0, size).Select(i => $"read:{i}"), "read:0"];
+        var token = new PersonalAccessToken(PersonalAccessToken.ValidateAbilities(grants));
+        Assert.True(token.Can($"read:{size - 1}"));
+        Assert.False(token.Can("Read:0"));
+        Assert.Equal(grants, token.Abilities);
+
+        var wildcard = new PersonalAccessToken(PersonalAccessToken.ValidateAbilities([.. grants, "*"]));
+        Assert.True(wildcard.Can("write"));
+    }
+
     [Fact]
     public async Task CreateTokenAsync_OverlappingOwnerIds_SeparatesTypedGrantsAndRevocation()
     {

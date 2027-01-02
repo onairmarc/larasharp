@@ -22,7 +22,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     private readonly HashSet<Type> _providerTypes = [];
     private readonly List<ServiceProvider> _providers = [];
     private readonly List<Assembly> _routeAssemblies = [];
-    private MigrationRegistry _migrations = new([]);
+    private readonly MigrationRegistry.Builder _migrations = new();
     private readonly Dictionary<ServiceDescriptor, string> _routePrefixes = [];
     private bool _buildStarted;
     private Func<IServiceProvider, DbContext>? _database;
@@ -37,9 +37,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
     public ApplicationBuilder WithMigrations(params IEnumerable<MigrationRegistration> registrations)
     {
         ThrowIfUnavailable();
-        ArgumentNullException.ThrowIfNull(registrations);
-
-        _migrations = new MigrationRegistry(_migrations.Concat(registrations));
+        _migrations.AddRange(registrations);
 
         return this;
     }
@@ -73,7 +71,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
         var modelOptions = new ModelOptions();
         models?.Invoke(modelOptions);
-        var registries = modelOptions.Freeze();
+        var registryIdentity = modelOptions.Freeze();
         var modelList = modelOptions.Models;
 
         configure ??= DatabaseConfiguration(defaultConnectionString);
@@ -81,7 +79,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
         NativeBuilder.Services.AddDbContext<TContext>(options =>
         {
             configure(options);
-            ModelRegistryExtension.Configure(options, registries, modelList, _auth?.Models);
+            ModelRegistryExtension.Configure(options, registryIdentity, modelList, _auth?.Models);
         });
         NativeBuilder.Services.TryAddScoped<IDatabaseProvider, MySqlDatabaseProvider>();
         NativeBuilder.Services.AddScoped(provider => new MigrationRunner(
@@ -382,7 +380,7 @@ public sealed class ApplicationBuilder(WebApplicationBuilder builder)
 
     private async Task<Application> BuildCoreAsync()
     {
-        NativeBuilder.Services.AddSingleton(_migrations);
+        NativeBuilder.Services.AddSingleton(_migrations.Build());
 
         foreach (var assembly in _routeAssemblies)
         foreach (var registry in assembly.GetCustomAttributes<GeneratedServiceRegistryAttribute>())

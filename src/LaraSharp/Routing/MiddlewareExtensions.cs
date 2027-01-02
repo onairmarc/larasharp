@@ -38,7 +38,31 @@ public static class MiddlewareExtensions
 
     private static void BuildPipeline(EndpointBuilder endpoint)
     {
-        if (endpoint.Metadata.OfType<MiddlewarePipelineBuilt>().Any() || !endpoint.Metadata.OfType<RouteMiddleware>().Any())
+        List<Type>? middleware = null;
+        Dictionary<Type, Type>? replacements = null;
+        HashSet<Type>? exclusions = null;
+
+        for (var index = endpoint.Metadata.Count - 1; index >= 0; index--)
+        {
+            switch (endpoint.Metadata[index])
+            {
+                case MiddlewarePipelineBuilt:
+                    return;
+                case RouteMiddleware route:
+                    (middleware ??= []).Add(route.Type);
+                    break;
+                case MiddlewareReplacement replacement:
+                    // Scanning backward lets each rule include the result of all later rules.
+                    replacements ??= [];
+                    replacements[replacement.Before] = replacements.GetValueOrDefault(replacement.After) ?? replacement.After;
+                    break;
+                case ExcludedMiddleware exclusion:
+                    (exclusions ??= []).Add(exclusion.Type);
+                    break;
+            }
+        }
+
+        if (middleware is null)
         {
             return;
         }
@@ -47,19 +71,12 @@ public static class MiddlewareExtensions
 
         var pipeline = new ApplicationBuilder(endpoint.ApplicationServices);
 
-        foreach (var middleware in endpoint.Metadata.OfType<RouteMiddleware>())
+        for (var index = middleware.Count - 1; index >= 0; index--)
         {
-            var type = middleware.Type;
+            var original = middleware[index];
+            var type = replacements?.GetValueOrDefault(original) ?? original;
 
-            foreach (var replacement in endpoint.Metadata.OfType<MiddlewareReplacement>())
-            {
-                if (replacement.Before == type)
-                {
-                    type = replacement.After;
-                }
-            }
-
-            if (endpoint.Metadata.OfType<ExcludedMiddleware>().All(exclusion => exclusion.Type != type))
+            if (exclusions?.Contains(type) != true)
             {
                 pipeline.UseMiddleware(type);
             }

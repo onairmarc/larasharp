@@ -4,6 +4,8 @@ public sealed record RBACOptions
 {
     public bool RegisterMigrations { get; set; } = true;
     public bool UseDatabaseStore { get; set; } = true;
+    /// <summary>Reuse all grants per principal and team. Disable to query only the requested permissions on each check.</summary>
+    public bool CacheGrantsPerRequest { get; set; } = true;
 }
 
 public interface IRBAC : IAccess

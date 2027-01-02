@@ -82,6 +82,21 @@ public class MigrationRegistrationTests
     }
 
     [Fact]
+    public async Task WithMigrations_EnumerationFails_AllowsRetryOfEntireBatch()
+    {
+        var first = new MigrationRegistration("z", () => new TestMigration());
+        var second = new MigrationRegistration("a", () => new TestMigration());
+        var builder = Application.Configure([]).WithMigrations(first);
+        var failure = new InvalidOperationException();
+        var batch = Enumerable.Range(0, 2).Select(index => index == 0 ? second : throw failure);
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => builder.WithMigrations(batch)));
+        builder.WithMigrations(second);
+        await using var app = await builder.BuildAsync();
+        Assert.Equal(new[] { second, first }, app.NativeApp.Services.GetRequiredService<MigrationRegistry>().Registrations);
+    }
+
+    [Fact]
     public void WithMigrations_ProviderFailure_PoisonsBuilder()
     {
         var builder = Application.Configure([]).WithMigrations(new MigrationRegistration("package", () => new TestMigration()));

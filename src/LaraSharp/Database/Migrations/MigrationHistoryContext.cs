@@ -28,7 +28,6 @@ internal sealed class HistorySnapshot
 {
     public HashSet<string> Names { get; } = new(StringComparer.Ordinal);
     public int? MaximumBatch { get; private set; }
-    public List<HistoryEntry> Latest { get; } = [];
 
     public static async Task<HistorySnapshot> ReadAsync(MigrationHistoryContext historyContext, CancellationToken cancellationToken)
     {
@@ -54,12 +53,6 @@ internal sealed class HistorySnapshot
                 if (history.MaximumBatch is null || row.Batch > history.MaximumBatch)
                 {
                     history.MaximumBatch = row.Batch;
-                    history.Latest.Clear();
-                }
-
-                if (row.Batch == history.MaximumBatch)
-                {
-                    history.Latest.Add(row);
                 }
             }
 

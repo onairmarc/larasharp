@@ -16,6 +16,8 @@ public class DuplicateMiddlewareAnalyzerTests
     [InlineData("group.WithMiddleware<Second>().ReplaceMiddleware<First, Second>()", 0)]
     [InlineData("group.ReplaceMiddleware<First, Second>().WithMiddleware<Second>()", 0)]
     [InlineData("group.ReplaceMiddleware<First, Second>().WithMiddleware<First>()", 0)]
+    [InlineData("group.WithMiddleware<First>().ReplaceMiddleware<First, Second>().WithMiddleware<First>()", 0)]
+    [InlineData("group.WithMiddleware<First>().WithMiddleware<First>().ReplaceMiddleware<First, Second>().WithMiddleware<Second>().WithMiddleware<Second>()", 2)]
     public async Task Analyzer_FluentRegistrations_ReportsDuplicates(string expression, int expected)
     {
         var source = $$"""
@@ -86,6 +88,41 @@ public class DuplicateMiddlewareAnalyzerTests
     }
 
     [Fact]
+    public async Task Analyzer_MixedRegistrations_ReportsEachRepeatedNameOnce()
+    {
+        const string marked = """
+                              class First {}
+                              class Second {}
+                              class Routes
+                              {
+                                  void Register(LaraSharp.Routing.Router router)
+                                  {
+                                      void Map(System.Action setup, LaraSharp.Routing.PendingRouteGroup target) {}
+                                      var group = router.WithMiddleware<First>().|WithMiddleware<First>|();
+                                      group.WithMiddleware<First>().WithMiddleware<Second>();
+                                      group.|@WithMiddleware<Second>|().|WithMiddleware<First>|().|WithMiddleware<First>|();
+                                      _ = group.|WithMiddleware<Second>|();
+                                      group.WithMiddleware<Second>();
+                                      Map(() => { group.WithMiddleware<First>(); }, group.|WithMiddleware<Second>|());
+                                  }
+                              }
+                              """;
+
+        var source = marked.Replace("|", "");
+        var compilation = ServiceRegistryCompilation.Generate(source, false).Compilation;
+        var diagnostics = await compilation.WithAnalyzers(ImmutableArray.Create<DiagnosticAnalyzer>(new DuplicateMiddlewareAnalyzer()))
+            .GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken);
+
+        Assert.All(diagnostics, diagnostic => Assert.Equal("LS002", diagnostic.Id));
+        foreach (var span in diagnostics.Select(diagnostic => diagnostic.Location.SourceSpan).OrderByDescending(span => span.Start))
+        {
+            source = source.Insert(span.End, "|").Insert(span.Start, "|");
+        }
+
+        Assert.Equal(marked, source);
+    }
+
+    [Fact]
     public async Task Analyzer_DifferentGroupsAndUnrelatedMethods_DoesNotWarn()
     {
         const string source = """
@@ -102,6 +139,9 @@ public class DuplicateMiddlewareAnalyzerTests
                                       var second = app.Routes.Prefix("/web");
                                       first.WithMiddleware<First>();
                                       second.WithMiddleware<First>();
+                                      first.WithMiddleware<First>();
+                                      first.ReplaceMiddleware<First, Other>();
+                                      first.WithMiddleware<First>();
                                       other.WithMiddleware<First>().WithMiddleware<First>();
                                   }
                               }

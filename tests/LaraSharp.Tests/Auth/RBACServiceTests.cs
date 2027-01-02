@@ -46,14 +46,31 @@ public sealed class RBACServiceTests
     public async Task Checks_RestrictedToken_RequireMatchingGrantAndTokenPermission(bool isServiceAccount)
     {
         var principal = new PrincipalId(1, isServiceAccount);
-        var service = new RoleBasedAccess<User>(new Store(), () => principal, new Tenant(7), name => name is "read" or "delete");
+        var store = new Store();
+        var service = new RoleBasedAccess<User>(store, () => principal, new Tenant(7), name => name is "read" or "delete");
+
+        Assert.False(await service.HasPermissionAsync("write"));
+        Assert.False(await service.ForTeam(8).HasAnyPermissionAsync("write", "approve"));
+        Assert.False(await service.ForCurrentTenant().HasAllPermissionsAsync("read", "write"));
+        Assert.Empty(store.Reads);
 
         Assert.True(await service.HasPermissionAsync("read"));
-        Assert.False(await service.HasPermissionAsync("write"));
         Assert.False(await service.HasPermissionAsync("delete"));
         Assert.False(await service.ForTeam(8).HasAnyPermissionAsync("write", "delete"));
         Assert.True(await service.ForTeam(8).HasAnyPermissionAsync("write", "read"));
-        Assert.False(await service.ForCurrentTenant().HasAllPermissionsAsync("read", "write"));
+        Assert.True(await service.ForTeam(8).HasAnyPermissionAsync("delete", "read"));
+        Assert.Equal(5, store.Reads.Count);
+    }
+
+    [Fact]
+    public async Task Checks_DefaultPermission_ThrowsOnlyWhenReached()
+    {
+        var service = new RoleBasedAccess<User>(new Store(), () => new PrincipalId(1), TokenAllows: _ => true);
+
+        Assert.False(await service.HasAllPermissionsAsync("missing", default));
+        Assert.True(await service.HasAnyPermissionAsync("read", default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.HasAllPermissionsAsync("read", default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.HasAnyPermissionAsync("missing", default));
     }
 
     [Fact]

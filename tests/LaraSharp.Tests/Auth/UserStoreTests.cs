@@ -38,6 +38,26 @@ public sealed class UserStoreTests : IAsyncLifetime
         => _services.DisposeAsync();
 
     [Fact]
+    public async Task FindByIdAsync_RepeatedLookups_ReuseOnlyTheMatchingTrackedUser()
+    {
+        Assert.True((await _manager.CreateAsync(_user)).Succeeded);
+        var id = await _manager.GetUserIdAsync(_user);
+        _db.ChangeTracker.Clear();
+
+        var saved = await _manager.FindByIdAsync(id);
+        Assert.NotNull(saved);
+        Assert.Same(saved, await _manager.FindByIdAsync(id));
+        Assert.Null(await _manager.FindByIdAsync("0"));
+        Assert.Same(saved, await _manager.FindByIdAsync(id));
+
+        _db.ChangeTracker.Clear();
+        var reloaded = await _manager.FindByIdAsync(id);
+        Assert.NotNull(reloaded);
+        Assert.NotSame(saved, reloaded);
+        Assert.Equal(saved.Id, reloaded.Id);
+    }
+
+    [Fact]
     public async Task CreateAsync_MixedCaseEmail_PersistsEmailAsUserName()
     {
         Assert.True((await _manager.CreateAsync(_user, Password)).Succeeded);

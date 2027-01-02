@@ -3,6 +3,8 @@ namespace LaraSharp.Auth;
 public sealed record ApiTokenOptions
 {
     public TimeSpan? Expiration { get; set; }
+    /// <summary>Minimum interval between usage timestamp writes per token. Zero records every use.</summary>
+    public TimeSpan UsageUpdateInterval { get; set; }
     public string TokenPrefix { get; set; } = "";
     public string[] StatefulDomains { get; set; } = [];
     public string? CsrfCookieDomain { get; set; }
@@ -16,6 +18,11 @@ public sealed record ApiTokenOptions
         if (options.Expiration is { } lifetime && lifetime <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(configure), "Use a positive token lifetime.");
+        }
+
+        if (options.UsageUpdateInterval < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(configure), "UsageUpdateInterval cannot be negative.");
         }
 
         if (options.TokenPrefix is null || options.TokenPrefix.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.')))

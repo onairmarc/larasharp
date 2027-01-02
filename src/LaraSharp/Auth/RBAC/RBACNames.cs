@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace LaraSharp.Auth.RBAC;
 
@@ -66,22 +67,28 @@ public readonly record struct PermissionName
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class RBACNameAttribute(string name) : Attribute
 {
+    private static readonly ConditionalWeakTable<Type, Dictionary<Enum, string>> Names = new();
+
     public string Name { get; } = name;
 
     internal static string Resolve(Enum value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var members = value.GetType().GetFields(BindingFlags.Public | BindingFlags.Static)
-            .Where(field => value.Equals(field.GetValue(null)))
-            .ToArray();
+        var names = Names.GetValue(value.GetType(), BuildNames);
+        return names.TryGetValue(value, out var resolved)
+            ? resolved
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "Use a declared enum member without aliases.");
+    }
 
-        if (members.Length != 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(value), value, "Use a declared enum member without aliases.");
-        }
+    private static Dictionary<Enum, string> BuildNames(Type type)
+    {
+        // Omit every member with an ambiguous value, including the first declaration.
+        return type.GetFields(BindingFlags.Public | BindingFlags.Static)
+            .GroupBy(member => (Enum)member.GetValue(null)!)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => NameOf(group.Single()));
 
-        var member = members[0];
-
-        return member.GetCustomAttribute<RBACNameAttribute>() is { } attribute ? attribute.Name : member.Name;
+        static string NameOf(FieldInfo member)
+            => member.GetCustomAttribute<RBACNameAttribute>() is { } attribute ? attribute.Name : member.Name;
     }
 }

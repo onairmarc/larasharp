@@ -23,7 +23,7 @@ internal static class AuthCookie<TUser> where TUser : Authenticatable
 
         cookie.Events.OnRedirectToAccessDenied = context => Respond(context.Response, StatusCodes.Status403Forbidden);
         cookie.Events.OnSigningIn = context => SetRememberLifetime(context, options.RememberLifetime);
-        cookie.Events.OnValidatePrincipal = ValidatePrincipalAsync;
+        cookie.Events.OnValidatePrincipal = context => ValidatePrincipalAsync(context, options.UseSecurityStampProjection);
     }
 
     private static Task Respond(HttpResponse response, int status)
@@ -46,11 +46,20 @@ internal static class AuthCookie<TUser> where TUser : Authenticatable
         return Task.CompletedTask;
     }
 
-    private static async Task ValidatePrincipalAsync(CookieValidatePrincipalContext context)
+    private static async Task ValidatePrincipalAsync(CookieValidatePrincipalContext context, bool projectStamp)
     {
-        var manager = context.HttpContext.RequestServices.GetRequiredService<SignInManager<TUser>>();
+        var services = context.HttpContext.RequestServices;
+        var manager = services.GetRequiredService<SignInManager<TUser>>();
 
-        if (await manager.ValidateSecurityStampAsync(context.Principal) is null)
+        // Custom Identity services can impose additional validation requirements.
+        var valid = projectStamp && context.Principal is { } principal &&
+                    manager.GetType() == typeof(SignInManager<TUser>) && manager.UserManager.GetType() == typeof(UserManager<TUser>) &&
+                    services.GetRequiredService<IUserStore<TUser>>() is UserStore<TUser> store
+            ? await store.MatchesStampAsync(manager.UserManager.GetUserId(principal),
+                principal.FindFirst(manager.Options.ClaimsIdentity.SecurityStampClaimType)?.Value, context.HttpContext.RequestAborted)
+            : await manager.ValidateSecurityStampAsync(context.Principal) is not null;
+
+        if (!valid)
         {
             context.RejectPrincipal();
             await manager.SignOutAsync();

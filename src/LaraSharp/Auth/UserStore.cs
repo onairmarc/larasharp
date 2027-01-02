@@ -14,7 +14,7 @@ internal sealed class UserStore<TUser>(DbContext db) :
     where TUser : Authenticatable
 {
     private const int SqliteConstraintUnique = 2067;
-    private readonly IdentityErrorDescriber _errors = new();
+    private object?[]? _lastLookupKey;
     private bool _disposed;
 
     public Task<TUser?> FindByEmailAsync(string normalizedEmail, CancellationToken cancellationToken)
@@ -137,13 +137,38 @@ internal sealed class UserStore<TUser>(DbContext db) :
         return Task.FromResult(user.Id.ToString(CultureInfo.InvariantCulture));
     }
 
+    internal async Task<bool> MatchesStampAsync(string? userId, string? stamp, CancellationToken cancellationToken)
+    {
+        CheckOperation(cancellationToken);
+        if (stamp is null || !long.TryParse(userId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+        {
+            return false;
+        }
+
+        // Compare in .NET so a case-insensitive database collation cannot admit a different stamp.
+        var stored = await db.Set<TUser>().Where(user => user.Id == id)
+            .Select(user => user.SecurityStamp).SingleOrDefaultAsync(cancellationToken);
+        return stored == stamp;
+    }
+
     public Task<TUser?> FindByIdAsync(string userId, CancellationToken cancellationToken)
     {
         CheckOperation(cancellationToken);
 
-        return long.TryParse(userId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
-            ? db.Set<TUser>().FindAsync([id], cancellationToken).AsTask()
-            : Task.FromResult<TUser?>(null);
+        if (!long.TryParse(userId, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+        {
+            return Task.FromResult<TUser?>(null);
+        }
+
+        // Cookie validation and UserAsync often look up the same ID. Let EF own the tracked user.
+        var key = _lastLookupKey;
+        if (key is not [long previousId] || previousId != id)
+        {
+            key = [id];
+            _lastLookupKey = key;
+        }
+
+        return db.Set<TUser>().FindAsync(key, cancellationToken).AsTask();
     }
 
     public Task<IdentityResult> CreateAsync(TUser user, CancellationToken cancellationToken)
@@ -242,7 +267,7 @@ internal sealed class UserStore<TUser>(DbContext db) :
         {
             db.Entry(user).State = EntityState.Detached;
 
-            return IdentityResult.Failed(_errors.ConcurrencyFailure());
+            return IdentityResult.Failed(new IdentityErrorDescriber().ConcurrencyFailure());
         }
         catch (DbUpdateException error) when (error.Entries.Any(entry => ReferenceEquals(entry.Entity, user)) &&
                                               error.InnerException is SqliteException { SqliteExtendedErrorCode: SqliteConstraintUnique }
@@ -262,7 +287,7 @@ internal sealed class UserStore<TUser>(DbContext db) :
                 throw;
             }
 
-            return IdentityResult.Failed(_errors.DuplicateEmail(user.Email));
+            return IdentityResult.Failed(new IdentityErrorDescriber().DuplicateEmail(user.Email));
         }
     }
 }

@@ -7,6 +7,8 @@ public sealed record BrowserAuthOptions
     private static readonly TimeSpan MaxRememberLifetime = TimeSpan.FromDays(400);
 
     public bool RegisterMigrations { get; set; } = true;
+    /// <summary>Read only the security stamp for cookie validation. Accessing the full user then requires a separate query.</summary>
+    public bool UseSecurityStampProjection { get; set; }
     public string? LoginPath { get; set; }
     public string AuthenticatedPath { get; set; } = "/";
     public TimeSpan SessionLifetime { get; set; } = TimeSpan.FromHours(2);

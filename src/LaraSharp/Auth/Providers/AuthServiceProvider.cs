@@ -109,8 +109,9 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
                 RegisterAccountMigrations(builder, CreateRBACTables.Registration);
             }
 
+            var cacheGrants = options.CacheGrantsPerRequest;
             services.TryAddScoped<IRBACStore>(provider =>
-                new EfRBACStore(database(provider), provider.GetRequiredService<IHttpContextAccessor>()));
+                new EfRBACStore(database(provider), provider.GetRequiredService<IHttpContextAccessor>(), cacheGrants));
         }
 
         services.TryAddScoped<IRBAC>(provider =>
@@ -140,7 +141,8 @@ internal sealed class AuthServiceProvider<TUser>(BrowserAuthOptions browser, Fun
 
         if (tokens.RegisterMigrations)
         {
-            RegisterAccountMigrations(builder, CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration);
+            RegisterAccountMigrations(builder, CreatePersonalAccessTokens.Registration, SupportServiceAccountTokens.Registration,
+                AddPersonalAccessTokenCreatedAtIndex.Registration);
         }
 
         var services = builder.NativeBuilder.Services;

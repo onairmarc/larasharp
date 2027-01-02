@@ -98,6 +98,10 @@ to revoke all existing cookies for a user. Each cookie-authenticated request che
 `UserAsync()`. Session tickets slide with activity and default to two hours. Remembered tickets have a fixed lifetime of up to 400 days. Set `SessionLifetime`
 and `RememberLifetime` to change these defaults. Use HTTPS outside Development. Share ASP.NET Core Data Protection keys across replicas.
 
+If most requests only need the user ID, set `builder.WithAuthentication(options => options.UseSecurityStampProjection = true)`. The built-in Identity services
+then fetch only the stamp on each cookie check. Reading the full user later in the request takes another query. Custom Identity managers and stores keep their
+own validation path.
+
 `WithAuthentication` installs authentication, authorization, and antiforgery middleware before application providers boot. Include a token from
 `IAntiforgery.GetAndStoreTokens` in forms or the `RequestVerificationToken` header. Request a fresh token after identity changes. Mapped endpoints require
 antiforgery validation for methods other than GET, HEAD, and OPTIONS, including login and logout. Reserve `.DisableAntiforgery()` for endpoints that don't rely
@@ -186,7 +190,11 @@ api.Post("/reports", StoreAsync).RequireApiToken().RequireAbilities("reports:rea
   token abilities alone. First-party sessions pass ability checks. Use `RequirePermission` to enforce both the owner's grants and the token limit.
 - `GetTokensAsync(user, page: 1, pageSize: 25)` lists newest first, up to 100 per page. `RevokeTokenAsync(user, id)` and `RevokeAllTokensAsync(user)` restrict
   deletion to that owner. `RevokeCurrentTokenAsync()` revokes the requesting token. Browser logout and security stamp changes leave tokens valid.
-- Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs.
+- By default, every successful token authentication records its usage time. To reduce writes for frequently used tokens, set
+  `builder.WithApiTokens(options => options.UsageUpdateInterval = TimeSpan.FromMinutes(1))` when registering tokens. The first use updates the timestamps.
+  Later requests within the interval still check revocation, but `LastUsedAt` and `UpdatedAt` can lag behind the latest use.
+- Schedule `PruneExpiredAsync()` to remove expired rows. Authentication checks expiration even if cleanup never runs. The token migrations add an index on
+  `created_at` for global expiration. If you manage the schema yourself, add this index alongside the existing `expires_at` index.
 - For handler tests, import `LaraSharp.Testing` and call `await context.ActingAsAsync(user, "reports:read")` on a test `HttpContext` with scoped request services.
   This sets a request identity without creating a token in the database. Use a real credential to test HTTP authentication.
 
@@ -287,6 +295,10 @@ writes throw. Resolve tenant membership in trusted application code before selec
 factory too. Positive team IDs identify teams. The database reserves zero for global grants so composite keys prevent duplicate assignments. The scoped EF store
 reuses effective grants by identity and team during a request outside transactions. Its writes clear that cache. Other requests see changes on their next
 lookup. Cookies and tokens don't carry a copy of these grants.
+
+For endpoints that check a few permissions against large grant sets, `builder.WithRBAC(options => options.CacheGrantsPerRequest = false)` limits each EF
+permission query to the requested names. Each check reads the database again and can see changes made during the request. Leave caching enabled for repeated
+checks that need the same snapshot. Custom stores manage their own caching.
 
 #### Gates and resource policies
 

@@ -46,7 +46,8 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
             builder.WithApiTokens(options => options.Expiration = expiration);
         });
 
-    internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<LaraSharp.Foundation.ApplicationBuilder>? configureRoutes = null)
+    internal static async Task<BrowserAuthHost> StartAsync(string? loginPath = "/login", Action<LaraSharp.Foundation.ApplicationBuilder>? configureRoutes = null,
+        bool projectStamp = false)
     {
         var connection = new SqliteConnection("Data Source=:memory:");
         Application? app = null;
@@ -55,7 +56,11 @@ internal sealed class BrowserAuthHost : IAsyncDisposable
         {
             var builder = Application.Configure([])
                 .WithDatabase<Accounts>(options => options.UseSqlite(connection))
-                .WithAuthentication(options => options.LoginPath = loginPath);
+                .WithAuthentication(options =>
+                {
+                    options.LoginPath = loginPath;
+                    options.UseSecurityStampProjection = projectStamp;
+                });
             configureRoutes?.Invoke(builder);
             builder.NativeBuilder.WebHost.UseTestServer();
             app = await builder.BuildAsync();

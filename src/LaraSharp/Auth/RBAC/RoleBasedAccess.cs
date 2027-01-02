@@ -1,3 +1,5 @@
+using LaraSharp.Auth.RBAC.Database;
+
 namespace LaraSharp.Auth.RBAC;
 
 internal sealed record RoleBasedAccess<TUser>(
@@ -74,12 +76,49 @@ internal sealed record RoleBasedAccess<TUser>(
             return false;
         }
 
-        var grants = await Store.GetAsync(principal, scope.TeamId);
+        if (!TokenCanSatisfy(permissions, requireAll))
+        {
+            return false;
+        }
+
+        var granted = Store is EfRBACStore database
+            ? await database.GetPermissionsAsync(principal, scope.TeamId, permissions)
+            : (await Store.GetAsync(principal, scope.TeamId)).Permissions;
 
         bool Allowed(PermissionName permission)
-            => grants.Permissions.Contains(permission.Value) && (TokenAllows?.Invoke(permission.Value) ?? true);
+            => granted.Contains(permission.Value) && (TokenAllows?.Invoke(permission.Value) ?? true);
 
         return requireAll ? permissions.All(Allowed) : permissions.Any(Allowed);
+    }
+
+    private bool TokenCanSatisfy(PermissionName[] permissions, bool requireAll)
+    {
+        if (TokenAllows is null)
+        {
+            return true;
+        }
+
+        foreach (var permission in permissions)
+        {
+            // An earlier grant can short-circuit the check before an uninitialized name.
+            if (permission == default)
+            {
+                return true;
+            }
+
+            var allowed = TokenAllows(permission.Value);
+            if (requireAll && !allowed)
+            {
+                return false;
+            }
+
+            if (!requireAll && allowed)
+            {
+                return true;
+            }
+        }
+
+        return requireAll;
     }
 
     private Scope RequireScope()

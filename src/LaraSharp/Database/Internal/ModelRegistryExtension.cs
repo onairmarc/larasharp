@@ -11,12 +11,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace LaraSharp.Database.Internal;
 
 internal sealed class ModelRegistryExtension(
-    IReadOnlyList<Type> registries,
+    string registryIdentity,
     IReadOnlyList<Type> models,
     Type factoryType,
     AuthModels? auth) : IDbContextOptionsExtension
 {
-    public IReadOnlyList<Type> Registries { get; } = registries;
+    public string RegistryIdentity { get; } = registryIdentity;
     public AuthModels? Auth { get; } = auth;
     public IEnumerable<Type> Models { get; } = auth?.IncludeIn(models) ?? models;
 
@@ -26,7 +26,7 @@ internal sealed class ModelRegistryExtension(
         => new ExtensionInfo(this);
 
     internal static void Configure(
-        DbContextOptionsBuilder builder, IReadOnlyList<Type> registries, IReadOnlyList<Type> models, AuthModels? auth)
+        DbContextOptionsBuilder builder, string registryIdentity, IReadOnlyList<Type> models, AuthModels? auth)
     {
         var replacements = GetCoreOptions(builder.Options)?.ReplacedServices;
         var specific = replacements?.GetValueOrDefault((typeof(IModelCacheKeyFactory), typeof(ModelCacheKeyFactory)));
@@ -38,7 +38,7 @@ internal sealed class ModelRegistryExtension(
         }
 
         builder.ReplaceService<IModelCacheKeyFactory, ModelRegistryCacheKeyFactory>();
-        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registries, models, factory, auth));
+        ((IDbContextOptionsBuilderInfrastructure)builder).AddOrUpdateExtension(new ModelRegistryExtension(registryIdentity, models, factory, auth));
     }
 
     public void ApplyServices(IServiceCollection services)
@@ -137,9 +137,7 @@ internal sealed class ModelRegistryCacheKeyFactory(RegistryInnerCacheKeyFactory 
     public object Create(DbContext context, bool designTime)
     {
         var extension = context.GetService<IDbContextOptions>().FindExtension<ModelRegistryExtension>();
-        var identity = string.Join("|", (extension?.Registries ?? []).Select(type => type.AssemblyQualifiedName));
-
-        return (inner.Factory.Create(context, designTime), identity, extension?.Auth);
+        return (inner.Factory.Create(context, designTime), extension?.RegistryIdentity ?? string.Empty, extension?.Auth);
     }
 
     public object Create(DbContext context)

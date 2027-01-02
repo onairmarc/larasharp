@@ -87,7 +87,7 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             await context.Database.ExecuteSqlRawAsync(
                 "CREATE TRIGGER record_history_delete AFTER DELETE ON migrations FOR EACH ROW INSERT INTO rollback_log (history_id) VALUES (OLD.id)", token);
             var values = string.Join(", ", Enumerable.Range(-260, 520)
-                .Select(id => $"({id}, 'entry_{id}', {(id is -260 or 0 or 259 ? -2 : -4)})"));
+                .Select(id => $"({id}, 'entry_{id}', {(id is -260 or 0 or 258 ? -2 : -4)})"));
             await using var insert = context.Database.GetDbConnection().CreateCommand();
             insert.CommandText = $"INSERT INTO migrations (id, migration, batch) VALUES {values}";
             await insert.ExecuteNonQueryAsync(token);
@@ -106,9 +106,14 @@ public class MigrationRunnerTests(MySqlTestServer server) : IClassFixture<MySqlT
             Assert.Equal(1, await runner.MigrateAsync(token));
             Assert.Equal(-1, await context.Database.SqlQueryRaw<int>("SELECT batch AS Value FROM migrations WHERE BINARY migration = BINARY 'ENTRY_-260'").SingleAsync(token));
             Assert.Equal(1, await runner.RollbackAsync(token));
-            Assert.Equal(3, await runner.RollbackAsync(token));
+            var latestOnly = new MigrationRunner(context, new MigrationRegistry([
+                new("entry_-260", () => new EmptyMigration()),
+                new("entry_0", () => new EmptyMigration()),
+                new("entry_258", () => new EmptyMigration())
+            ]));
+            Assert.Equal(3, await latestOnly.RollbackAsync(token));
             var deleted = await context.Database.SqlQueryRaw<long>("SELECT history_id AS Value FROM rollback_log ORDER BY sequence").ToArrayAsync(token);
-            Assert.Equal([260L, 259L, 0L, -260L], deleted);
+            Assert.Equal([260L, 258L, 0L, -260L], deleted);
             Assert.Equal(517, await context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM migrations").SingleAsync(token));
         });
 

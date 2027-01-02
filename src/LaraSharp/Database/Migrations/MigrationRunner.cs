@@ -40,7 +40,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
 
             foreach (var entry in pending)
             {
-                await RunMigrationAsync(historyContext, entry, migrations[entry.Name], (batch, null), cancellationToken);
+                await RunMigrationAsync(historyContext, entry.Name, migrations[entry.Name], (batch, null), cancellationToken);
             }
 
             return pending.Length;
@@ -59,19 +59,21 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
                 return 0;
             }
 
-            var history = await HistorySnapshot.ReadAsync(historyContext, cancellationToken);
+            var history = historyContext.Set<HistoryEntry>();
+            var latest = await history
+                .Where(row => row.Batch == history.Max(entry => (int?)entry.Batch))
+                .OrderByDescending(row => row.Id)
+                .Select(row => new { row.Id, row.Name })
+                .ToArrayAsync(cancellationToken);
 
-            if (history.MaximumBatch is null)
+            if (latest.Length == 0)
             {
                 return 0;
             }
 
-            var registrations = registry.Registrations.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
-            var latest = history.Latest.OrderByDescending(row => row.Id).ToArray();
-
             foreach (var row in latest)
             {
-                if (!registrations.ContainsKey(row.Name))
+                if (!migrations.ContainsKey(row.Name))
                 {
                     throw new InvalidOperationException($"Cannot roll back migration '{row.Name}': its registration is missing.");
                 }
@@ -81,7 +83,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
 
             foreach (var row in latest)
             {
-                await RunMigrationAsync(historyContext, registrations[row.Name], migrations[row.Name], (null, row.Id), cancellationToken);
+                await RunMigrationAsync(historyContext, row.Name, migrations[row.Name], (null, row.Id), cancellationToken);
             }
 
             return latest.Length;
@@ -177,7 +179,7 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
     }
 
     private async Task RunMigrationAsync(
-        MigrationHistoryContext historyContext, MigrationRegistration entry, Migration migration, (int? Batch, long? Id) history, CancellationToken cancellationToken)
+        MigrationHistoryContext historyContext, string name, Migration migration, (int? Batch, long? Id) history, CancellationToken cancellationToken)
     {
         var up = history.Batch.HasValue;
 
@@ -189,11 +191,12 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
 
             if (history.Batch.HasValue)
             {
-                historyContext.Add(new HistoryEntry { Name = entry.Name, Batch = history.Batch.Value });
+                historyContext.Add(new HistoryEntry { Name = name, Batch = history.Batch.Value });
 
                 try
                 {
                     await historyContext.SaveChangesAsync(cancellationToken);
+                    historyContext.ChangeTracker.Clear();
                 }
                 catch (DbUpdateException error) when (error.InnerException is not null)
                 {
@@ -213,12 +216,12 @@ public sealed class MigrationRunner(DbContext context, MigrationRegistry registr
         }
         catch (NotSupportedException error)
         {
-            throw new NotSupportedException($"Migration '{entry.Name}' {(up ? "Up" : "Down")} failed.", error);
+            throw new NotSupportedException($"Migration '{name}' {(up ? "Up" : "Down")} failed.", error);
         }
         catch (Exception error)
         {
             throw new InvalidOperationException(
-                $"Migration '{entry.Name}' {(up ? "Up" : "Down")} failed. DDL may have committed; inspect the schema and migrations history before retrying.",
+                $"Migration '{name}' {(up ? "Up" : "Down")} failed. DDL may have committed; inspect the schema and migrations history before retrying.",
                 error);
         }
     }

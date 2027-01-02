@@ -54,6 +54,7 @@ public sealed class ApiAuthenticationTests
         Assert.Throws<InvalidOperationException>(() => builder.WithApiTokens());
         builder.WithAuthentication();
         Assert.Throws<ArgumentOutOfRangeException>(() => builder.WithApiTokens(options => options.Expiration = TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.WithApiTokens(options => options.UsageUpdateInterval = TimeSpan.FromSeconds(-1)));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.StatefulDomains = ["https://example.test"]));
         Assert.Throws<ArgumentException>(() => builder.WithApiTokens(options => options.TokenPrefix = "bad|prefix"));
         builder.WithApiTokens();
